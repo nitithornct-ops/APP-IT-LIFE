@@ -91,11 +91,15 @@ jobs:
           LIVE_TICKET_ACTIONS_E2E: "1"
           LIVE_TICKET_FORM_E2E: "1"
           LIVE_EXTERNAL_UAT_E2E: "1"
+          LIVE_PERSONNEL_E2E: "1"
+          PERSONNEL_TARGET_ENV: staging
         # Live specs mutate one shared staging database. Serial execution keeps a
         # fixture cleanup in one spec from racing a create/read flow in another.
         run: npm run test:e2e --workspace apps/web -- --workers=1
       - name: Reject skipped browser tests
         run: node scripts/verify-playwright-no-skips.mjs apps/web/test-results/results.json
+      - name: Verify personnel transaction evidence
+        run: node scripts/verify-personnel-e2e.mjs apps/web/test-results/results.json apps/web/test-results/personnel/evidence.json
       - name: Upload browser evidence
         if: always()
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4

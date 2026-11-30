@@ -25,3 +25,13 @@ test('executes and verifies all critical journeys in the workspace where the rep
   assert.match(step('Verify every critical scenario and record evidence').run, /apps\/web\/test-results\/personnel\/results.json/);
   assert.equal(job.env.LIVE_PERSONNEL_E2E, '1');
 });
+
+test('the standard staging release workflow enables the same live scenarios and verifies their evidence', async () => {
+  const standard = load(await readFile(new URL('../.github/workflows/staging-e2e.yml', import.meta.url), 'utf8'));
+  const steps = standard.jobs['live-e2e'].steps;
+  const live = steps.find((entry) => entry.name === 'Run all live browser and API flows');
+  assert.equal(live.env.LIVE_PERSONNEL_E2E, '1');
+  assert.equal(live.env.PERSONNEL_TARGET_ENV, 'staging');
+  const evidence = steps.find((entry) => entry.name === 'Verify personnel transaction evidence');
+  assert.match(evidence.run, /verify-personnel-e2e.mjs apps\/web\/test-results\/results.json/);
+});
