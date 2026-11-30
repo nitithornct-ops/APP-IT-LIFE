@@ -7,14 +7,22 @@ export function validateStagingDbUrl({ supabaseUrl, dbUrl }) {
   let db;
   try {
     api = new URL(supabaseUrl);
-    db = new URL(dbUrl);
   } catch {
-    fail('Use the complete single-line PostgreSQL URI from Supabase Connect, without quotes.');
+    fail('SUPABASE_URL must be the HTTPS project URL, not a database password or PostgreSQL URI.');
   }
   const project = /^([a-z0-9-]+)\.supabase\.co$/.exec(api.hostname)?.[1];
   if (api.protocol !== 'https:' || !project) fail('SUPABASE_URL must identify the staging Supabase project.');
-  if (!['postgres:', 'postgresql:'].includes(db.protocol) || dbUrl !== dbUrl.trim() || /[\r\n]/.test(dbUrl)) {
-    fail('Use a PostgreSQL URI on one line without surrounding whitespace.');
+  if (typeof dbUrl !== 'string' || !dbUrl) fail('SUPABASE_DB_URL is empty.');
+  if (dbUrl.trim().startsWith('SUPABASE_DB_URL=')) fail('SUPABASE_DB_URL must contain only the URI, without the variable name or equals sign.');
+  if (/^["']/.test(dbUrl.trim())) fail('Remove the surrounding quotes from SUPABASE_DB_URL.');
+  if (dbUrl !== dbUrl.trim() || /[\r\n]/.test(dbUrl)) fail('SUPABASE_DB_URL must be one line without surrounding whitespace.');
+  if (!/^postgres(?:ql)?:\/\//.test(dbUrl)) {
+    fail('SUPABASE_DB_URL must contain the complete postgresql:// connection URI, not just the password or API URL.');
+  }
+  try {
+    db = new URL(dbUrl);
+  } catch {
+    fail('SUPABASE_DB_URL cannot be parsed; copy the complete Connect URI and percent-encode reserved characters in the password.');
   }
   let user;
   let password;

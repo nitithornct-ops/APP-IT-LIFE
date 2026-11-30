@@ -46,3 +46,11 @@ test('validation errors do not expose the connection string or password', () => 
     assert.doesNotMatch(error.message, /postgresql:\/\//);
   }
 });
+
+test('identifies the incorrect secret and common paste mistakes without printing its value', () => {
+  assert.throws(() => validateStagingDbUrl({ supabaseUrl: 'fixture-password', dbUrl: pooler }), /SUPABASE_URL must be the HTTPS project URL/);
+  assert.throws(() => validate('fixture-password'), /complete postgresql:\/\/ connection URI/);
+  assert.throws(() => validate(`SUPABASE_DB_URL=${pooler}`), /without the variable name/);
+  assert.throws(() => validate(`"${pooler}"`), /surrounding quotes/);
+  assert.throws(() => validate(`${pooler}\n`), /one line without surrounding whitespace/);
+});
