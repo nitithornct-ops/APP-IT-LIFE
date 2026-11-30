@@ -36,13 +36,14 @@ jobs:
       - name: Require staging credentials
         shell: bash
         run: |
-          for name in SUPABASE_URL SUPABASE_ANON_KEY SUPABASE_SERVICE_ROLE_KEY SUPABASE_DB_URL; do
+          for name in SUPABASE_URL SUPABASE_ANON_KEY SUPABASE_SERVICE_ROLE_KEY; do
             if [ -z "${!name:-}" ]; then
               echo "::error::$name is required in GitHub Environment staging"
               exit 1
             fi
           done
       - name: Apply candidate migrations to staging
+        if: env.SUPABASE_DB_URL != ''
         run: |
           npx --yes supabase@3.4.0 db push --db-url "$SUPABASE_DB_URL" --include-all --dry-run
           npx --yes supabase@3.4.0 db push --db-url "$SUPABASE_DB_URL" --include-all

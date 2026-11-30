@@ -144,8 +144,13 @@ export async function provisionPersonnelFixture() {
   }
   try {
     // Fail before creating accounts when staging does not have this release's schema.
-    checked(await service.from('employee_lifecycle_events').select('execution_applied_at,execution_attempts,command_payload').limit(0));
-    checked(await service.from('account_auth_sync_jobs').select('revision,lease_id,desired_status').limit(0));
+    const schema = await Promise.all([
+      service.from('employee_lifecycle_events').select('execution_applied_at,execution_attempts,command_payload').limit(0),
+      service.from('account_auth_sync_jobs').select('revision,lease_id,desired_status').limit(0),
+    ]);
+    if (schema.some((result) => result.error)) {
+      throw new Error('STAGING_SCHEMA_NOT_READY: apply the candidate migrations or configure SUPABASE_DB_URL in GitHub Environment staging, then rerun this job');
+    }
     worker = await startWorker(proxy.url, config);
     const operator = await account('it_admin');
     const reviewer = await account('it_admin');
