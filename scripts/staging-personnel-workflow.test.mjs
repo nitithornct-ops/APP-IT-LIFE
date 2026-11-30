@@ -18,6 +18,9 @@ test('does not demand migration credentials for an already migrated staging data
   const required = step('Require staging credentials').run;
   assert.match(required, /for name in SUPABASE_URL SUPABASE_ANON_KEY SUPABASE_SERVICE_ROLE_KEY;/);
   assert.equal(step('Apply candidate migrations to staging').if, "env.SUPABASE_DB_URL != ''");
+  const migration = step('Apply candidate migrations to staging').run;
+  assert.ok(migration.indexOf('node scripts/validate-staging-db-url.mjs') >= 0);
+  assert.ok(migration.indexOf('node scripts/validate-staging-db-url.mjs') < migration.indexOf('npx --yes supabase@'));
 });
 
 test('executes and verifies all critical journeys in the workspace where the report is written', () => {

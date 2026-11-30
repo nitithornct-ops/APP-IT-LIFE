@@ -45,6 +45,7 @@ jobs:
       - name: Apply candidate migrations to staging
         if: env.SUPABASE_DB_URL != ''
         run: |
+          node scripts/validate-staging-db-url.mjs
           npx --yes supabase@3.4.0 db push --db-url "$SUPABASE_DB_URL" --include-all --dry-run
           npx --yes supabase@3.4.0 db push --db-url "$SUPABASE_DB_URL" --include-all
       - name: Prepare isolated local Worker
