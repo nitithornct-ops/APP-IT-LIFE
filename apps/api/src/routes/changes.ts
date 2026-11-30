@@ -73,7 +73,7 @@ changesRoute.get('/references', requirePermission('change.create'), async (c) =>
 changesRoute.get('/', zValidator('query', listChangesQuerySchema, zodValidationHook), async (c) => {
   const reqId = c.get('requestId');
   const { page, pageSize, search, status, riskLevel, requesterId } = c.req.valid('query');
-  let query = c.get('supabase').from('change_requests').select(CHANGE_SELECT, { count: 'exact' }).is('archived_at', null).order('request_date', { ascending: false }).range(...paginationRange(page, pageSize));
+  let query = c.get('supabase').from('change_requests').select(CHANGE_SELECT, { count: 'exact' }).is('archived_at', null).order('request_date', { ascending: false }).order('id', { ascending: false }).range(...paginationRange(page, pageSize));
   if (search) {
     const safe = cleanSearch(search);
     query = query.or(`change_number.ilike.%${safe}%,title.ilike.%${safe}%,system_affected.ilike.%${safe}%`);
@@ -86,6 +86,24 @@ changesRoute.get('/', zValidator('query', listChangesQuerySchema, zodValidationH
   return c.json(ok(reqId, toPaginatedData(data ?? [], count, page, pageSize)));
 });
 
+changesRoute.get('/summary', zValidator('query', listChangesQuerySchema, zodValidationHook), async (c) => {
+  const reqId = c.get('requestId');
+  const { search, status, riskLevel, requesterId } = c.req.valid('query');
+  const count = (statuses?: string[]) => {
+    let query = c.get('supabase').from('change_requests').select('id', { count: 'exact', head: true }).is('archived_at', null);
+    if (search) { const safe = cleanSearch(search); query = query.or(`change_number.ilike.%${safe}%,title.ilike.%${safe}%,system_affected.ilike.%${safe}%`); }
+    if (status) query = query.eq('status', status);
+    if (riskLevel) query = query.eq('risk_level', riskLevel);
+    if (requesterId) query = query.eq('requester_id', requesterId);
+    if (statuses) query = query.in('status', statuses);
+    return query;
+  };
+  const results = await Promise.all([count(), count(['ยื่นคำขอ']), count(['ผ่านการทดสอบ', 'อนุมัติแล้ว']), count(['ติดตั้งใช้งานแล้ว'])]);
+  const error = results.find((result) => result.error)?.error;
+  if (error) return dbFailJson(c, 'CHANGE_SUMMARY_FAILED', error);
+  return c.json(ok(reqId, { total: results[0].count ?? 0, pendingTest: results[1].count ?? 0, pendingApprovalOrDeploy: results[2].count ?? 0, deployed: results[3].count ?? 0 }));
+});
+
 changesRoute.get('/:id', async (c) => {
   const reqId = c.get('requestId');
   const id = c.req.param('id')!;
@@ -94,7 +112,9 @@ changesRoute.get('/:id', async (c) => {
     c.get('supabase').from('file_attachments').select('id, original_filename, mime_type, size_bytes, created_at').eq('module', 'change').eq('target_table', 'change_requests').eq('target_id', id),
     c.get('supabase').from('ci_relationships').select('*').or(`and(source_type.eq.Change,source_id.eq.${id}),and(target_type.eq.Change,target_id.eq.${id})`),
   ]);
-  if (changeResult.error || !changeResult.data) return c.json(fail(reqId, 'CHANGE_NOT_FOUND', 'ไม่พบ Change นี้ หรือท่านไม่มีสิทธิ์เข้าถึง'), 404);
+  if (changeResult.error) return dbFailJson(c, 'CHANGE_DETAIL_LOAD_FAILED', changeResult.error);
+  if (!changeResult.data) return c.json(fail(reqId, 'CHANGE_NOT_FOUND', 'ไม่พบ Change นี้ หรือท่านไม่มีสิทธิ์เข้าถึง'), 404);
+  if (filesResult.error || relationshipsResult.error) return dbFailJson(c, 'CHANGE_DETAIL_LOAD_FAILED', filesResult.error ?? relationshipsResult.error);
   return c.json(ok(reqId, { change: changeResult.data, attachments: filesResult.data ?? [], relationships: relationshipsResult.data ?? [] }));
 });
 

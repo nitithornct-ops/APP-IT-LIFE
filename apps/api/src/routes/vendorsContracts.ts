@@ -1,5 +1,6 @@
 import { zValidator } from '@hono/zod-validator';
 import { Hono } from 'hono';
+import { z } from 'zod';
 import { createAdminClient } from '../lib/supabase';
 import { requireAuth } from '../middleware/auth';
 import { requirePermission } from '../middleware/permission';
@@ -393,6 +394,15 @@ contractsRoute.get('/', zValidator('query', listContractsQuerySchema, zodValidat
   const { data, count, error } = await query;
   if (error) return c.json(fail(reqId, 'CONTRACT_LIST_FAILED', 'ดึงทะเบียนสัญญาไม่สำเร็จ'), 400);
   return c.json(ok(reqId, toPaginatedData(data ?? [], count, page, pageSize)));
+});
+
+contractsRoute.get('/:id', zValidator('param', z.object({ id: z.string().uuid() }), zodValidationHook), async (c) => {
+  const reqId = c.get('requestId');
+  const { id } = c.req.valid('param');
+  const { data, error } = await c.get('supabase').from('contracts').select(CONTRACT_SELECT).eq('id', id).maybeSingle();
+  if (error) return dbFailJson(c, 'CONTRACT_DETAIL_FAILED', error, 'โหลดรายละเอียดสัญญาไม่สำเร็จ');
+  if (!data) return c.json(fail(reqId, 'CONTRACT_NOT_FOUND', 'ไม่พบสัญญาที่ระบุหรือไม่มีสิทธิ์เข้าถึง'), 404);
+  return c.json(ok(reqId, data));
 });
 
 contractsRoute.post('/', requirePermission('contract.manage'), zValidator('json', createContractSchema, zodValidationHook), async (c) => {

@@ -1,14 +1,6 @@
 import { partialObject } from '@itlife/shared';
-import { paginationQuerySchema } from '@itlife/shared';
+import { paginationQuerySchema, serviceRequestFormSchema } from '@itlife/shared';
 import { z } from 'zod';
-
-const formFieldSchema = z.object({
-  key: z.string().trim().min(1).max(80),
-  label: z.string().trim().min(1).max(200),
-  type: z.enum(['text', 'textarea', 'number', 'date', 'select', 'checkbox']),
-  required: z.boolean().optional(),
-  options: z.array(z.string().trim().min(1).max(200)).max(50).optional(),
-});
 
 const checklistItemSchema = z.object({
   name: z.string().trim().min(1).max(200),
@@ -48,7 +40,7 @@ const serviceCatalogBaseFields = {
   description: z.string().trim().max(3000).optional(),
   audience: z.string().trim().max(200).nullable().optional(),
   eligibility: eligibilitySchema,
-  formSchema: z.array(formFieldSchema).max(50).optional(),
+  formSchema: serviceRequestFormSchema.optional(),
   attachmentRequired: z.boolean().optional(),
   slaHours: z.coerce.number().positive().max(720).optional(),
   approvalMode: z.enum(['none', 'group']).optional(),
@@ -93,7 +85,11 @@ export const updateServiceCatalogSchema = partialObject(z.object(serviceCatalogB
 export type UpdateServiceCatalogInput = z.infer<typeof updateServiceCatalogSchema>;
 
 export const listServiceCatalogQuerySchema = paginationQuerySchema.extend({
-  status: z.string().trim().max(80).optional(),
+  status: z.enum(['draft', 'active', 'suspended', 'retired']).optional(),
+  available: z.enum(['true', 'false']).optional(),
+  search: z.string().trim().max(200).optional(),
+  category: z.string().trim().max(120).optional(),
+  sort: z.enum(['name', 'newest']).optional(),
 });
 
 export type ListServiceCatalogQuery = z.infer<typeof listServiceCatalogQuerySchema>;

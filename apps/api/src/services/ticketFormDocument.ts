@@ -1,6 +1,6 @@
 export const TICKET_FORM_TEMPLATE_CODE = 'IT-ERP-ISSUE';
 
-type FormValue = string | number | null | undefined;
+type FormValue = string | number | boolean | null | undefined;
 
 interface TicketFormSource {
   ticket_no?: string | null;
@@ -38,6 +38,7 @@ interface TicketFormSource {
 interface TicketIssueFormSource {
   status?: string | null;
   vendor_response?: Record<string, unknown> | null;
+  form_data?: Record<string, unknown> | null;
 }
 
 export type TicketFormFlowState = 'complete' | 'current' | 'pending' | 'not_required';
@@ -161,12 +162,10 @@ export function refreshTicketFormAttachmentLinks(html: string, assets: TicketFor
   return html;
 }
 
-export function renderTicketFormTemplate(
-  templateHtml: string,
+export function ticketFormValues(
   ticket: TicketFormSource,
   issueForm?: TicketIssueFormSource | null,
-  assets: TicketFormAssets = {},
-): string {
+): Record<string, FormValue> {
   const response = issueForm?.vendor_response ?? {};
   // Prefer the snapshot captured when the Ticket was opened, so a later profile
   // rename does not rewrite historical forms. The relation is only a fallback
@@ -180,6 +179,11 @@ export function renderTicketFormTemplate(
   const submittedAt = responseValue(response, 'submittedAt');
 
   const values: Record<string, FormValue> = {
+    title: ticket.title,
+    status: ticket.status,
+    priority: ticket.priority,
+    description: ticket.description,
+    location: ticket.location,
     document_no: ticket.ticket_no,
     ticket_no: ticket.ticket_no,
     requester_name: requesterName,
@@ -212,7 +216,38 @@ export function renderTicketFormTemplate(
     test_result: responseValue(response, 'testResult') ?? ticket.resolution,
     requester_sign_date: formatBangkokDate(ticket.requester_signature_uploaded_at),
     it_sign_date: formatBangkokDate(ticket.signature_uploaded_at),
+    requester_signer_name: requesterName,
+    it_signer_name: ticket.assignee?.full_name,
+    signer_vendor: vendorAssessor || ticket.outsource_name,
+    signed_at_vendor: formatBangkokDate(submittedAt),
   };
+  // Keep manual fields from the imported form, while source Ticket/Vendor values
+  // remain authoritative whenever they exist. Never infer an approval or sign-off.
+  const manual = Object.fromEntries(Object.entries(issueForm?.form_data ?? {}).filter(([, value]) =>
+    ['string', 'number', 'boolean'].includes(typeof value),
+  )) as Record<string, FormValue>;
+  if (ticket.priority) {
+    values.priority_high = ['สูง', 'วิกฤต'].includes(ticket.priority);
+    values.priority_medium = ticket.priority === 'ปานกลาง';
+    values.priority_low = ticket.priority === 'ต่ำ';
+  }
+  if (typeof response.slaCategory === 'string') {
+    values.sla_emergency = response.slaCategory === 'Emergency Case';
+    values.sla_minor = response.slaCategory === 'Minor Case';
+    values.sla_other = !values.sla_emergency && !values.sla_minor;
+  }
+  if (response.creditType === 'none' || response.creditType === 'manday') {
+    values.credit_none = response.creditType === 'none';
+    values.credit_manday = response.creditType === 'manday';
+  }
+  if (Array.isArray(response.changeTypes)) {
+    for (const kind of ['Adjust', 'Edit', 'Add', 'Delete']) values[`change_${kind.toLowerCase()}`] = response.changeTypes.includes(kind);
+  }
+  return { ...manual, ...Object.fromEntries(Object.entries(values).filter(([, value]) => value != null && value !== '—')) };
+}
+
+export function renderTicketFormTemplate(templateHtml: string, ticket: TicketFormSource, issueForm?: TicketIssueFormSource | null, assets: TicketFormAssets = {}): string {
+  const values = ticketFormValues(ticket, issueForm);
   const rawValues: Record<string, string> = {
     requester_signature: signatureHtml(assets.requesterSignatureUrl, 'requester_signature'),
     it_signature: signatureHtml(assets.itSignatureUrl, 'it_signature'),

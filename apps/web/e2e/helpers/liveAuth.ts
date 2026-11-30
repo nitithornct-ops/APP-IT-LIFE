@@ -92,8 +92,8 @@ function configuredTotpSecret(email: string, explicitSecret?: string): string | 
   return undefined;
 }
 
-async function loadMfaPolicy(accessToken: string): Promise<{ required: boolean; enrolled: boolean; needsEnrollment: boolean }> {
-  const response = await fetch('http://127.0.0.1:8787/api/v1/auth/mfa-policy', {
+async function loadMfaPolicy(accessToken: string, apiBaseUrl: string): Promise<{ required: boolean; enrolled: boolean; needsEnrollment: boolean }> {
+  const response = await fetch(`${apiBaseUrl}/api/v1/auth/mfa-policy`, {
     headers: { authorization: `Bearer ${accessToken}` },
   });
   const body = await response.json() as {
@@ -118,7 +118,7 @@ async function enrollTemporaryTotp(client: SupabaseClient, email: string): Promi
   return session;
 }
 
-export async function createLiveSession(email: string, totpSecret?: string, resetAttempted = false): Promise<Session> {
+export async function createLiveSession(email: string, totpSecret?: string, resetAttempted = false, apiBaseUrl = 'http://127.0.0.1:8787'): Promise<Session> {
   const { supabaseUrl, anonKey, serviceRoleKey } = liveSupabaseConfig();
   const admin = createClient(supabaseUrl, serviceRoleKey, { auth: { persistSession: false, autoRefreshToken: false } });
   const { data: link, error: linkError } = await admin.auth.admin.generateLink({ type: 'magiclink', email });
@@ -133,7 +133,7 @@ export async function createLiveSession(email: string, totpSecret?: string, rese
   const resolvedTotpSecret = configuredTotpSecret(email, totpSecret);
   if (resolvedTotpSecret) return verifyTotp(anon, resolvedTotpSecret);
 
-  const policy = await loadMfaPolicy(data.session.access_token);
+  const policy = await loadMfaPolicy(data.session.access_token, apiBaseUrl);
   if (policy.needsEnrollment) return enrollTemporaryTotp(anon, email);
   if (policy.required && policy.enrolled) {
     // A previous staging run can be interrupted after enrolling its disposable
@@ -148,7 +148,7 @@ export async function createLiveSession(email: string, totpSecret?: string, rese
           const { error: deleteError } = await admin.auth.admin.mfa.deleteFactor({ userId, id: factor.id });
           if (deleteError) throw deleteError;
         }
-        return createLiveSession(email, undefined, true);
+        return createLiveSession(email, undefined, true, apiBaseUrl);
       }
     }
     throw new Error(`A TOTP secret is required for the enrolled live UAT account ${email}`);
@@ -156,8 +156,8 @@ export async function createLiveSession(email: string, totpSecret?: string, rese
   return data.session;
 }
 
-export async function createLiveAccessToken(email: string, totpSecret?: string): Promise<string> {
-  return (await createLiveSession(email, totpSecret)).access_token;
+export async function createLiveAccessToken(email: string, totpSecret?: string, apiBaseUrl?: string): Promise<string> {
+  return (await createLiveSession(email, totpSecret, false, apiBaseUrl)).access_token;
 }
 
 export async function seedSupabaseSession(page: Page, session: Session): Promise<void> {

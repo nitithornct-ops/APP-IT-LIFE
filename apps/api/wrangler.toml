@@ -4,6 +4,10 @@ minify = true
 compatibility_date = "2026-08-18"
 compatibility_flags = ["nodejs_compat"]
 
+[alias]
+"bwip-js" = "../../packages/shared/src/qrBarcodeSvgEngine.ts"
+"brotli/decompress.js" = "./src/lib/fontBrotli.ts"
+
 # ค่าที่ไม่ใช่ความลับ ตั้งไว้ตรงนี้ได้ (ไม่ commit ค่าจริงที่เป็นความลับลงไฟล์นี้)
 [vars]
 ENVIRONMENT = "development"

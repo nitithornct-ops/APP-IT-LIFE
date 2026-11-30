@@ -71,25 +71,37 @@ export async function automateServiceRequest(
 /** Retries queued assignments so a transient failure does not leave work stranded. */
 export async function dispatchPendingServiceRequestAutomation(
   env: Bindings,
-  _now = new Date(),
-): Promise<{ attempted: number; assigned: number; tasksCreated: number }> {
+  now = new Date(),
+): Promise<{ attempted: number; assigned: number; tasksCreated: number; failed: number }> {
   const admin = createAdminClient(env);
-  const { data, error } = await admin
-    .from('service_requests')
-    .select('id, created_by, requester_id')
-    .eq('status', 'รอมอบหมาย')
-    .is('assignee_id', null)
-    .not('assigned_group_id', 'is', null)
-    .order('created_at', { ascending: true })
-    .limit(100);
+  const token = crypto.randomUUID();
+  const { data, error } = await admin.rpc('claim_service_request_automation', { p_now: now.toISOString(), p_token: token, p_limit: 100 });
   if (error) throw new Error(`service_request_automation_queue_load_failed: ${error.message}`);
 
-  const result = { attempted: 0, assigned: 0, tasksCreated: 0 };
-  for (const request of data ?? []) {
+  const result = { attempted: 0, assigned: 0, tasksCreated: 0, failed: 0 };
+  for (const request of (data ?? []) as Array<{ request_id: string; created_by: string | null; requester_id: string }>) {
     result.attempted += 1;
-    const automation = await automateServiceRequest(env, request.id, request.created_by ?? request.requester_id);
-    if (automation.assigned) result.assigned += 1;
-    if (automation.fulfillmentTaskId) result.tasksCreated += 1;
+    let success = false;
+    let reason = 'AUTOMATION_FAILED';
+    try {
+      const automation = await automateServiceRequest(env, request.request_id, request.created_by ?? request.requester_id);
+      if (automation.assigned) result.assigned += 1;
+      if (automation.fulfillmentTaskId) result.tasksCreated += 1;
+      success = automation.assigned;
+      reason = automation.reason ?? 'NO_ELIGIBLE_ASSIGNEE';
+    } catch {
+      console.error(JSON.stringify({ msg: 'service_request_automation_item_failed', requestId: request.request_id }));
+    }
+    try {
+      const finished = await admin.rpc('finish_service_request_automation', {
+        p_request: request.request_id, p_token: token, p_now: new Date(Math.max(now.getTime(), Date.now())).toISOString(), p_success: success, p_reason: reason,
+      });
+      if (!success || finished.error || finished.data !== true) result.failed += 1;
+    } catch {
+      // The lease recovers an uncertain finish; do not strand the remaining claims.
+      result.failed += 1;
+      console.error(JSON.stringify({ msg: 'service_request_automation_finish_failed', requestId: request.request_id }));
+    }
   }
   return result;
 }

@@ -38,7 +38,7 @@ integrationsRoute.get('/overview', requirePermission('integration.view'), async 
       .select('id,integration_code,event_type,target_module,status,attempt_count,max_attempts,next_attempt_at,last_error,created_at,processed_at')
       .order('created_at', { ascending: false }).limit(30),
     admin.from('line_notification_log').select('id,to_target,success,error,created_at').order('created_at', { ascending: false }).limit(30),
-    admin.from('notifications').select('id', { count: 'exact', head: true }).gte('created_at', since),
+    admin.from('notifications').select('id', { count: 'exact', head: true }).gte('created_at', since).eq('policy_suppressed', false).lte('visible_at', new Date().toISOString()),
     admin.from('line_notification_log').select('id', { count: 'exact', head: true }).eq('success', true).gte('created_at', since),
     admin.from('line_notification_log').select('id', { count: 'exact', head: true }).eq('success', false).gte('created_at', since),
     admin.from('line_users').select('id', { count: 'exact', head: true }).eq('link_status', 'Active'),

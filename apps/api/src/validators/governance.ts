@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import { employeeLifecycleSchema } from './employees';
 
 const text = (max: number) => z.string().trim().max(max).default('');
 const required = (max: number) => z.string().trim().min(1).max(max);
@@ -8,6 +9,14 @@ const uuid = z.string().guid();
 const optionalUuid = z.union([uuid, z.literal('')]).default('');
 const notes = text(2000);
 
+export const governanceDpiaFieldsSchema = z.object({
+  ropaId: uuid, dataAssetId: optionalUuid,
+  screeningResult: z.enum(['ต้องทำ DPIA', 'ไม่ต้องทำ DPIA', 'ต้องทบทวน']),
+  riskLevel: z.enum(['ต่ำ', 'ปานกลาง', 'สูง', 'วิกฤต']), owner: required(200), dueDate: optionalDate,
+  processingDescription: text(4000), necessityProportionality: text(4000), safeguards: text(4000), residualRisk: text(4000), evidenceUrl: optionalUrl,
+});
+export const governanceDpiaUpdateSchema = governanceDpiaFieldsSchema.extend({ expectedUpdatedAt: z.string().datetime({ offset: true }) }).strict();
+
 export const governanceCreateSchemas: Record<string, z.ZodTypeAny> = {
   'data-classification/data-assets': z.object({ dataName: required(200), systemName: required(200), classification: z.enum(['ลับมาก', 'ลับ', 'ไม่ลับ']), dataOwner: required(200), custodian: text(200), storageMethod: text(500), retentionDays: z.number().int().min(1).max(36500).optional(), containsPersonalData: z.boolean().default(false), status: z.enum(['ใช้งาน', 'ระงับ', 'ยกเลิก']).default('ใช้งาน'), notes }),
   'data-classification/destruction-requests': z.object({ dataAssetId: uuid, reason: required(2000) }),
@@ -16,7 +25,7 @@ export const governanceCreateSchemas: Record<string, z.ZodTypeAny> = {
   'compliance/assessments': z.object({ obligationId: uuid, assessmentDate: z.string().date(), result: z.enum(['สอดคล้อง', 'สอดคล้องบางส่วน', 'ไม่สอดคล้อง', 'ไม่เกี่ยวข้อง']), controlDescription: text(4000), evidenceUrl: optionalUrl, gapDescription: text(4000), nextReviewDue: optionalDate, notes }),
   'compliance/corrective-actions': z.object({ obligationId: uuid, assessmentId: optionalUuid, findingId: optionalUuid, controlId: optionalUuid, changeRequestId: optionalUuid, title: required(300), rootCause: text(4000), actionPlan: required(4000), owner: required(200), priority: z.enum(['วิกฤต', 'สูง', 'ปานกลาง', 'ต่ำ']).default('ปานกลาง'), dueDate: optionalDate, status: z.enum(['เปิด', 'กำลังดำเนินการ', 'รอตรวจสอบ', 'เสร็จสิ้น', 'ยกเลิก']).default('เปิด'), notes }),
   'privacy/ropa': z.object({ processName: required(300), department: required(200), dataOwner: text(200), purpose: required(4000), lawfulBasis: z.enum(['ความยินยอม', 'สัญญา', 'หน้าที่ตามกฎหมาย', 'ประโยชน์สำคัญต่อชีวิต', 'ภารกิจเพื่อประโยชน์สาธารณะ', 'ประโยชน์โดยชอบด้วยกฎหมาย']), dataSubjects: text(2000), personalData: text(4000), sensitiveData: text(4000), recipients: text(2000), crossBorderTransfer: z.boolean().default(false), retentionPeriod: text(500), securityMeasures: text(4000), dpiaRequired: z.boolean().default(false), dpiaStatus: text(100), reviewDate: optionalDate, status: z.enum(['ร่าง', 'ใช้งาน', 'รอทบทวน', 'ยกเลิก']).default('ร่าง'), notes }),
-  'privacy/dpia': z.object({ ropaId: uuid, dataAssetId: optionalUuid, screeningResult: z.enum(['ต้องทำ DPIA', 'ไม่ต้องทำ DPIA', 'ต้องทบทวน']), riskLevel: z.enum(['ต่ำ', 'ปานกลาง', 'สูง', 'วิกฤต']), owner: required(200), dueDate: optionalDate, processingDescription: text(4000), necessityProportionality: text(4000), safeguards: text(4000), residualRisk: text(4000), evidenceUrl: optionalUrl, status: z.enum(['ร่าง', 'รอตรวจ', 'อนุมัติ', 'ต้องแก้ไข', 'ยกเลิก']).default('ร่าง') }),
+  'privacy/dpia': governanceDpiaFieldsSchema,
   'privacy/consents': z.object({ dataSubjectRef: required(200), purpose: required(1000), noticeVersion: required(100), channel: required(100), grantedAt: z.string().date(), evidenceUrl: optionalUrl, notes }),
   'privacy/dsr': z.object({ requestType: z.enum(['ขอเข้าถึงข้อมูล', 'ขอสำเนาข้อมูล', 'ขอแก้ไขข้อมูล', 'ขอลบข้อมูล', 'ขอระงับการใช้', 'ขอคัดค้าน', 'ขอโอนย้ายข้อมูล', 'ถอนความยินยอม']), dataSubjectRef: required(200), contact: required(300), owner: text(200), dueDate: optionalDate, status: z.enum(['รับคำขอ', 'รอยืนยันตัวตน', 'กำลังดำเนินการ', 'รอข้อมูลเพิ่มเติม', 'เสร็จสิ้น', 'ปฏิเสธ']).default('รับคำขอ'), notes }),
   'risk/risks': z.object({ title: required(300), category: text(100), relatedAsset: text(200), relatedSystem: text(200), controlId: optionalUuid, threat: text(4000), vulnerability: text(4000), owner: required(200), likelihood: z.number().int().min(1).max(5), impact: z.number().int().min(1).max(5), treatment: text(100), existingControls: text(4000), treatmentPlan: text(4000), treatmentOwner: text(200), dueDate: optionalDate, residualLikelihood: z.number().int().min(1).max(5).optional(), residualImpact: z.number().int().min(1).max(5).optional(), status: z.enum(['เปิด', 'กำลังจัดการ', 'เฝ้าระวัง', 'ปิด']).default('เปิด'), notes }),
@@ -28,7 +37,7 @@ export const governanceCreateSchemas: Record<string, z.ZodTypeAny> = {
   'audit-management/audits': z.object({ title: required(300), auditType: text(100), scope: required(4000), criteria: text(4000), leadAuditor: text(200), auditee: text(500), plannedStart: optionalDate, plannedEnd: optionalDate, status: z.enum(['เปิด', 'กำลังวิเคราะห์', 'กำลังแก้ไข', 'รอตรวจยืนยัน', 'ปิด']).default('เปิด'), notes }),
   'audit-management/findings': z.object({ auditId: uuid, riskId: optionalUuid, controlId: optionalUuid, evidenceId: optionalUuid, title: required(300), findingType: text(100), requirement: text(4000), evidence: text(4000), rootCause: text(4000), actionPlan: text(4000), owner: required(200), dueDate: optionalDate, status: z.enum(['เปิด', 'กำลังวิเคราะห์', 'กำลังแก้ไข', 'รอตรวจยืนยัน', 'ปิด']).default('เปิด'), notes }),
   'documents/documents': z.object({ documentCode: z.string().trim().min(2).max(100).regex(/^[A-Za-z0-9._/-]+$/), title: required(300), documentType: text(100), version: required(100), owner: text(200), approvedBy: text(200), effectiveDate: optionalDate, reviewDate: optionalDate, documentUrl: optionalUrl.refine((value) => Boolean(value), 'กรุณาระบุ URL เอกสาร'), status: z.enum(['ร่าง', 'รออนุมัติ', 'ใช้งาน', 'ยกเลิก', 'แทนที่แล้ว']).default('ร่าง'), notes }),
-  'operations/employee-lifecycle': z.object({ employeeId: uuid, eventType: z.enum(['JOINER', 'MOVER', 'LEAVER']), effectiveDate: z.string().date(), newDepartment: text(200), newPosition: text(200), reason: text(2000), notes }),
+  'operations/employee-lifecycle': employeeLifecycleSchema.extend({ employeeId: uuid }),
   'evidence/controls': z.object({ domain: required(100), title: required(300), requirement: text(4000), owner: required(200), frequency: text(100), status: z.enum(['ใช้งาน', 'รอทบทวน', 'ยกเลิก']).default('ใช้งาน'), nextReviewDate: optionalDate }),
   'evidence/evidence-items': z.object({ controlId: uuid, controlTestId: optionalUuid, findingId: optionalUuid, sourceModule: required(100), sourceRecordId: text(200), title: required(300), evidenceUrl: optionalUrl.refine((value) => Boolean(value), 'กรุณาระบุ Evidence URL แบบ HTTPS'), status: z.enum(['พร้อมตรวจ', 'หมดอายุ', 'ไม่พร้อม', 'ยกเลิก']).default('พร้อมตรวจ'), owner: text(200), observedAt: optionalDate, expiresAt: optionalDate, metadata: z.record(z.string(), z.unknown()).default({}) }),
   'evidence/control-tests': z.object({ controlId: uuid, evidenceId: optionalUuid, findingId: optionalUuid, testDate: z.string().date(), testProcedure: required(4000), sampleSize: z.number().int().min(0).optional(), result: z.enum(['ผ่าน', 'บางส่วน', 'ไม่ผ่าน']), status: z.enum(['ร่าง', 'รอตรวจยืนยัน', 'ยืนยันแล้ว']).default('รอตรวจยืนยัน'), notes }),
@@ -36,4 +45,4 @@ export const governanceCreateSchemas: Record<string, z.ZodTypeAny> = {
   'operations/calendar-events': z.object({ title: required(300), eventType: z.enum(['ทบทวนความเสี่ยง', 'ทดสอบ Control', 'ทบทวนหลักฐาน', 'Audit', 'DPIA', 'DSR', 'Attestation', 'อื่นๆ']), domain: required(100), startDate: z.string().date(), endDate: z.string().date(), owner: text(200), relatedRecordType: text(100), relatedRecordId: text(200), status: z.enum(['วางแผน', 'กำลังดำเนินการ', 'เสร็จสิ้น', 'ยกเลิก']).default('วางแผน'), notes }),
 };
 
-export const governanceActionSchema = z.object({ comment: text(2000).optional(), method: text(500).optional(), evidenceUrl: optionalUrl.optional() }).passthrough();
+export const governanceActionSchema = z.object({ comment: text(2000).optional(), method: text(500).optional(), evidenceUrl: optionalUrl.optional(), expectedUpdatedAt: z.string().datetime({ offset: true }).optional() }).passthrough();

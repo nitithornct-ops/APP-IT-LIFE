@@ -1,17 +1,19 @@
 import type { Context } from 'hono';
 import { csvCell } from '@itlife/shared';
 import { Hono } from 'hono';
+import { z } from 'zod';
 import type { SupabaseClient } from '@supabase/supabase-js';
 import { createAdminClient } from '../lib/supabase';
 import { requireAuth } from '../middleware/auth';
 import { writeAuditLog } from '../services/auditService';
 import { evaluateHealthSnapshot } from '../services/governanceHealth';
+import { executePersonnelLifecycle, personnelMutationFailure } from '../services/personnelService';
 import type { AppEnv } from '../types';
 import { dbFailJson } from '../utils/dbError';
 import { fail, ok } from '../utils/response';
 import { randomCodeSuffix } from '../utils/recordCode';
 import { IncompleteRowsError, loadReportPages } from '../utils/completeRows';
-import { governanceActionSchema, governanceCreateSchemas } from '../validators/governance';
+import { governanceActionSchema, governanceCreateSchemas, governanceDpiaFieldsSchema, governanceDpiaUpdateSchema } from '../validators/governance';
 
 type Row = Record<string, unknown>;
 type EntityConfig = {
@@ -175,7 +177,7 @@ function actionsFor(domain: string, entity: string, row: Row, canManage: boolean
   if (domain === 'privacy' && entity === 'consents' && canManage && status === 'ใช้งาน') actions.push('withdraw');
   if (domain === 'privacy' && entity === 'dsr' && canManage && !/เสร็จสิ้น|ปฏิเสธ/.test(status)) actions.push('complete');
   if (domain === 'privacy' && entity === 'dpia') {
-    if (status === 'ร่าง' && canManage) actions.push('submit-dpia');
+    if (['ร่าง', 'ต้องแก้ไข'].includes(status) && canManage) actions.push('edit-dpia', 'submit-dpia');
     if (status === 'รอตรวจ' && canAct) actions.push('approve-dpia', 'reject-dpia');
   }
   if (domain === 'awareness' && entity === 'training-plans' && canManage && !/เสร็จสิ้น|ยกเลิก/.test(status)) actions.push('complete');
@@ -209,6 +211,11 @@ function normalize(entity: EntityConfig, row: Row, domain: string, canManage: bo
     due_date: entity.due && row[entity.due] ? String(row[entity.due]) : null,
     score: entity.score && row[entity.score] !== null && row[entity.score] !== undefined ? Number(row[entity.score]) : null,
     details, actions: actionsFor(domain, entity.entity, row, canManage, canAct, actorEmail),
+    updatedAt: row.updated_at ?? null,
+    ...(domain === 'privacy' && entity.entity === 'dpia' && canManage && ['ร่าง', 'ต้องแก้ไข'].includes(String(row.status)) ? {
+      editValues: Object.fromEntries(Object.keys(governanceDpiaFieldsSchema.shape).map((key) => [key, row[camelToSnake(key)] ?? ''])),
+      reviewComment: row.approval_comment ?? null,
+    } : {}),
   };
 }
 
@@ -245,6 +252,23 @@ async function loadDomain(client: SupabaseClient, domain: string, config: Domain
       { label: domain === 'risk' ? 'ความเสี่ยงสูง/วิกฤต' : 'พร้อมตรวจสอบ', value: domain === 'risk' ? highRisk : rows.length - open, tone: highRisk ? 'danger' : 'teal' },
     ],
   };
+}
+
+async function loadDomainPage(client: SupabaseClient, domain: string, config: DomainConfig, canManage: boolean, canAct: boolean, actorEmail: string, page: number, search: string, calendarMonth?: string) {
+  const { data, error } = await client.rpc('governance_domain_page', { domain_input: domain, search_input: search, page_input: page, page_size_input: 25, calendar_month_input: calendarMonth ? `${calendarMonth}-01` : null });
+  if (error) throw error;
+  const result = data as { records: Array<{ entity: string; record: Row }>; total: number; allRows: number; openRows: number; overdueRows: number; highRiskRows: number };
+  const records = result.records.map((item) => {
+    const entity = config.entities.find((candidate) => candidate.entity === item.entity);
+    if (!entity) throw new Error('Unknown governance entity');
+    return normalize(entity, item.record, domain, canManage, canAct, actorEmail);
+  });
+  return { records, pagination: { page, pageSize: 25, total: result.total }, metrics: [
+    { label: 'รายการทั้งหมด', value: result.allRows, tone: 'primary' },
+    { label: 'รายการที่ต้องติดตาม', value: result.openRows, tone: result.openRows ? 'amber' : 'teal' },
+    { label: 'เกินกำหนด', value: result.overdueRows, tone: result.overdueRows ? 'danger' : 'gray' },
+    { label: domain === 'risk' ? 'ความเสี่ยงสูง/วิกฤต' : 'พร้อมตรวจสอบ', value: domain === 'risk' ? result.highRiskRows : result.allRows - result.openRows, tone: result.highRiskRows ? 'danger' : 'teal' },
+  ] };
 }
 
 function domainOrNull(value: string): DomainConfig | null { return Object.prototype.hasOwnProperty.call(DOMAINS, value) ? DOMAINS[value] : null; }
@@ -299,9 +323,24 @@ governanceRoute.get('/:domain', async (c) => {
   const requestId = c.get('requestId'); const domain = c.req.param('domain'); const config = domainOrNull(domain);
   if (!config) return c.json(fail(requestId, 'GOVERNANCE_DOMAIN_NOT_FOUND', 'ไม่พบโมดูล Governance ที่ระบุ'), 404);
   if (!(await hasPermission(c, config.view))) return c.json(fail(requestId, 'FORBIDDEN', 'ไม่มีสิทธิ์เข้าถึงโมดูลนี้'), 403);
+  const page = Number(c.req.query('page') ?? 1);
+  const search = (c.req.query('search') ?? '').trim();
+  const calendarMonth = c.req.query('calendarMonth');
+  if (calendarMonth && (domain !== 'operations' || !/^\d{4}-(0[1-9]|1[0-2])$/.test(calendarMonth))) return c.json(fail(requestId, 'GOVERNANCE_PAGE_INVALID', 'Invalid calendar month'), 400);
+  if (!Number.isSafeInteger(page) || page < 1 || page > 1_000_000 || search.length > 200) return c.json(fail(requestId, 'GOVERNANCE_PAGE_INVALID', 'เงื่อนไขค้นหาหรือเลขหน้าไม่ถูกต้อง'), 400);
   const [canManage, canAct] = await Promise.all([hasPermission(c, config.manage), hasPermission(c, config.act)]);
   try {
-    const result = await loadDomain(c.get('supabase'), domain, config, canManage, canAct, c.get('userEmail'));
+    const record = c.req.query('record');
+    if (record !== undefined) {
+      const recordId = z.string().uuid().safeParse(record);
+      const entity = entityOrNull(config, c.req.query('entity') ?? '');
+      if (!recordId.success || !entity) return c.json(fail(requestId, 'GOVERNANCE_RECORD_INVALID', 'รายการหรือประเภทข้อมูลที่ระบุไม่ถูกต้อง'), 400);
+      const { data, error } = await c.get('supabase').from(entity.table).select('*').eq('id', recordId.data).maybeSingle();
+      if (error) return dbFailJson(c, 'GOVERNANCE_RECORD_LOAD_FAILED', error, 'โหลดรายละเอียดรายการไม่สำเร็จ');
+      if (!data) return c.json(fail(requestId, 'GOVERNANCE_RECORD_NOT_FOUND', 'ไม่พบรายการที่ระบุหรือไม่มีสิทธิ์เข้าถึง'), 404);
+      return c.json(ok(requestId, { domain, records: [normalize(entity, data, domain, canManage, canAct, c.get('userEmail'))], metrics: [], canManage, canAct, generatedAt: new Date().toISOString() }));
+    }
+    const result = await loadDomainPage(c.get('supabase'), domain, config, canManage, canAct, c.get('userEmail'), page, search, calendarMonth);
     return c.json(ok(requestId, { domain, ...result, canManage, canAct, generatedAt: new Date().toISOString() }));
   } catch (error) {
     if (error instanceof IncompleteRowsError) return c.json(fail(requestId, 'GOVERNANCE_INCOMPLETE', error.message), 400);
@@ -329,7 +368,8 @@ governanceRoute.post('/:domain/:entity', async (c) => {
   const requestId = c.get('requestId'); const actorId = c.get('userId'); const actorEmail = c.get('userEmail');
   const domain = c.req.param('domain'); const entityName = c.req.param('entity'); const config = domainOrNull(domain); const entity = config ? entityOrNull(config, entityName) : null;
   if (!config || !entity) return c.json(fail(requestId, 'GOVERNANCE_ENTITY_NOT_FOUND', 'ไม่พบประเภทรายการ Governance ที่ระบุ'), 404);
-  const requiredPermission = domain === 'awareness' && entityName === 'acknowledgements' ? 'awareness.participate' : config.manage;
+  const requiredPermission = domain === 'awareness' && entityName === 'acknowledgements' ? 'awareness.participate'
+    : domain === 'operations' && entityName === 'employee-lifecycle' ? 'employee.manage' : config.manage;
   if (!(await hasPermission(c, requiredPermission))) return c.json(fail(requestId, 'FORBIDDEN', 'ไม่มีสิทธิ์เพิ่มรายการนี้'), 403);
   const schema = governanceCreateSchemas[`${domain}/${entityName}`];
   if (!schema) return c.json(fail(requestId, 'GOVERNANCE_CREATE_DISABLED', 'รายการประเภทนี้สร้างผ่าน workflow ของระบบเท่านั้น'), 405);
@@ -337,9 +377,18 @@ governanceRoute.post('/:domain/:entity', async (c) => {
   try { json = await c.req.json(); } catch { return c.json(fail(requestId, 'VALIDATION_ERROR', 'JSON ไม่ถูกต้อง'), 400); }
   const parsed = schema.safeParse(json);
   if (!parsed.success) return c.json(fail(requestId, 'VALIDATION_ERROR', 'ข้อมูลไม่ถูกต้อง', parsed.error.issues), 400);
+  if (domain === 'operations' && entityName === 'employee-lifecycle') {
+    const { employeeId, ...payload } = parsed.data as Row;
+    const { data: event, error } = await createAdminClient(c.env).rpc('request_employee_lifecycle', {
+      employee_id_input: employeeId, payload_input: payload, actor_id_input: actorId, actor_email_input: actorEmail,
+    });
+    if (error) return personnelMutationFailure(c, 'EMPLOYEE_LIFECYCLE_CREATE_FAILED', error);
+    const result = await executePersonnelLifecycle(c.env, event.id);
+    return c.json(ok(requestId, result), result.event.status === 'FAILED' ? 207 : 201);
+  }
   const admin = createAdminClient(c.env); const body = snakeBody(parsed.data as Row); const now = new Date().toISOString();
   const insert: Row = { ...body, [entity.code]: entity.code === 'document_code' ? body.document_code : code(entity.prefix), created_by: actorId, updated_by: actorId };
-  if (domain === 'risk') {
+  if (domain === 'risk' && entityName === 'risks') {
     insert.risk_score = Number(insert.likelihood) * Number(insert.impact);
     insert.residual_score = insert.residual_likelihood && insert.residual_impact ? Number(insert.residual_likelihood) * Number(insert.residual_impact) : null;
     insert.identified_date = now.slice(0, 10);
@@ -376,27 +425,38 @@ governanceRoute.post('/:domain/:entity', async (c) => {
     if (!asset) return c.json(fail(requestId, 'DATA_ASSET_NOT_FOUND', 'ไม่พบชุดข้อมูลที่ขอทำลาย'), 404);
     insert.data_name = asset.data_name; insert.classification = asset.classification; insert.requester_id = actorId; insert.requester_email = actorEmail; insert.requested_at = now; insert.status = 'รออนุมัติ';
   }
-  if (domain === 'operations' && entityName === 'employee-lifecycle') {
-    const { data: employee } = await admin.from('employees').select('id,employee_code,first_name_th,last_name_th,email').eq('id', insert.employee_id).maybeSingle();
-    if (!employee) return c.json(fail(requestId, 'EMPLOYEE_NOT_FOUND', 'ไม่พบพนักงานที่ระบุ'), 404);
-    insert.employee_code = employee.employee_code; insert.employee_name = `${employee.first_name_th} ${employee.last_name_th}`.trim(); insert.employee_email = employee.email;
-    insert.requested_by_id = actorId; insert.requested_by_email = actorEmail; insert.status = 'PENDING';
-    if (insert.event_type === 'LEAVER') {
-      const { data: assetReturn, error: assetReturnError } = await admin.rpc('bulk_return_employee_assets', {
-        p_employee_id: employee.id,
-        p_return_date: insert.effective_date,
-        p_return_receiver_employee_id: null,
-        p_reason: 'Employee lifecycle LEAVER started',
-      });
-      if (assetReturnError) return dbFailJson(c, 'EMPLOYEE_OFFBOARDING_ASSET_RETURN_FAILED', assetReturnError);
-      insert.result_detail = { employeeAssetReturn: assetReturn };
-    }
-  }
   const { data, error } = await admin.from(entity.table).insert(insert).select('*').single();
   if (error) return dbFailJson(c, 'GOVERNANCE_CREATE_FAILED', error);
   await writeAuditLog(c.env, { actorId, actorEmail, action: 'CREATE', module: `governance.${domain}`, targetTable: entity.table, targetId: data.id, detail: { entity: entityName, code: data[entity.code] }, requestId });
   const [canManage, canAct] = await Promise.all([hasPermission(c, config.manage), hasPermission(c, config.act)]);
   return c.json(ok(requestId, normalize(entity, data as Row, domain, canManage, canAct, actorEmail)), 201);
+});
+
+function dpiaFailure(c: Context<AppEnv>, error: { message?: string; code?: string }) {
+  const messages: Record<string, string> = {
+    DPIA_VERSION_CONFLICT: 'รายการมีการเปลี่ยนแปลง กรุณาโหลดข้อมูลล่าสุดก่อนดำเนินการ',
+    DPIA_NOT_EDITABLE: 'แก้ไขได้เฉพาะ DPIA ที่เป็นร่างหรือถูกส่งกลับแก้ไข',
+    DPIA_INVALID_TRANSITION: 'สถานะรายการเปลี่ยนไปแล้ว กรุณาโหลดข้อมูลล่าสุด',
+    DPIA_SEGREGATION_OF_DUTIES: 'ผู้จัดทำหรือผู้ส่ง DPIA ไม่สามารถตรวจอนุมัติรายการของตนเองได้',
+    DPIA_REJECTION_REASON_REQUIRED: 'กรุณาระบุเหตุผลที่ส่งกลับแก้ไข DPIA',
+  };
+  if (error.message && messages[error.message]) return c.json(fail(c.get('requestId'), error.message, messages[error.message]), 409);
+  return dbFailJson(c, 'DPIA_SAVE_FAILED', error, 'บันทึก DPIA ไม่สำเร็จ');
+}
+
+governanceRoute.patch('/privacy/dpia/:id', async (c) => {
+  const requestId = c.get('requestId');
+  if (!(await hasPermission(c, 'privacy.manage'))) return c.json(fail(requestId, 'FORBIDDEN', 'ไม่มีสิทธิ์แก้ไข DPIA'), 403);
+  let json: unknown;
+  try { json = await c.req.json(); } catch { return c.json(fail(requestId, 'VALIDATION_ERROR', 'JSON ไม่ถูกต้อง'), 400); }
+  const parsed = governanceDpiaUpdateSchema.safeParse(json);
+  if (!parsed.success || !z.string().uuid().safeParse(c.req.param('id')).success) return c.json(fail(requestId, 'VALIDATION_ERROR', 'ข้อมูล DPIA ไม่ถูกต้อง'), 400);
+  const { expectedUpdatedAt, ...payload } = parsed.data;
+  const { data, error } = await c.get('supabase').rpc('save_governance_dpia', {
+    record_id_input: c.req.param('id'), payload_input: payload, expected_updated_at_input: expectedUpdatedAt,
+  });
+  if (error) return dpiaFailure(c, error);
+  return c.json(ok(requestId, normalize(DOMAINS.privacy.entities.find((item) => item.entity === 'dpia')!, data as Row, 'privacy', true, true, c.get('userEmail'))));
 });
 
 governanceRoute.post('/:domain/:entity/:id/actions/:action', async (c) => {
@@ -425,6 +485,13 @@ governanceRoute.post('/:domain/:entity/:id/actions/:action', async (c) => {
   const admin = createAdminClient(c.env); const { data: current } = await admin.from(entity.table).select('*').eq('id', id).maybeSingle();
   if (!current) return c.json(fail(requestId, 'GOVERNANCE_RECORD_NOT_FOUND', 'ไม่พบรายการที่ระบุ'), 404);
   const body = parsed.data; const update: Row = { updated_by: actorId }; const now = new Date().toISOString();
+  if (domain === 'privacy' && entityName === 'dpia' && ['submit-dpia', 'approve-dpia', 'reject-dpia'].includes(action)) {
+    const { data, error } = await c.get('supabase').rpc('transition_governance_dpia', {
+      record_id_input: id, action_input: action, expected_updated_at_input: body.expectedUpdatedAt ?? current.updated_at, comment_input: body.comment ?? null,
+    });
+    if (error) return dpiaFailure(c, error);
+    return c.json(ok(requestId, normalize(entity, data as Row, domain, await hasPermission(c, config.manage), await hasPermission(c, config.act), actorEmail)));
+  }
   if (action === 'request-destruction' && domain === 'data-classification' && entityName === 'data-assets') {
     const requestEntity = config.entities.find((item) => item.entity === 'destruction-requests')!;
     const requestInsert = { request_code: code('DST'), data_asset_id: id, data_name: current.data_name, classification: current.classification, reason: 'คำขอจากหน้า Data Classification', requester_id: actorId, requester_email: actorEmail, requested_at: now, status: 'รออนุมัติ', created_by: actorId, updated_by: actorId };
@@ -440,15 +507,6 @@ governanceRoute.post('/:domain/:entity/:id/actions/:action', async (c) => {
     if (!body.comment?.trim()) return c.json(fail(requestId, 'REJECTION_REASON_REQUIRED', 'กรุณาระบุเหตุผลที่ปฏิเสธ'), 400);
     if (current.requested_by_id === actorId) return c.json(fail(requestId, 'SEGREGATION_OF_DUTIES', 'ผู้ขอ Risk Acceptance ไม่สามารถปฏิเสธคำขอของตนเองได้'), 409);
     Object.assign(update, { status: 'ปฏิเสธ', approval_comment: body.comment, approved_by_id: actorId, approved_by_email: actorEmail, approved_at: now });
-  } else if (action === 'submit-dpia' && domain === 'privacy' && entityName === 'dpia' && current.status === 'ร่าง') {
-    Object.assign(update, { status: 'รอตรวจ', requested_by_id: actorId, requested_by_email: actorEmail, submitted_at: now });
-  } else if (action === 'approve-dpia' && domain === 'privacy' && entityName === 'dpia' && current.status === 'รอตรวจ') {
-    if (current.created_by === actorId || current.requested_by_id === actorId) return c.json(fail(requestId, 'SEGREGATION_OF_DUTIES', 'ผู้จัดทำ DPIA ไม่สามารถอนุมัติรายการของตนเองได้'), 409);
-    Object.assign(update, { status: 'อนุมัติ', approved_by_id: actorId, approved_by_email: actorEmail, approved_at: now });
-  } else if (action === 'reject-dpia' && domain === 'privacy' && entityName === 'dpia' && current.status === 'รอตรวจ') {
-    if (!body.comment?.trim()) return c.json(fail(requestId, 'REJECTION_REASON_REQUIRED', 'กรุณาระบุเหตุผลที่ให้แก้ไข DPIA'), 400);
-    if (current.created_by === actorId || current.requested_by_id === actorId) return c.json(fail(requestId, 'SEGREGATION_OF_DUTIES', 'ผู้จัดทำ DPIA ไม่สามารถส่งกลับรายการของตนเองได้'), 409);
-    Object.assign(update, { status: 'ต้องแก้ไข', approval_comment: body.comment, approved_by_id: actorId, approved_by_email: actorEmail, approved_at: now });
   } else if (action === 'submit-attestation' && domain === 'compliance' && entityName === 'annual-attestations' && current.status === 'ร่าง') {
     Object.assign(update, { status: 'ส่งตรวจ', submitted_at: now });
   } else if (action === 'approve-attestation' && domain === 'compliance' && entityName === 'annual-attestations' && current.status === 'ส่งตรวจ') {

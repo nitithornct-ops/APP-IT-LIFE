@@ -1,5 +1,6 @@
 import { zValidator } from '@hono/zod-validator';
 import { Hono } from 'hono';
+import { z } from 'zod';
 import { createAdminClient } from '../lib/supabase';
 import { requireAuth } from '../middleware/auth';
 import { requirePermission } from '../middleware/permission';
@@ -401,4 +402,20 @@ inventoryItemsRoute.post('/bins', requirePermission('inventory.manage'), zValida
   const { data, error } = await c.get('supabase').from('inventory_bins').insert({ warehouse_id: body.warehouseId, code: body.code, name: body.name ?? null, created_by: c.get('userId') }).select().single();
   if (error) return dbFailJson(c, 'INVENTORY_BIN_CREATE_FAILED', error);
   return c.json(ok(c.get('requestId'), data), 201);
+});
+
+// Keep this after named GET routes so "options" and other resources cannot be treated as item IDs.
+inventoryItemsRoute.get('/:id', requirePermission('inventory.view'), zValidator('param', z.object({ id: z.string().uuid() }), zodValidationHook), async (c) => {
+  const reqId = c.get('requestId');
+  const { id } = c.req.valid('param');
+  const client = c.get('supabase');
+  const { data, error } = await client.from('inventory_items').select('*').eq('id', id).maybeSingle();
+  if (error) return dbFailJson(c, 'INVENTORY_DETAIL_FAILED', error, 'โหลดรายละเอียดวัสดุไม่สำเร็จ');
+  if (!data) return c.json(fail(reqId, 'INVENTORY_ITEM_NOT_FOUND', 'ไม่พบวัสดุที่ระบุหรือไม่มีสิทธิ์เข้าถึง'), 404);
+  const reservations = await client.from('inventory_reservations').select('reserved_qty').eq('item_id', id).eq('status', 'ACTIVE');
+  if (reservations.error) return dbFailJson(c, 'INVENTORY_RESERVATIONS_LOAD_FAILED', reservations.error, 'ดึงยอดจองสต็อกไม่สำเร็จ');
+  const reserved = (reservations.data ?? []).reduce((sum, row) => sum + Number(row.reserved_qty), 0);
+  return c.json(ok(reqId, { ...data, reserved_qty: reserved, available_qty: Number(data.stock_qty) - reserved,
+    low: Number(data.stock_qty) <= Number(data.reorder_point ?? data.min_qty), value: Number(data.stock_qty) * Number(data.unit_price ?? data.last_purchase_price ?? 0),
+  }));
 });

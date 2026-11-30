@@ -1,0 +1,64 @@
+name: Staging Personnel Transactions
+
+on:
+  workflow_dispatch:
+  push:
+    branches: ['codex/staging-personnel-*']
+
+# The broader release gate still requires staging-e2e.yml for the exact master
+# commit. This focused run supplies additional evidence without replacing it.
+concurrency:
+  group: staging-live-e2e
+  cancel-in-progress: false
+
+permissions:
+  contents: read
+
+jobs:
+  personnel:
+    runs-on: ubuntu-latest
+    environment: staging
+    timeout-minutes: 20
+    env:
+      SUPABASE_URL: ${{ secrets.SUPABASE_URL }}
+      SUPABASE_ANON_KEY: ${{ secrets.SUPABASE_ANON_KEY }}
+      SUPABASE_SERVICE_ROLE_KEY: ${{ secrets.SUPABASE_SERVICE_ROLE_KEY }}
+      SUPABASE_DB_URL: ${{ secrets.SUPABASE_DB_URL }}
+      LIVE_PERSONNEL_E2E: '1'
+      PERSONNEL_TARGET_ENV: staging
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
+        with:
+          node-version: '22'
+          cache: npm
+      - run: npm ci
+      - name: Require staging credentials
+        shell: bash
+        run: |
+          for name in SUPABASE_URL SUPABASE_ANON_KEY SUPABASE_SERVICE_ROLE_KEY SUPABASE_DB_URL; do
+            if [ -z "${!name:-}" ]; then
+              echo "::error::$name is required in GitHub Environment staging"
+              exit 1
+            fi
+          done
+      - name: Apply candidate migrations to staging
+        run: |
+          npx --yes supabase@3.4.0 db push --db-url "$SUPABASE_DB_URL" --include-all --dry-run
+          npx --yes supabase@3.4.0 db push --db-url "$SUPABASE_DB_URL" --include-all
+      - name: Prepare isolated local Worker
+        run: |
+          npm install --prefix .e2e-tools --no-save --package-lock=false wrangler@4.113.0
+          node -e "const fs=require('fs'); fs.writeFileSync('apps/api/.dev.vars', Object.entries({SUPABASE_URL:process.env.SUPABASE_URL,SUPABASE_ANON_KEY:process.env.SUPABASE_ANON_KEY,SUPABASE_SERVICE_ROLE_KEY:process.env.SUPABASE_SERVICE_ROLE_KEY}).map(([name,value])=>name+'='+value).join('\n')+'\n')"
+      - name: Exercise real personnel transactions and concurrent requests
+        run: npm run test:e2e --workspace=apps/web -- --config=playwright.personnel.config.ts
+      - name: Verify every critical scenario and record evidence
+        run: node scripts/verify-personnel-e2e.mjs apps/web/test-results/personnel/results.json apps/web/test-results/personnel/evidence.json
+      - name: Upload personnel evidence
+        if: always()
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        with:
+          name: personnel-staging-evidence
+          path: apps/web/test-results/personnel/
+          if-no-files-found: warn
+          retention-days: 14

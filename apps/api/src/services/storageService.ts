@@ -48,8 +48,9 @@ export async function createSignedUrl(
   supabase: SupabaseClient,
   path: string,
   expiresInSeconds: number,
+  downloadName?: string,
 ): Promise<{ url: string } | { error: string }> {
-  const { data, error } = await supabase.storage.from(ATTACHMENTS_BUCKET).createSignedUrl(path, expiresInSeconds);
+  const { data, error } = await supabase.storage.from(ATTACHMENTS_BUCKET).createSignedUrl(path, expiresInSeconds, downloadName ? { download: downloadName } : undefined);
 
   if (error || !data) {
     return { error: error?.message ?? 'สร้าง Signed URL ไม่สำเร็จ' };

@@ -15,6 +15,7 @@ interface DueSchedule {
   next_run_at: string;
   format: 'CSV' | 'PDF' | 'PRINT';
   save_to_drive: boolean;
+  source_permissions: unknown;
 }
 
 /**
@@ -25,7 +26,7 @@ export async function dispatchScheduledReports(env: Bindings, now = new Date()):
   const admin = createAdminClient(env);
   const { data, error } = await admin
     .from('report_schedules')
-    .select('id,report_key,filters,frequency,day_of_week,day_of_month,run_hour,timezone,created_by,next_run_at,format,save_to_drive')
+    .select('id,report_key,filters,frequency,day_of_week,day_of_month,run_hour,timezone,created_by,next_run_at,format,save_to_drive,source_permissions')
     .eq('enabled', true)
     .lte('next_run_at', now.toISOString())
     .order('next_run_at')

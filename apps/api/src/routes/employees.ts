@@ -1,13 +1,14 @@
 import { zValidator } from '@hono/zod-validator';
-import type { SupabaseClient } from '@supabase/supabase-js';
 import { Hono } from 'hono';
 import { createAdminClient } from '../lib/supabase';
 import { requireAuth } from '../middleware/auth';
 import { requireAnyPermission, requirePermission } from '../middleware/permission';
 import { loadAuditSnapshot, writeAuditLog } from '../services/auditService';
+import { dispatchAccountAuthSync, executePersonnelLifecycle, loadPersonnelLifecycleResult, personnelMutationFailure } from '../services/personnelService';
 import type { AppEnv } from '../types';
 import { BulkItemError, runBulk } from '../utils/bulk';
-import { checkExportSize, exportFileName, listCsv, LIST_EXPORT_MAX_ROWS, type ExportColumn } from '../utils/listExport';
+import { checkExportSize, exportFileName, listCsv, type ExportColumn } from '../utils/listExport';
+import { IncompleteRowsError, loadReportPages } from '../utils/completeRows';
 import { paginationRange, toPaginatedData } from '../utils/pagination';
 import { dbFailJson } from '../utils/dbError';
 import { fail, ok } from '../utils/response';
@@ -19,6 +20,7 @@ import {
   employeeLifecycleSchema,
   listEmployeesQuerySchema,
   updateEmployeeSchema,
+  type ListEmployeesQuery,
 } from '../validators/employees';
 
 /**
@@ -39,190 +41,47 @@ employeesRoute.get(
   requireAnyPermission(['employee.manage', 'asset.view', 'cmdb.view', 'maintenance.view']),
   async (c) => {
     const reqId = c.get('requestId');
-    const { data, error } = await createAdminClient(c.env)
-      .from('employees')
-      .select('id, employee_code, prefix_th, first_name_th, last_name_th, nickname, department_id, position_id, manager_employee_id, status')
-      .eq('status', 'active')
-      .order('first_name_th', { ascending: true })
-      .limit(5000);
-
-    if (error) return c.json(fail(reqId, 'EMPLOYEE_OPTIONS_FAILED', 'ดึงรายชื่อพนักงานไม่สำเร็จ'), 400);
-    return c.json(ok(reqId, data ?? []));
+    const admin = createAdminClient(c.env);
+    try {
+      const data = await loadReportPages('รายชื่อพนักงาน', (start, end) => admin
+        .from('employees')
+        .select('id, employee_code, prefix_th, first_name_th, last_name_th, nickname, department_id, position_id, manager_employee_id, status', { count: 'exact' })
+        .eq('status', 'active')
+        .order('first_name_th', { ascending: true }).order('id')
+        .range(start, end));
+      return c.json(ok(reqId, data));
+    } catch (error) {
+      return c.json(fail(reqId, 'EMPLOYEE_OPTIONS_FAILED', error instanceof IncompleteRowsError ? error.message : 'ดึงรายชื่อพนักงานไม่สำเร็จ'), 500);
+    }
   },
 );
 
-/** ส่วนของ query builder ที่ตัวกรองทะเบียนพนักงานต้องใช้ */
-interface EmployeeFilterableQuery {
-  eq(column: string, value: unknown): EmployeeFilterableQuery;
-  or(filters: string): EmployeeFilterableQuery;
-  in(column: string, values: readonly unknown[]): EmployeeFilterableQuery;
-  not(column: string, operator: string, value: unknown): EmployeeFilterableQuery;
-}
-
-interface EmployeeListFilters {
-  search?: string;
-  status?: string;
-  departmentId?: string;
-  ownership?: string;
-}
-
-/**
- * รายชื่อพนักงานที่กำลังถือครองทรัพย์สินอยู่ — ต้องหาแยกก่อน เพราะ PostgREST กรองข้ามตารางแบบนี้ไม่ได้
- * คืน null เมื่อไม่ได้ใช้ตัวกรองการครอบครอง จะได้ไม่ต้องยิง query ที่ไม่มีใครใช้
- */
-async function loadAssignedEmployeeIds(
-  supabase: SupabaseClient,
-  ownership: string | undefined,
-): Promise<{ ids: string[] | null; error?: string }> {
-  if (!ownership) return { ids: null };
-  const { data, error } = await supabase
-    .from('employee_assignments')
-    .select('employee_id')
-    .in('status', ['ครอบครอง', 'ส่งซ่อม'])
-    .limit(10000);
-  if (error) return { ids: null, error: 'ดึงข้อมูลการครอบครองไม่สำเร็จ' };
-  const rows = (data ?? []) as { employee_id: string }[];
-  return { ids: [...new Set(rows.map((item) => item.employee_id))] };
-}
-
-/**
- * ตัวกรองของทะเบียนพนักงาน — ใช้ร่วมกันระหว่างการแสดงผลกับการส่งออก
- * ต้องเป็นตัวเดียวกันเท่านั้น ไม่งั้นไฟล์ที่ส่งออกจะมีคนไม่ตรงกับที่ผู้ใช้เห็นบนหน้าจอ
- */
-function applyEmployeeListFilters<T>(
-  query: T,
-  { search, status, departmentId, ownership }: EmployeeListFilters,
-  assignedEmployeeIds: string[] | null,
-): T {
-  // มอง builder เป็นโครงแคบ ๆ เพราะ generic เต็มของ supabase-js ซ้อนลึกจน TypeScript ยอมแพ้
-  let next = query as unknown as EmployeeFilterableQuery;
-  const safeSearch = search ? cleanSearch(search) : '';
-  if (safeSearch) {
-    next = next.or(
-      `employee_code.ilike.%${safeSearch}%,first_name_th.ilike.%${safeSearch}%,last_name_th.ilike.%${safeSearch}%,nickname.ilike.%${safeSearch}%,email.ilike.%${safeSearch}%`,
-    );
-  }
-  if (status) next = next.eq('status', status);
-  if (departmentId) next = next.eq('department_id', departmentId);
-  if (ownership === 'with' && assignedEmployeeIds) next = next.in('id', assignedEmployeeIds);
-  if (ownership === 'without' && assignedEmployeeIds?.length) {
-    next = next.not('id', 'in', `(${assignedEmployeeIds.join(',')})`);
-  }
-  return next as unknown as T;
-}
-
-type LifecycleTarget = 'user' | 'access' | 'asset' | 'license' | 'approval_group';
-type LifecycleActionStatus = 'PENDING' | 'COMPLETED' | 'FAILED' | 'SKIPPED';
-const LIFECYCLE_TARGETS: LifecycleTarget[] = ['user', 'access', 'asset', 'license', 'approval_group'];
-
-interface LinkedAccount {
-  id: string;
-  email: string | null;
-  full_name: string;
-  status: string;
-}
-
-function lifecycleEmployeeName(employee: Record<string, unknown>): string {
-  return [employee.prefix_th, employee.first_name_th, employee.last_name_th]
-    .filter((value): value is string => typeof value === 'string' && value.trim().length > 0)
-    .join(' ');
-}
-
-function resultCount(value: unknown, key = 'count'): number {
-  if (!value || typeof value !== 'object') return 0;
-  const raw = (value as Record<string, unknown>)[key];
-  return typeof raw === 'number' ? raw : Number(raw ?? 0) || 0;
-}
-
-async function loadEmployeeAccounts(admin: SupabaseClient, employeeId: string, employeeCode: string): Promise<LinkedAccount[]> {
-  const [linked, legacy] = await Promise.all([
-    admin.from('profiles').select('id,email,full_name,status').eq('employee_id', employeeId),
-    admin.from('profiles').select('id,email,full_name,status').eq('employee_code', employeeCode),
-  ]);
-  if (linked.error) throw linked.error;
-  if (legacy.error) throw legacy.error;
-  const byId = new Map<string, LinkedAccount>();
-  for (const row of [...(linked.data ?? []), ...(legacy.data ?? [])]) byId.set(row.id, row as LinkedAccount);
-  return [...byId.values()];
-}
-
-async function saveLifecycleAction(
-  admin: SupabaseClient,
-  lifecycleEventId: string,
-  targetType: LifecycleTarget,
-  status: LifecycleActionStatus,
-  affectedCount: number,
-  detail: Record<string, unknown>,
-  errorMessage?: string,
-): Promise<void> {
-  const { error } = await admin.from('employee_lifecycle_actions').upsert({
-    lifecycle_event_id: lifecycleEventId,
-    target_type: targetType,
-    status,
-    affected_count: affectedCount,
-    detail,
-    error_message: errorMessage ?? null,
-    started_at: new Date().toISOString(),
-    completed_at: status === 'PENDING' ? null : new Date().toISOString(),
-  }, { onConflict: 'lifecycle_event_id,target_type' });
-  if (error) throw error;
+/** Normalize once so the list, export count and every export page agree. */
+function employeeListFilters({ search, status, departmentId, ownership }: ListEmployeesQuery) {
+  return { search: search ? cleanSearch(search) : undefined, status, departmentId, ownership };
 }
 
 employeesRoute.get('/', requirePermission('employee.manage'), zValidator('query', listEmployeesQuerySchema, zodValidationHook), async (c) => {
   const supabase = c.get('supabase');
   const reqId = c.get('requestId');
-  const { page, pageSize, search, status, departmentId, ownership } = c.req.valid('query');
-
-  const assigned = await loadAssignedEmployeeIds(supabase, ownership);
-  if (assigned.error) return c.json(fail(reqId, 'EMPLOYEE_ASSIGNMENTS_LOAD_FAILED', assigned.error), 400);
-  const assignedEmployeeIds = assigned.ids;
-  if (ownership === 'with' && assignedEmployeeIds?.length === 0) {
-    return c.json(ok(reqId, toPaginatedData([], 0, page, pageSize)));
-  }
-
-  let query = supabase
-    .from('employees')
-    .select('*', { count: 'exact' })
-    .order('created_at', { ascending: false })
+  const { page, pageSize } = c.req.valid('query');
+  const { data, count, error } = await supabase
+    .rpc('employee_register_rows', { p_filters: employeeListFilters(c.req.valid('query')) }, { count: 'exact' })
+    .select('*')
+    .order('created_at', { ascending: false }).order('id')
     .range(...paginationRange(page, pageSize));
-
-  query = applyEmployeeListFilters(query, { search, status, departmentId, ownership }, assignedEmployeeIds);
-
-  const { data, count, error } = await query;
-  if (error) {
-    return c.json(fail(reqId, 'EMPLOYEES_LIST_FAILED', 'ดึงรายชื่อพนักงานไม่สำเร็จ'), 400);
-  }
+  if (error) return dbFailJson(c, 'EMPLOYEES_LIST_FAILED', error, 'ดึงรายชื่อพนักงานไม่สำเร็จ');
+  if (count === null || !Array.isArray(data)) return c.json(fail(reqId, 'EMPLOYEES_LIST_FAILED', 'ไม่สามารถยืนยันจำนวนพนักงานได้ กรุณาลองใหม่'), 500);
   return c.json(ok(reqId, toPaginatedData(data, count, page, pageSize)));
 });
 
 /** ตัวเลขสรุปและจำนวนทรัพย์สินต่อพนักงานสำหรับหน้าทะเบียนรวม */
 employeesRoute.get('/overview', requirePermission('employee.manage'), async (c) => {
-  const supabase = c.get('supabase');
   const reqId = c.get('requestId');
-
-  const [totalResult, activeResult, assignmentResult, lifecycleResult] = await Promise.all([
-    supabase.from('employees').select('id', { count: 'exact', head: true }),
-    supabase.from('employees').select('id', { count: 'exact', head: true }).eq('status', 'active'),
-    supabase.from('employee_assignments').select('employee_id').in('status', ['ครอบครอง', 'ส่งซ่อม']).limit(10000),
-    supabase.from('employee_lifecycle_events').select('id', { count: 'exact', head: true }).in('status', ['PENDING', 'PROCESSING']),
-  ]);
-
-  const error = totalResult.error || activeResult.error || assignmentResult.error;
-  if (error) return c.json(fail(reqId, 'EMPLOYEES_OVERVIEW_FAILED', 'ดึงข้อมูลสรุปพนักงานไม่สำเร็จ'), 400);
-
-  const assignmentCounts: Record<string, number> = {};
-  for (const item of assignmentResult.data ?? []) {
-    assignmentCounts[item.employee_id] = (assignmentCounts[item.employee_id] ?? 0) + 1;
-  }
-
-  return c.json(ok(reqId, {
-    total: totalResult.count ?? 0,
-    active: activeResult.count ?? 0,
-    employeesWithAssignments: Object.keys(assignmentCounts).length,
-    assignmentTotal: assignmentResult.data?.length ?? 0,
-    pendingLifecycle: lifecycleResult.error ? 0 : (lifecycleResult.count ?? 0),
-    assignmentCounts,
-  }));
+  const { data, error } = await c.get('supabase').rpc('employee_register_overview');
+  if (error) return dbFailJson(c, 'EMPLOYEES_OVERVIEW_FAILED', error, 'ดึงข้อมูลสรุปพนักงานและ Lifecycle ไม่สำเร็จ กรุณาลองใหม่');
+  if (!data) return c.json(fail(reqId, 'EMPLOYEES_OVERVIEW_FAILED', 'ไม่ได้รับข้อมูลสรุปพนักงาน กรุณาลองใหม่'), 500);
+  return c.json(ok(reqId, data));
 });
 
 employeesRoute.post(
@@ -283,7 +142,7 @@ employeesRoute.post(
 );
 
 /** แถวดิบของพนักงานเท่าที่การส่งออกต้องใช้ */
-interface EmployeeExportRow {
+interface EmployeeExportRow extends Record<string, unknown> {
   employee_code: string | null;
   prefix_th: string | null;
   first_name_th: string | null;
@@ -336,40 +195,32 @@ employeesRoute.get(
   async (c) => {
     const supabase = c.get('supabase');
     const reqId = c.get('requestId');
-    const { search, status, departmentId, ownership } = c.req.valid('query');
-    const filters = { search, status, departmentId, ownership };
-
-    const assigned = await loadAssignedEmployeeIds(supabase, ownership);
-    if (assigned.error) return c.json(fail(reqId, 'EMPLOYEE_ASSIGNMENTS_LOAD_FAILED', assigned.error), 400);
+    const filters = employeeListFilters(c.req.valid('query'));
 
     // นับก่อน เพื่อไม่ต้องดึงของที่รู้อยู่แล้วว่าส่งออกไม่ได้
-    const { count, error: countError } = await applyEmployeeListFilters(
-      supabase.from('employees').select('id', { count: 'exact', head: true }),
-      filters,
-      assigned.ids,
-    );
-    if (countError) return c.json(fail(reqId, 'EMPLOYEES_EXPORT_FAILED', 'นับรายการเพื่อส่งออกไม่สำเร็จ'), 400);
+    const { count, error: countError } = await supabase.rpc('employee_register_rows', { p_filters: filters }, { head: true, count: 'exact' });
+    if (countError) return dbFailJson(c, 'EMPLOYEES_EXPORT_FAILED', countError, 'นับรายการเพื่อส่งออกไม่สำเร็จ');
+    if (count === null) return c.json(fail(reqId, 'EMPLOYEES_EXPORT_FAILED', 'ไม่สามารถยืนยันจำนวนข้อมูลเพื่อส่งออกได้ กรุณาลองใหม่'), 500);
 
     const tooLarge = checkExportSize(count);
     if (tooLarge) return c.json(fail(reqId, 'EXPORT_TOO_LARGE', tooLarge.message), 400);
 
-    const query = applyEmployeeListFilters(
-      supabase
-        .from('employees')
+    let rows: EmployeeExportRow[];
+    try {
+      const complete = await loadReportPages('ทะเบียนพนักงาน', (start, end) => supabase
+        .rpc('employee_register_rows', { p_filters: filters }, { count: 'exact' })
         .select(
+          'id, ' +
           'employee_code, prefix_th, first_name_th, last_name_th, nickname, first_name_en, last_name_en, ' +
           'username_ad, upn, email, status, manager_employee_id, start_date, end_date, employment_status, location, department:departments(name_th), position:positions(name_th)',
         )
-        .order('first_name_th', { ascending: true })
-        .range(0, LIST_EXPORT_MAX_ROWS - 1),
-      filters,
-      assigned.ids,
-    );
-
-    const { data, error } = await query;
-    if (error) return c.json(fail(reqId, 'EMPLOYEES_EXPORT_FAILED', 'ดึงข้อมูลเพื่อส่งออกไม่สำเร็จ'), 400);
-
-    const rows = (data ?? []) as unknown as EmployeeExportRow[];
+        .order('first_name_th', { ascending: true }).order('id')
+        .range(start, end));
+      if (complete.length !== count) throw new IncompleteRowsError('ข้อมูลทะเบียนพนักงานเปลี่ยนระหว่างส่งออก กรุณาลองใหม่');
+      rows = complete as EmployeeExportRow[];
+    } catch (error) {
+      return c.json(fail(reqId, 'EMPLOYEES_EXPORT_FAILED', error instanceof IncompleteRowsError ? error.message : 'ดึงข้อมูลเพื่อส่งออกไม่สำเร็จ'), 500);
+    }
     await writeAuditLog(c.env, {
       actorId: c.get('userId'),
       actorEmail: c.get('userEmail'),
@@ -427,7 +278,7 @@ employeesRoute.patch(
       const auditBefore = await loadAuditSnapshot(supabase, 'employees', id);
       const { data: updated, error } = await supabase.from('employees').update(patch).eq('id', id).select().single();
       if (error || !updated) {
-        throw new BulkItemError('EMPLOYEE_UPDATE_FAILED', `${current.employee_code ?? id}: บันทึกไม่สำเร็จ`);
+        throw new BulkItemError(error?.message?.includes('LAST_SUPER_ADMIN') ? 'LAST_SUPER_ADMIN' : 'EMPLOYEE_UPDATE_FAILED', `${current.employee_code ?? id}: บันทึกไม่สำเร็จ`);
       }
 
       await writeAuditLog(c.env, {
@@ -489,7 +340,7 @@ employeesRoute.patch(
     const auditBefore = await loadAuditSnapshot(supabase, 'employees', id);
     const { data, error } = await supabase.from('employees').update(patch).eq('id', id).select().single();
     if (error) {
-      return dbFailJson(c, 'EMPLOYEE_UPDATE_FAILED', error);
+      return personnelMutationFailure(c, 'EMPLOYEE_UPDATE_FAILED', error);
     }
 
     await writeAuditLog(c.env, {
@@ -529,261 +380,43 @@ employeesRoute.post(
   zValidator('json', employeeLifecycleSchema, zodValidationHook),
   async (c) => {
     const admin = createAdminClient(c.env);
-    const reqId = c.get('requestId');
-    const actorId = c.get('userId');
-    const actorEmail = c.get('userEmail');
-    const employeeId = c.req.param('id') ?? '';
-    const body = c.req.valid('json');
-
-    if (body.managerEmployeeId === employeeId) {
-      return c.json(fail(reqId, 'EMPLOYEE_MANAGER_SELF_INVALID', 'พนักงานไม่สามารถเป็น Manager ของตัวเองได้'), 400);
-    }
-
-    const { data: employee, error: employeeError } = await admin
-      .from('employees')
-      .select('*')
-      .eq('id', employeeId)
-      .maybeSingle();
-    if (employeeError) return dbFailJson(c, 'EMPLOYEE_LIFECYCLE_EMPLOYEE_LOAD_FAILED', employeeError);
-    if (!employee) return c.json(fail(reqId, 'EMPLOYEE_NOT_FOUND', 'ไม่พบพนักงานที่ระบุ'), 404);
-
-    const employeeWasActive = employee.status === 'active';
-
-    const { data: duplicate, error: duplicateError } = await admin
-      .from('employee_lifecycle_events')
-      .select('id,lifecycle_code,status')
-      .eq('employee_id', employeeId)
-      .eq('event_type', body.eventType)
-      .eq('effective_date', body.effectiveDate)
-      .in('status', ['PENDING', 'PROCESSING'])
-      .maybeSingle();
-    if (duplicateError) return dbFailJson(c, 'EMPLOYEE_LIFECYCLE_DUPLICATE_CHECK_FAILED', duplicateError);
-    if (duplicate) return c.json(fail(reqId, 'EMPLOYEE_LIFECYCLE_ALREADY_RUNNING', 'มี lifecycle event ของพนักงานและวันที่นี้กำลังดำเนินการอยู่แล้ว'), 409);
-
-    const [departmentResult, positionResult] = await Promise.all([
-      body.newDepartmentId
-        ? admin.from('departments').select('id,name_th').eq('id', body.newDepartmentId).maybeSingle()
-        : body.newDepartment
-          ? admin.from('departments').select('id,name_th').eq('name_th', body.newDepartment).maybeSingle()
-        : Promise.resolve({ data: null, error: null }),
-      body.newPositionId
-        ? admin.from('positions').select('id,name_th').eq('id', body.newPositionId).maybeSingle()
-        : body.newPosition
-          ? admin.from('positions').select('id,name_th').eq('name_th', body.newPosition).maybeSingle()
-        : Promise.resolve({ data: null, error: null }),
-    ]);
-    if (departmentResult.error) return dbFailJson(c, 'EMPLOYEE_LIFECYCLE_DEPARTMENT_LOAD_FAILED', departmentResult.error);
-    if (positionResult.error) return dbFailJson(c, 'EMPLOYEE_LIFECYCLE_POSITION_LOAD_FAILED', positionResult.error);
-    if (body.newDepartmentId && !departmentResult.data) return c.json(fail(reqId, 'DEPARTMENT_NOT_FOUND', 'ไม่พบ Department ใหม่ที่ระบุ'), 400);
-    if (body.newPositionId && !positionResult.data) return c.json(fail(reqId, 'POSITION_NOT_FOUND', 'ไม่พบ Position ใหม่ที่ระบุ'), 400);
-
-    const lifecycleCode = `JML-${crypto.randomUUID().replaceAll('-', '').slice(0, 12).toUpperCase()}`;
-    const { data: event, error: eventError } = await admin.from('employee_lifecycle_events').insert({
-      lifecycle_code: lifecycleCode,
-      employee_id: employeeId,
-      employee_code: employee.employee_code,
-      employee_name: lifecycleEmployeeName(employee),
-      employee_email: employee.email ?? null,
-      event_type: body.eventType,
-      effective_date: body.effectiveDate,
-      new_department: departmentResult.data?.name_th ?? body.newDepartment ?? null,
-      new_position: positionResult.data?.name_th ?? body.newPosition ?? null,
-      reason: body.reason,
-      notes: body.notes ?? null,
-      status: 'PROCESSING',
-      requested_by_id: actorId,
-      requested_by_email: actorEmail,
-      created_by: actorId,
-      updated_by: actorId,
-    }).select('*').single();
-    if (eventError || !event) return dbFailJson(c, 'EMPLOYEE_LIFECYCLE_CREATE_FAILED', eventError);
-
-    const { error: actionSeedError } = await admin.from('employee_lifecycle_actions').insert(
-      LIFECYCLE_TARGETS.map((targetType) => ({ lifecycle_event_id: event.id, target_type: targetType, status: 'PENDING' })),
-    );
-    if (actionSeedError) {
-      await admin.from('employee_lifecycle_events').update({ status: 'FAILED', result_detail: { error: actionSeedError.message } }).eq('id', event.id);
-      return dbFailJson(c, 'EMPLOYEE_LIFECYCLE_ACTIONS_CREATE_FAILED', actionSeedError);
-    }
-
-    const results: Record<string, Record<string, unknown>> = {};
-    const mark = async (
-      targetType: LifecycleTarget,
-      status: LifecycleActionStatus,
-      affectedCount: number,
-      detail: Record<string, unknown>,
-      errorMessage?: string,
-    ) => {
-      await saveLifecycleAction(admin, event.id, targetType, status, affectedCount, detail, errorMessage);
-      results[targetType] = { status, affectedCount, ...detail, ...(errorMessage ? { error: errorMessage } : {}) };
-    };
-
-    const employeePatch: Record<string, unknown> = { updated_by: actorId };
-    if (body.managerEmployeeId !== undefined) employeePatch.manager_employee_id = body.managerEmployeeId;
-    if (body.eventType === 'JOINER') {
-      employeePatch.status = 'active';
-      employeePatch.employment_status = 'active';
-      employeePatch.start_date = body.effectiveDate;
-      employeePatch.end_date = null;
-    } else if (body.eventType === 'MOVER') {
-      if (body.newDepartmentId !== undefined) employeePatch.department_id = body.newDepartmentId;
-      else if (departmentResult.data?.id) employeePatch.department_id = departmentResult.data.id;
-      if (body.newPositionId !== undefined) employeePatch.position_id = body.newPositionId;
-      else if (positionResult.data?.id) employeePatch.position_id = positionResult.data.id;
-    } else {
-      employeePatch.status = 'inactive';
-      employeePatch.employment_status = 'terminated';
-      employeePatch.end_date = body.effectiveDate;
-    }
-
-    const { error: employeeUpdateError } = await admin.from('employees').update(employeePatch).eq('id', employeeId);
-    if (employeeUpdateError) {
-      await admin.from('employee_lifecycle_events').update({ status: 'FAILED', result_detail: { error: employeeUpdateError.message }, updated_by: actorId }).eq('id', event.id);
-      return dbFailJson(c, 'EMPLOYEE_LIFECYCLE_EMPLOYEE_UPDATE_FAILED', employeeUpdateError);
-    }
-
-    let accounts: LinkedAccount[] = [];
-    try {
-      accounts = await loadEmployeeAccounts(admin, employeeId, employee.employee_code ?? '');
-    } catch (error) {
-      await mark('user', 'FAILED', 0, { message: 'โหลด Account ที่ผูกกับ Employee ไม่สำเร็จ' }, error instanceof Error ? error.message : String(error));
-    }
-
-    if (!results.user) {
-      if (body.eventType === 'LEAVER') {
-        let completed = 0;
-        let suspendedCount = 0;
-        const errors: string[] = [];
-        for (const account of accounts) {
-          const authResult = await admin.auth.admin.updateUserById(account.id, { ban_duration: '876000h' });
-          if (authResult.error) {
-            errors.push(`${account.id}: ${authResult.error.message}`);
-            continue;
-          }
-          const { data: deactivation, error: deactivationError } = await admin.rpc('deactivate_user_access', {
-            user_id_input: account.id,
-            actor_id_input: actorId,
-            actor_email_input: actorEmail,
-            reason_input: body.reason,
-            request_id_input: reqId,
-          });
-          if (deactivationError) {
-            errors.push(`${account.id}: ${deactivationError.message}`);
-            continue;
-          }
-          const { error: profileError } = await admin.from('profiles').update({
-            employee_id: employeeId,
-            employment_status: 'terminated',
-            updated_by: actorId,
-          }).eq('id', account.id);
-          if (profileError) {
-            errors.push(`${account.id}: ${profileError.message}`);
-            continue;
-          }
-          completed += 1;
-          suspendedCount += resultCount(deactivation, 'suspendedCount');
-        }
-        await mark('user', errors.length ? 'FAILED' : 'COMPLETED', completed, { accounts: accounts.length }, errors.join('; ') || undefined);
-        await mark('access', errors.length ? 'FAILED' : 'COMPLETED', suspendedCount, { revokedByAccount: true }, errors.join('; ') || undefined);
-      } else if (body.eventType === 'JOINER') {
-        let reactivated = 0;
-        const errors: string[] = [];
-        for (const account of accounts) {
-          const authResult = await admin.auth.admin.updateUserById(account.id, { ban_duration: 'none' });
-          if (authResult.error) { errors.push(`${account.id}: ${authResult.error.message}`); continue; }
-          const { error: profileError } = await admin.from('profiles').update({ employee_id: employeeId, status: 'active', employment_status: 'active', updated_by: actorId }).eq('id', account.id);
-          if (profileError) { errors.push(`${account.id}: ${profileError.message}`); continue; }
-          reactivated += 1;
-        }
-        await mark('user', errors.length ? 'FAILED' : accounts.length ? 'COMPLETED' : 'SKIPPED', reactivated, { accounts: accounts.length, message: accounts.length ? 'Account activated' : 'ยังไม่มี Account; รอการสร้างบัญชี' }, errors.join('; ') || undefined);
-        await mark('access', 'PENDING', 0, { message: 'ต้องยื่น Access Request ตามสิทธิ์ของตำแหน่งงาน' });
-      } else {
-        await mark('user', 'COMPLETED', accounts.length, { accounts: accounts.length, message: 'Employee directory updated; account fields remain account-owned' });
-        await mark('access', 'PENDING', 0, { message: 'ทบทวน Access เมื่อย้าย Department/Position' });
-      }
-    }
-
-    if (body.eventType === 'LEAVER') {
-      let assetReturn: unknown = null;
-      let assetErrorMessage: string | undefined;
-      if (employeeWasActive) {
-        // The status update above invokes the existing offboarding trigger. Reuse
-        // its batch so a single LEAVER event cannot create duplicate return batches.
-        const batchResult = await admin.from('employee_assignment_batches')
-          .select('id,total_count,detail')
-          .eq('employee_id', employeeId)
-          .eq('operation', 'offboarding')
-          .eq('return_date', body.effectiveDate)
-          .order('created_at', { ascending: false })
-          .limit(1)
-          .maybeSingle();
-        if (batchResult.error) assetErrorMessage = batchResult.error.message;
-        else if (!batchResult.data) assetErrorMessage = 'Offboarding asset return batch was not created';
-        else {
-          const detail = batchResult.data.detail && typeof batchResult.data.detail === 'object'
-            ? batchResult.data.detail as Record<string, unknown>
-            : {};
-          assetReturn = { batchId: batchResult.data.id, assetCount: detail.assetCount ?? 0, count: batchResult.data.total_count ?? 0 };
-        }
-      } else {
-        const returnResult = await admin.rpc('bulk_return_employee_assets', {
-          p_employee_id: employeeId,
-          p_return_date: body.effectiveDate,
-          p_return_receiver_employee_id: null,
-          p_reason: body.reason,
-        });
-        assetReturn = returnResult.data;
-        assetErrorMessage = returnResult.error?.message;
-      }
-      await mark('asset', assetErrorMessage ? 'FAILED' : 'COMPLETED', resultCount(assetReturn, 'assetCount'), { returnBatchId: assetReturn && typeof assetReturn === 'object' ? (assetReturn as Record<string, unknown>).batchId : null }, assetErrorMessage);
-
-      const { data: licenseReclaim, error: licenseError } = await admin.rpc('reclaim_software_licenses_for_employee', {
-        p_employee_id: employeeId,
-        p_actor_id: actorId,
-        p_notes: body.reason,
-      });
-      await mark('license', licenseError ? 'FAILED' : 'COMPLETED', resultCount(licenseReclaim), { allocationIds: licenseReclaim && typeof licenseReclaim === 'object' ? (licenseReclaim as Record<string, unknown>).allocationIds : [] }, licenseError?.message);
-
-      const accountIds = accounts.map((account) => account.id);
-      let approvalGroupCount = 0;
-      let approvalGroupError: string | undefined;
-      if (accountIds.length) {
-        const { data: disabledMemberships, error } = await admin.from('approval_group_members')
-          .update({ status: 'inactive', updated_by: actorId, notes: `Employee lifecycle LEAVER: ${body.reason}` })
-          .in('user_id', accountIds)
-          .eq('status', 'active')
-          .select('id');
-        approvalGroupCount = disabledMemberships?.length ?? 0;
-        approvalGroupError = error?.message;
-      }
-      await mark('approval_group', approvalGroupError ? 'FAILED' : 'COMPLETED', approvalGroupCount, { accountCount: accountIds.length, message: 'Inactive memberships preserved for audit' }, approvalGroupError);
-    } else {
-      await mark('asset', 'PENDING', 0, { message: body.eventType === 'JOINER' ? 'รอการมอบหมาย Asset' : 'ทบทวน Asset custody หลังย้าย' });
-      await mark('license', 'PENDING', 0, { message: body.eventType === 'JOINER' ? 'รอการจัดสรร License' : 'ทบทวน License หลังย้าย' });
-      await mark('approval_group', 'PENDING', 0, { message: 'ทบทวนสมาชิก Approval Group ตาม Department/Position ใหม่' });
-    }
-
-    const statuses = Object.values(results).map((result) => result.status);
-    const lifecycleStatus = statuses.includes('FAILED') ? 'FAILED' : statuses.includes('PENDING') ? 'PROCESSING' : 'COMPLETED';
-    const { data: updatedEvent, error: eventUpdateError } = await admin.from('employee_lifecycle_events').update({
-      status: lifecycleStatus,
-      completed_at: lifecycleStatus === 'PROCESSING' ? null : new Date().toISOString(),
-      result_detail: { targets: results },
-      updated_by: actorId,
-    }).eq('id', event.id).select('*').single();
-    if (eventUpdateError) return dbFailJson(c, 'EMPLOYEE_LIFECYCLE_FINALIZE_FAILED', eventUpdateError);
-
-    await writeAuditLog(c.env, {
-      actorId,
-      actorEmail,
-      action: 'LIFECYCLE',
-      module: 'employee',
-      targetTable: 'employee_lifecycle_events',
-      targetId: event.id,
-      detail: { eventType: body.eventType, employeeId, status: lifecycleStatus, targets: results },
-      requestId: reqId,
+    const { data: event, error } = await admin.rpc('request_employee_lifecycle', {
+      employee_id_input: c.req.param('id'), payload_input: c.req.valid('json'),
+      actor_id_input: c.get('userId'), actor_email_input: c.get('userEmail'),
     });
-
-    return c.json(ok(reqId, { event: updatedEvent, actions: results }), lifecycleStatus === 'FAILED' ? 207 : 201);
+    if (error) return personnelMutationFailure(c, 'EMPLOYEE_LIFECYCLE_CREATE_FAILED', error);
+    const result = await executePersonnelLifecycle(c.env, event.id);
+    return c.json(ok(c.get('requestId'), result), result.event.status === 'FAILED' ? 207 : 201);
   },
 );
+
+employeesRoute.post('/:id/lifecycle/:eventId/retry', requirePermission('employee.manage'), async (c) => {
+  const admin = createAdminClient(c.env);
+  const { data: event, error } = await admin.from('employee_lifecycle_events').select('id,status,execution_applied_at')
+    .eq('id', c.req.param('eventId')).eq('employee_id', c.req.param('id')).maybeSingle();
+  if (error) return dbFailJson(c, 'EMPLOYEE_LIFECYCLE_LOAD_FAILED', error);
+  if (!event) return c.json(fail(c.get('requestId'), 'EMPLOYEE_LIFECYCLE_NOT_FOUND', 'ไม่พบรายการดำเนินการของพนักงาน'), 404);
+  // A retry must never replay the directory/asset/license transaction already applied.
+  if (event.execution_applied_at) {
+    const { data: action, error: actionError } = await admin.from('employee_lifecycle_actions').select('detail')
+      .eq('lifecycle_event_id', event.id).eq('target_type', 'user').maybeSingle();
+    if (actionError) return dbFailJson(c, 'EMPLOYEE_LIFECYCLE_LOAD_FAILED', actionError);
+    for (const userId of (action?.detail?.accountIds ?? []) as string[]) {
+      const queued = await admin.rpc('queue_account_auth_sync', { user_id_input: userId });
+      if (queued.error) return dbFailJson(c, 'ACCOUNT_AUTH_SYNC_QUEUE_FAILED', queued.error);
+      await dispatchAccountAuthSync(c.env, userId);
+    }
+    return c.json(ok(c.get('requestId'), await loadPersonnelLifecycleResult(admin, event.id)));
+  }
+  const result = await executePersonnelLifecycle(c.env, event.id, true);
+  return c.json(ok(c.get('requestId'), result), result.event.status === 'FAILED' ? 207 : 200);
+});
+
+employeesRoute.post('/:id/lifecycle/:eventId/cancel', requirePermission('employee.manage'), async (c) => {
+  const admin = createAdminClient(c.env);
+  const { error } = await admin.rpc('cancel_employee_lifecycle', {
+    event_id_input: c.req.param('eventId'), employee_id_input: c.req.param('id'), actor_id_input: c.get('userId'),
+  });
+  if (error) return personnelMutationFailure(c, 'EMPLOYEE_LIFECYCLE_CANCEL_FAILED', error);
+  return c.json(ok(c.get('requestId'), await loadPersonnelLifecycleResult(admin, c.req.param('eventId'))));
+});

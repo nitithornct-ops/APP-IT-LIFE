@@ -1,10 +1,10 @@
-import { partialObject } from '@itlife/shared';
+import { partialObject, pdfmeTemplateSchema } from '@itlife/shared';
 import { z } from 'zod';
 import { FORM_MODULE_KEYS } from '../services/formModuleService';
 
 export const FORM_TEMPLATE_STATUSES = ['Draft', 'Published', 'Archived'] as const;
 export const FORM_SOURCE_MODULES = ['ticket', 'incident', 'change', 'contract', 'audit', 'risk', 'service_request', 'asset_borrow', 'custom'] as const;
-export const FORM_FIELD_TYPES = ['text', 'textarea', 'number', 'date', 'select', 'checkbox', 'acknowledgement', 'signature'] as const;
+export const FORM_FIELD_TYPES = ['text', 'textarea', 'number', 'date', 'select', 'checkbox', 'acknowledgement', 'signature', 'table', 'image'] as const;
 export const ISSUE_FORM_STATUSES = [
   'Draft',
   'Internal Review',
@@ -20,6 +20,7 @@ const pageSettings = z.object({
   size: z.enum(['A4', 'Letter']).default('A4'),
   orientation: z.enum(['portrait', 'landscape']).default('portrait'),
   marginMm: z.coerce.number().min(5).max(50).default(20),
+  pdfmeTemplate: pdfmeTemplateSchema.nullable().optional(),
 }).optional();
 
 const fieldCondition = z.object({
@@ -155,7 +156,10 @@ export const signIssueFormSchema = z.object({
   signerName: z.string().trim().min(1).max(160),
   signerEmail: z.string().trim().email().max(240).optional().or(z.literal('')),
   signatureType: z.enum(['typed', 'drawn', 'certificate']).default('typed'),
-  signatureValue: z.string().trim().min(1).max(1000),
+  signatureValue: z.string().trim().min(1).max(2_000_000),
+}).superRefine((value, ctx) => {
+  if (value.signatureType === 'drawn' && !/^data:image\/(png|jpeg);base64,[A-Za-z0-9+/]+={0,2}$/.test(value.signatureValue)) ctx.addIssue({ code: 'custom', path: ['signatureValue'], message: 'ลายเซ็นภาพต้องเป็น PNG หรือ JPEG' });
+  if (value.signatureType !== 'drawn' && value.signatureValue.length > 1000) ctx.addIssue({ code: 'custom', path: ['signatureValue'], message: 'ข้อความลายเซ็นยาวเกินไป' });
 });
 
 export const compareFormTemplateVersionsSchema = z.object({

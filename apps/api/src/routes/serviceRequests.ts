@@ -1,4 +1,8 @@
 import { zValidator } from '@hono/zod-validator';
+import {
+  SERVICE_REQUEST_OPEN_STATUSES, SERVICE_REQUEST_SLA_STATUSES, SERVICE_REQUEST_WORK_STATUSES,
+  serviceRequestFormSchema, toBangkokDateTimeInput, validateServiceRequestAnswers,
+} from '@itlife/shared';
 import type { Context } from 'hono';
 import { Hono } from 'hono';
 import { createAdminClient } from '../lib/supabase';
@@ -12,6 +16,7 @@ import type { AppEnv } from '../types';
 import { paginationRange, toPaginatedData } from '../utils/pagination';
 import { dbFailJson } from '../utils/dbError';
 import { fail, ok } from '../utils/response';
+import { textSearchFilter } from '../utils/searchFilter';
 import { zodValidationHook } from '../utils/validation';
 import {
   approveServiceRequestSchema,
@@ -161,8 +166,24 @@ function serviceRequestCycleTime(request: {
 async function activeApprovalGroupIdsFor(c: Context<AppEnv>): Promise<string[]> {
   const supabase = c.get('supabase');
   const actorId = c.get('userId');
-  const { data } = await supabase.from('approval_group_members').select('group_id').eq('user_id', actorId).eq('status', 'active');
+  const { data, error } = await supabase.from('approval_group_members').select('group_id').eq('user_id', actorId).eq('status', 'active');
+  if (error) throw new Error('Unable to load service approval memberships');
   return (data ?? []).map((row) => row.group_id as string);
+}
+
+async function actorWorkFilters(c: Context<AppEnv>) {
+  const actorId = c.get('userId');
+  const canApprove = await hasPerm(c, 'service_request.approve');
+  const groupIds = canApprove ? [] : await activeApprovalGroupIdsFor(c);
+  const approval = canApprove || groupIds.length
+    ? `and(status.eq.รออนุมัติ,requester_id.neq.${actorId}${canApprove ? '' : `,approval_group_id.in.(${groupIds.join(',')})`})`
+    : null;
+  const action = [
+    approval,
+    `and(assignee_id.eq.${actorId},status.in.(${SERVICE_REQUEST_WORK_STATUSES.join(',')}))`,
+    `and(requester_id.eq.${actorId},status.eq.รอยืนยันผล)`,
+  ].filter(Boolean).join(',');
+  return { approval, action };
 }
 
 async function isRequiredAttachmentMissing(
@@ -190,33 +211,64 @@ serviceRequestsRoute.get('/', zValidator('query', listServiceRequestsQuerySchema
   const supabase = c.get('supabase');
   const reqId = c.get('requestId');
   const actorId = c.get('userId');
-  const { page, pageSize, status, assigneeId, mine, pendingMyApproval } = c.req.valid('query');
+  const { page, pageSize, status, priority, search, scope, assigneeId, mine, pendingMyApproval } = c.req.valid('query');
+  const predicates: string[] = [];
 
   // RLS (service_requests_select_participant_or_staff) เป็นตัวกรองสิทธิ์การมองเห็นจริง
   let query = supabase
     .from('service_requests')
-    .select('id, service_code, service_name, requester_id, priority, status, approval_status, assignee_id, assigned_group_id, service_owner_id, fulfillment_task_id, fulfillment_started_at, due_at, sla_paused_at, sla_paused_minutes, estimated_cost, created_at', {
+    .select('id, service_code, service_name, summary, requester_id, priority, status, approval_status, assignee_id, assigned_group_id, service_owner_id, fulfillment_task_id, fulfillment_started_at, due_at, sla_paused_at, sla_paused_minutes, estimated_cost, created_at', {
       count: 'exact',
     })
     .order('created_at', { ascending: false })
+    .order('id', { ascending: false })
     .range(...paginationRange(page, pageSize));
 
   if (status) query = query.eq('status', status);
+  if (priority) query = query.eq('priority', priority);
   if (assigneeId) query = query.eq('assignee_id', assigneeId);
-  if (mine === 'true') query = query.eq('requester_id', actorId);
-  if (pendingMyApproval === 'true') {
-    const groupIds = await activeApprovalGroupIdsFor(c);
-    if (!groupIds.length) {
+  if (mine === 'true' || scope === 'mine') query = query.eq('requester_id', actorId);
+  if (pendingMyApproval === 'true' || scope === 'action') {
+    const filters = await actorWorkFilters(c);
+    if (pendingMyApproval === 'true' && !filters.approval) {
       return c.json(ok(reqId, toPaginatedData([], 0, page, pageSize)));
     }
-    query = query.eq('status', STATUS.PENDING_APPROVAL).in('approval_group_id', groupIds);
+    if (pendingMyApproval === 'true') predicates.push(filters.approval!);
+    if (scope === 'action') predicates.push(`or(${filters.action})`);
   }
+  if (search) predicates.push(`or(${textSearchFilter(['service_code', 'service_name', 'summary', 'requested_for'], search)})`);
+  if (predicates.length) query = query.or(`and(${predicates.join(',')})`);
 
   const { data, count, error } = await query;
   if (error) {
     return c.json(fail(reqId, 'SERVICE_REQUESTS_LIST_FAILED', 'ดึงรายการคำขอบริการไม่สำเร็จ'), 400);
   }
   return c.json(ok(reqId, toPaginatedData(data, count, page, pageSize)));
+});
+
+serviceRequestsRoute.get('/summary', async (c) => {
+  const client = c.get('supabase');
+  const actorId = c.get('userId');
+  const filters = await actorWorkFilters(c);
+  const countRequests = () => client.from('service_requests').select('id', { count: 'exact', head: true });
+  const [visible, mine, openMine, approvals, action, overdue, catalog] = await Promise.all([
+    countRequests(),
+    countRequests().eq('requester_id', actorId),
+    countRequests().eq('requester_id', actorId).in('status', SERVICE_REQUEST_OPEN_STATUSES),
+    filters.approval ? countRequests().or(filters.approval) : Promise.resolve({ count: 0, error: null }),
+    countRequests().or(filters.action),
+    countRequests().in('status', SERVICE_REQUEST_SLA_STATUSES).is('sla_paused_at', null).is('completed_at', null).lt('due_at', new Date().toISOString()),
+    client.from('service_catalog').select('id', { count: 'exact', head: true }).eq('status', 'active')
+      .lte('effective_date', toBangkokDateTimeInput(new Date()).slice(0, 10)),
+  ]);
+  if ([visible, mine, openMine, approvals, action, overdue, catalog].some((result) => result.error)) {
+    return c.json(fail(c.get('requestId'), 'SERVICE_REQUEST_SUMMARY_FAILED', 'ดึงยอดสรุปคำขอบริการไม่สำเร็จ'), 500);
+  }
+  return c.json(ok(c.get('requestId'), {
+    visibleTotal: visible.count ?? 0, mineTotal: mine.count ?? 0, openMine: openMine.count ?? 0,
+    pendingApproval: approvals.count ?? 0, actionTotal: action.count ?? 0,
+    overdue: overdue.count ?? 0, availableCatalog: catalog.count ?? 0,
+  }));
 });
 
 /**
@@ -235,6 +287,31 @@ serviceRequestsRoute.get('/assignable-staff', async (c) => {
     return c.json(fail(reqId, 'ASSIGNABLE_STAFF_LOAD_FAILED', 'ดึงรายชื่อเจ้าหน้าที่ไม่สำเร็จ'), 400);
   }
   return c.json(ok(reqId, data));
+});
+
+serviceRequestsRoute.get('/:id/automation', async (c) => {
+  const reqId = c.get('requestId');
+  const client = c.get('supabase');
+  const id = c.req.param('id');
+  const visible = await client.from('service_requests').select('id').eq('id', id).maybeSingle();
+  if (visible.error) return dbFailJson(c, 'SERVICE_REQUEST_LOAD_FAILED', visible.error);
+  if (!visible.data) return c.json(fail(reqId, 'SERVICE_REQUEST_NOT_FOUND', 'ไม่พบคำขอบริการนี้'), 404);
+  const result = await client.from('service_request_automation_jobs').select('status,attempt_count,next_attempt_at,last_reason,updated_at').eq('request_id', id).maybeSingle();
+  if (result.error) return dbFailJson(c, 'AUTOMATION_LOAD_FAILED', result.error);
+  return c.json(ok(reqId, result.data));
+});
+
+serviceRequestsRoute.post('/:id/automation/retry', requirePermission('service_request.assign'), async (c) => {
+  const reqId = c.get('requestId');
+  const id = c.req.param('id');
+  const visible = await c.get('supabase').from('service_requests').select('id').eq('id', id).maybeSingle();
+  if (visible.error) return dbFailJson(c, 'SERVICE_REQUEST_LOAD_FAILED', visible.error);
+  if (!visible.data) return c.json(fail(reqId, 'SERVICE_REQUEST_NOT_FOUND', 'ไม่พบคำขอบริการนี้'), 404);
+  const { data, error } = await createAdminClient(c.env).rpc('retry_service_request_automation', { p_request: id });
+  if (error) return dbFailJson(c, 'AUTOMATION_RETRY_FAILED', error);
+  if (!data) return c.json(fail(reqId, 'AUTOMATION_NOT_RETRYABLE', 'งานไม่อยู่ในสถานะที่ลองใหม่ได้ หรือมีผู้กำลังประมวลผล'), 409);
+  await writeAuditLog(c.env, { actorId: c.get('userId'), actorEmail: c.get('userEmail'), action: 'RETRY_AUTOMATION', module: 'service_request', targetTable: 'service_requests', targetId: id, requestId: reqId });
+  return c.json(ok(reqId, { queued: true }));
 });
 
 serviceRequestsRoute.get('/:id', async (c) => {
@@ -285,12 +362,28 @@ serviceRequestsRoute.get('/:id', async (c) => {
     const signed = await createSignedUrl(admin, storage_path, 3600);
     return { ...attachment, signed_url: 'url' in signed ? signed.url : null };
   }));
+  const [canUpdate, canAssign, canClose, canApproveAny] = await Promise.all([
+    hasPerm(c, 'service_request.update'), hasPerm(c, 'service_request.assign'),
+    hasPerm(c, 'service_request.close'), hasPerm(c, 'service_request.approve'),
+  ]);
+  const isRequester = request.requester_id === c.get('userId');
+  const nonTerminal = ![STATUS.CLOSED, STATUS.REJECTED, STATUS.CANCELLED].includes(request.status);
+  const pendingApproval = request.status === STATUS.PENDING_APPROVAL && !isRequester;
+  const approvalGroups = pendingApproval && !canApproveAny ? await activeApprovalGroupIdsFor(c) : [];
 
   return c.json(ok(reqId, {
     ...request,
     tasks: tasks ?? [],
     history: history ?? [],
     attachments,
+    permissions: {
+      canApprove: pendingApproval && (canApproveAny || approvalGroups.includes(request.approval_group_id)),
+      canUpdate, canAssign: canAssign || canUpdate, canClose,
+      canUpdateTasks: canUpdate && SERVICE_REQUEST_WORK_STATUSES.includes(request.status),
+      canConfirm: isRequester && request.status === STATUS.PENDING_CONFIRMATION,
+      canCancel: nonTerminal && request.status !== STATUS.PENDING_CONFIRMATION && (isRequester || canUpdate || canAssign || canClose),
+      canUpload: nonTerminal && (isRequester || request.assignee_id === c.get('userId') || canUpdate),
+    },
     cycle_time: serviceRequestCycleTime(request),
   }));
 });
@@ -320,7 +413,7 @@ serviceRequestsRoute.post(
     .select('*')
     .eq('id', body.catalogId)
     .eq('status', 'active')
-    .lte('effective_date', new Date().toISOString().slice(0, 10))
+    .lte('effective_date', toBangkokDateTimeInput(new Date()).slice(0, 10))
     .maybeSingle();
     if (catalogError || !catalog) {
       return c.json(fail(reqId, 'SERVICE_CATALOG_INVALID', 'กรุณาเลือกบริการที่เปิดใช้งานอยู่'), 400);
@@ -334,6 +427,15 @@ serviceRequestsRoute.post(
     const dependencyError = await validateServiceDependencies(c, catalog.dependencies);
     if (dependencyError) {
       return c.json(fail(reqId, 'SERVICE_REQUEST_DEPENDENCY_NOT_MET', dependencyError), 409);
+    }
+    const form = serviceRequestFormSchema.safeParse(catalog.form_schema);
+    if (!form.success) {
+      return c.json(fail(reqId, 'SERVICE_REQUEST_FORM_INVALID', 'แบบฟอร์มบริการไม่พร้อมใช้งาน กรุณาติดต่อผู้ดูแล'), 409);
+    }
+    const validated = validateServiceRequestAnswers(form.data, body.answers);
+    if (validated.errors.length) {
+      return c.json(fail(reqId, 'VALIDATION_ERROR', 'กรุณาตรวจสอบข้อมูลในแบบฟอร์ม',
+        validated.errors.map((error) => ({ ...error, field: `answers.${error.field}` }))), 400);
     }
 
     const approvalRequired = catalog.approval_mode === 'group';
@@ -351,8 +453,9 @@ serviceRequestsRoute.post(
         service_name: catalog.service_name,
         requester_id: actorId,
         requested_for: body.requestedFor ?? null,
-        summary: body.summary ?? catalog.service_name,
-        request_details: body.answers ?? {},
+        summary: body.summary || catalog.service_name,
+        request_details: validated.answers,
+        form_schema_snapshot: form.data,
         business_justification: body.businessJustification ?? null,
         priority: body.priority ?? 'ปานกลาง',
         impact: body.impact ?? 'ปานกลาง',
@@ -705,6 +808,14 @@ serviceRequestsRoute.patch('/:id', zValidator('json', updateServiceRequestSchema
     if (toStatus === STATUS.CLOSED) {
       patch.closed_at = now.toISOString();
       patch.completed_at = current.completed_at ?? now.toISOString();
+    } else {
+      patch.completed_at = null;
+      // Confirmation time is outside fulfillment SLA; resume the remaining time on rework.
+      const confirmationMs = current.completed_at ? Math.max(0, now.getTime() - Date.parse(String(current.completed_at))) : 0;
+      if (Number.isFinite(confirmationMs) && confirmationMs > 0) {
+        patch.sla_paused_minutes = Number(current.sla_paused_minutes ?? 0) + Math.floor(confirmationMs / 60000);
+        if (current.due_at) patch.due_at = new Date(Date.parse(String(current.due_at)) + confirmationMs).toISOString();
+      }
     }
   } else if (isCancel) {
     patch.status = STATUS.CANCELLED;

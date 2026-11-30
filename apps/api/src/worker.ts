@@ -10,6 +10,7 @@ import { dispatchAccessExpiry } from './services/accessExpiryService';
 import { collectSystemStatusChecks, recordSystemStatusChecks } from './services/systemStatusService';
 import { dispatchBackupMonitoring } from './services/backupMonitoringService';
 import { dispatchScheduledReports } from './services/reportScheduleService';
+import { dispatchPersonnelAutomation } from './services/personnelService';
 import type { Bindings } from './types';
 
 export default {
@@ -25,7 +26,7 @@ export default {
         const name = jobs[index][0];
         if (job.status === 'fulfilled') {
           result[name] = job.value;
-          const reportedFailures = name === 'scheduledReports' && job.value !== null && typeof job.value === 'object'
+          const reportedFailures = ['scheduledReports', 'serviceRequestAutomation', 'personnel'].includes(name) && job.value !== null && typeof job.value === 'object'
             && 'failed' in job.value && typeof job.value.failed === 'number' && job.value.failed > 0;
           if (reportedFailures) {
             failedJobs.push(name);
@@ -50,6 +51,7 @@ export default {
       ['accessExpiry', () => dispatchAccessExpiry(env, scheduledAt)],
       ['backupMonitoring', () => dispatchBackupMonitoring(env, scheduledAt)],
       ['scheduledReports', () => dispatchScheduledReports(env, scheduledAt)],
+      ['personnel', () => dispatchPersonnelAutomation(env, scheduledAt)],
     ]);
     // Wait for every producer, even when one fails, before draining each outbox independently.
     await runJobs([

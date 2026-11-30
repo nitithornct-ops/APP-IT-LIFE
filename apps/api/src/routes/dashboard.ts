@@ -4,10 +4,12 @@ import { createAdminClient } from '../lib/supabase';
 import { requireAuth } from '../middleware/auth';
 import { requirePermission } from '../middleware/permission';
 import { buildExecutiveServiceAnalytics } from '../services/dashboardAnalyticsService';
+import { dashboardDaysUntil as daysUntil, dashboardDeadlinePassed, dashboardRecordPath } from '../services/dashboardFollowUpService';
 import { ticketSlaState } from '../services/ticketSlaStatus';
 import { writeAuditLog } from '../services/auditService';
 import type { AppEnv } from '../types';
 import { dbFailJson } from '../utils/dbError';
+import { IncompleteRowsError, loadReportPages } from '../utils/completeRows';
 import { fail, ok } from '../utils/response';
 import { zodValidationHook } from '../utils/validation';
 import { dashboardSummaryQuerySchema, myWorkSavedViewSchema, myWorkSnoozeSchema } from '../validators/dashboard';
@@ -43,15 +45,6 @@ function text(row: Row, key: string): string {
 function date(row: Row, key: string): string | null {
   const value = text(row, key);
   return value || null;
-}
-
-function daysUntil(value: string | null): number | null {
-  if (!value) return null;
-  const due = new Date(value.length === 10 ? `${value}T12:00:00Z` : value);
-  if (Number.isNaN(due.getTime())) return null;
-  const now = new Date();
-  const today = Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), now.getUTCDate(), 12);
-  return Math.floor((due.getTime() - today) / 86_400_000);
 }
 
 const SOURCES: SourceDefinition[] = [
@@ -179,6 +172,8 @@ async function loadSource(
       .select(source.select, { count: 'exact' })
       .order('created_at', { ascending: false })
       .order('id', { ascending: true });
+    // These sources retain archived rows for audit reads; operational totals must match their detail views.
+    if (['incidents', 'backups', 'log-reviews'].includes(source.key)) query = query.is('archived_at', null);
     if (personalColumns) query = query.or(personalColumns.map((column) => `${column}.eq.${actorId}`).join(','));
     return query;
   };
@@ -339,194 +334,245 @@ function workKey(kind: MyWorkKind, id: string): string {
   return `${kind}:${id}`;
 }
 
+// Read every page before ranking, ownership matching, snoozing and counting.
+// A source that cannot be read completely must not produce plausible partial totals.
+async function loadMyWorkRows<T extends Row>(
+  fetchPage: (start: number, end: number) => PromiseLike<{ data: T[] | null; count: number | null; error: { message: string } | null }>,
+  key: keyof T = 'id',
+): Promise<{ data: T[]; error: null }> {
+  const data = await loadReportPages('ศูนย์งาน', async (start, end) => {
+    const page = await fetchPage(start, end);
+    return { ...page, data: page.data?.map((row) => ({ ...row, id: String(row[key] ?? '') })) ?? null };
+  });
+  return { data: data as T[], error: null };
+}
+
+dashboardRoute.get('/my-work/workflow-approvals/:id', requirePermission('workflow.approve'), async (c) => {
+  const requestId = c.get('requestId');
+  const id = c.req.param('id') ?? '';
+  if (!/^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(id)) return c.json(fail(requestId, 'MY_WORK_APPROVAL_INVALID', 'รายการอนุมัติไม่ถูกต้อง'), 400);
+  const admin = createAdminClient(c.env);
+  const approval = await admin.from('workflow_approvals').select('id,instance_id,step_order,status,due_at')
+    .eq('id', id).eq('approver_id', c.get('userId')).maybeSingle();
+  if (approval.error) return dbFailJson(c, 'MY_WORK_APPROVAL_LOAD_FAILED', approval.error);
+  if (!approval.data) return c.json(fail(requestId, 'MY_WORK_APPROVAL_NOT_FOUND', 'ไม่พบงานอนุมัติหรือไม่มีสิทธิ์เข้าถึง'), 404);
+  const instance = await admin.from('workflow_instances').select('id,instance_code,record_id,record_label,module_key,status')
+    .eq('id', approval.data.instance_id).is('archived_at', null).maybeSingle();
+  if (instance.error) return dbFailJson(c, 'MY_WORK_APPROVAL_LOAD_FAILED', instance.error);
+  if (!instance.data) return c.json(fail(requestId, 'MY_WORK_APPROVAL_NOT_FOUND', 'ไม่พบงานอนุมัติหรือไม่มีสิทธิ์เข้าถึง'), 404);
+  return c.json(ok(requestId, { approval: { ...approval.data, can_act: approval.data.status === 'รอพิจารณา' && instance.data.status === 'กำลังดำเนินการ' }, instance: instance.data }));
+});
+
+dashboardRoute.get('/my-work/page', async (c) => {
+  const requestId = c.get('requestId');
+  const page = Number(c.req.query('page') ?? 1);
+  const teamPage = Number(c.req.query('teamPage') ?? 1);
+  const snoozedPage = Number(c.req.query('snoozedPage') ?? 1);
+  const scope = c.req.query('scope') ?? 'all';
+  const source = c.req.query('source') ?? '';
+  const sort = c.req.query('sort') ?? 'risk_sla_due';
+  if (![page, teamPage, snoozedPage].every((value) => Number.isSafeInteger(value) && value >= 1 && value <= 1_000_000)
+    || !['all','approval','assigned','personal','overdue','today'].includes(scope) || !['risk_sla_due','due_date'].includes(sort) || source.length > 100) {
+    return c.json(fail(requestId, 'MY_WORK_PAGE_INVALID', 'เลขหน้าหรือเงื่อนไขกรองงานไม่ถูกต้อง'), 400);
+  }
+  const { data, error } = await c.get('supabase').rpc('my_work_page', { page_input: page, scope_input: scope, source_input: source, sort_input: sort, team_page_input: teamPage, snoozed_page_input: snoozedPage });
+  if (error) return dbFailJson(c, 'MY_WORK_LOAD_FAILED', error);
+  return c.json(ok(requestId, data));
+});
+
 dashboardRoute.get('/my-work', async (c) => {
   const requestId = c.get('requestId');
-  const actorId = c.get('userId');
-  const supabase = c.get('supabase');
-  const admin = createAdminClient(c.env);
-  const { data: permissionRows, error: permissionError } = await supabase.rpc('my_permissions');
-  if (permissionError) return dbFailJson(c, 'MY_WORK_PERMISSIONS_FAILED', permissionError);
-  const permissions = new Set((permissionRows ?? []).map((row: { permission_key: string }) => row.permission_key));
-  const ownerProfileResult = await admin.from('profiles').select('id,full_name,email').eq('id', actorId).maybeSingle();
-  const ownerProfile = ownerProfileResult.data as { full_name?: string | null; email?: string | null } | null;
-  const ownerTokens = [actorId, ownerProfile?.full_name, ownerProfile?.email].filter((value): value is string => Boolean(value)).map((value) => value.trim().toLowerCase());
+  try {
+    const actorId = c.get('userId');
+    const supabase = c.get('supabase');
+    const admin = createAdminClient(c.env);
+    const { data: permissionRows, error: permissionError } = await supabase.rpc('my_permissions');
+    if (permissionError) return dbFailJson(c, 'MY_WORK_PERMISSIONS_FAILED', permissionError);
+    const permissions = new Set((permissionRows ?? []).map((row: { permission_key: string }) => row.permission_key));
+    const ownerProfileResult = await admin.from('profiles').select('id,full_name,email').eq('id', actorId).maybeSingle();
+    const ownerProfile = ownerProfileResult.data as { full_name?: string | null; email?: string | null } | null;
+    const ownerTokens = [actorId, ownerProfile?.full_name, ownerProfile?.email].filter((value): value is string => Boolean(value)).map((value) => value.trim().toLowerCase());
 
-  const [groupsResult, ticketsResult, requestsResult, tasksResult, accessApprovalsResult, accessFulfillmentResult, workflowResult,
-    incidentResult, problemResult, changeTestResult, changeApprovalResult, vulnerabilityResult, backupResult, recoveryResult,
-    logSystemResult, logReviewResult, contractResult, licenseResult, capaResult, riskResult, findingResult,
-    teamTicketsResult, teamRequestsResult, teamIncidentsResult, teamProblemsResult, teamContractsResult, snoozesResult, savedViewsResult] = await Promise.all([
-    supabase.from('approval_group_members').select('group_id').eq('user_id', actorId).eq('status', 'active'),
-    permissions.has('ticket.view')
-      ? supabase.from('tickets').select('id,ticket_no,title,status,priority,due_at,sla_paused_at').eq('assignee_id', actorId).not('status', 'in', '(เสร็จสิ้น,ปิดงาน,ยกเลิก,ยกระดับเป็น Incident)').order('due_at').limit(100)
-      : Promise.resolve({ data: [], error: null }),
-    permissions.has('service_request.view')
-      ? supabase.from('service_requests').select('id,service_code,summary,service_name,status,priority,due_at').eq('assignee_id', actorId).not('status', 'in', '(ปิดงาน,ปฏิเสธ,ยกเลิก)').order('due_at').limit(100)
-      : Promise.resolve({ data: [], error: null }),
-    permissions.has('task.view')
-      ? supabase.from('personal_tasks').select('id,title,status,priority,due_date').eq('owner_id', actorId).not('status', 'in', '(เสร็จแล้ว,ยกเลิก)').order('due_date').limit(100)
-      : Promise.resolve({ data: [], error: null }),
-    permissions.has('access_request.view')
-      ? supabase.from('access_requests').select('id,status,access_level,review_due,access_systems(name),access_control_item:access_control_items!access_requests_access_item_id_fkey(kind,name)').eq('approver_id', actorId).eq('status', 'รออนุมัติจากหัวหน้างาน').order('created_at').limit(100)
-      : Promise.resolve({ data: [], error: null }),
-    permissions.has('access_request.process')
-      ? supabase.from('access_requests').select('id,status,access_level,review_due,access_systems(name),access_control_item:access_control_items!access_requests_access_item_id_fkey(kind,name)').eq('status', 'รอส่วนงานไอทีดำเนินการ').or(`it_handler_id.is.null,it_handler_id.eq.${actorId}`).order('created_at').limit(100)
-      : Promise.resolve({ data: [], error: null }),
-    permissions.has('workflow.approve')
-      ? admin.from('workflow_approvals').select('id,status,due_at,workflow_instances(instance_code,record_label)').eq('approver_id', actorId).eq('status', 'รอพิจารณา').order('due_at').limit(100)
-      : Promise.resolve({ data: [], error: null }),
-    permissions.has('incident.view')
-      ? supabase.from('incidents').select('id,incident_number,title,severity,risk_score,status,dpo_notify_deadline,assignee_id').eq('assignee_id', actorId).not('status', 'eq', 'ปิดเคส').order('dpo_notify_deadline').limit(100)
-      : Promise.resolve({ data: [], error: null }),
-    permissions.has('problem.view')
-      ? supabase.from('problems').select('id,problem_number,title,priority,status,review_date,owner_id').eq('owner_id', actorId).not('status', 'eq', 'ปิด').order('review_date').limit(100)
-      : Promise.resolve({ data: [], error: null }),
-    permissions.has('change.test')
-      ? supabase.from('change_requests').select('id,change_number,title,risk_level,status,requester_id,request_date').eq('status', 'ยื่นคำขอ').neq('requester_id', actorId).order('request_date').limit(100)
-      : Promise.resolve({ data: [], error: null }),
-    permissions.has('change.approve')
-      ? supabase.from('change_requests').select('id,change_number,title,risk_level,status,requester_id,test_signoff_by,request_date').eq('status', 'ผ่านการทดสอบ').neq('requester_id', actorId).neq('test_signoff_by', actorId).order('request_date').limit(100)
-      : Promise.resolve({ data: [], error: null }),
-    permissions.has('vulnerability.view')
-      ? supabase.from('vulnerability_findings').select('id,vulnerability_code,title,severity,cvss,status,due_date,owner_id').eq('owner_id', actorId).not('status', 'eq', 'ปิด').order('due_date').limit(100)
-      : Promise.resolve({ data: [], error: null }),
-    permissions.has('backup.view')
-      ? supabase.from('backup_logs').select('id,backup_code,system_name,result,next_backup_due,operator_id').eq('operator_id', actorId).order('next_backup_due').limit(100)
-      : Promise.resolve({ data: [], error: null }),
-    permissions.has('backup.view')
-      ? supabase.from('recovery_tests').select('id,recovery_code,system_name,result,next_test_due,tester_id').eq('tester_id', actorId).order('next_test_due').limit(100)
-      : Promise.resolve({ data: [], error: null }),
-    permissions.has('monitoring.view')
-      ? supabase.from('logging_systems').select('id,log_system_code,system_name,status,next_review_due,responsible_id').eq('responsible_id', actorId).eq('status', 'ใช้งาน').order('next_review_due').limit(100)
-      : Promise.resolve({ data: [], error: null }),
-    permissions.has('monitoring.view')
-      ? supabase.from('log_reviews').select('id,review_code,period,status,review_date,anomaly_found,reviewer_id').eq('reviewer_id', actorId).neq('status', 'แก้ไขแล้ว').order('review_date', { ascending: false }).limit(100)
-      : Promise.resolve({ data: [], error: null }),
-    permissions.has('contract.view')
-      ? supabase.from('contracts').select('id,contract_number,name,status,end_date,renewal_notice_days,owner_id').eq('owner_id', actorId).eq('status', 'Active').order('end_date').limit(100)
-      : Promise.resolve({ data: [], error: null }),
-    permissions.has('license.view')
-      ? supabase.from('software_licenses').select('id,license_code,software_name,status,expire_date,expiry_notice_days,assigned_to').eq('status', 'Active').order('expire_date').limit(100)
-      : Promise.resolve({ data: [], error: null }),
-    permissions.has('compliance.view')
-      ? supabase.from('compliance_corrective_actions').select('id,action_code,title,priority,status,due_date,owner').order('due_date').limit(200)
-      : Promise.resolve({ data: [], error: null }),
-    permissions.has('risk.view')
-      ? supabase.from('governance_risks').select('id,risk_code,title,risk_score,status,due_date,owner,treatment_owner,treatment_plan').order('due_date').limit(200)
-      : Promise.resolve({ data: [], error: null }),
-    permissions.has('audit_management.view')
-      ? supabase.from('audit_findings').select('id,finding_code,title,finding_type,status,due_date,owner').order('due_date').limit(200)
-      : Promise.resolve({ data: [], error: null }),
-    permissions.has('ticket.update')
-      ? supabase.from('tickets').select('id,ticket_no,title,status,priority,due_at').is('assignee_id', null).not('status', 'in', '(เสร็จสิ้น,ปิดงาน,ยกเลิก,ยกระดับเป็น Incident)').order('due_at').limit(50)
-      : Promise.resolve({ data: [], error: null }),
-    permissions.has('service_request.update')
-      ? supabase.from('service_requests').select('id,service_code,summary,service_name,status,priority,due_at').is('assignee_id', null).not('status', 'in', '(ปิดงาน,ปฏิเสธ,ยกเลิก)').order('due_at').limit(50)
-      : Promise.resolve({ data: [], error: null }),
-    permissions.has('incident.manage')
-      ? supabase.from('incidents').select('id,incident_number,title,severity,risk_score,status,dpo_notify_deadline').is('assignee_id', null).not('status', 'eq', 'ปิดเคส').order('dpo_notify_deadline').limit(50)
-      : Promise.resolve({ data: [], error: null }),
-    permissions.has('problem.manage')
-      ? supabase.from('problems').select('id,problem_number,title,priority,status,review_date').is('owner_id', null).not('status', 'eq', 'ปิด').order('review_date').limit(50)
-      : Promise.resolve({ data: [], error: null }),
-    permissions.has('contract.manage')
-      ? supabase.from('contracts').select('id,contract_number,name,status,end_date').is('owner_id', null).eq('status', 'Active').order('end_date').limit(50)
-      : Promise.resolve({ data: [], error: null }),
-    admin.from('my_work_snoozes').select('work_key,snoozed_until').eq('user_id', actorId),
-    admin.from('my_work_saved_views').select('id,name,scope,source_kind,sort_by,updated_at').eq('user_id', actorId).order('updated_at', { ascending: false }).limit(50),
-  ]);
+    const [groupsResult, ticketsResult, requestsResult, tasksResult, accessApprovalsResult, accessFulfillmentResult, workflowResult,
+      incidentResult, problemResult, changeTestResult, changeApprovalResult, vulnerabilityResult, backupResult, recoveryResult,
+      logSystemResult, logReviewResult, contractResult, licenseResult, capaResult, riskResult, findingResult,
+      teamTicketsResult, teamRequestsResult, teamIncidentsResult, teamProblemsResult, teamContractsResult, snoozesResult, savedViewsResult] = await Promise.all([
+      loadMyWorkRows((start, end) => supabase.from('approval_group_members').select('id,group_id', { count: 'exact' }).eq('user_id', actorId).eq('status', 'active').order('id').range(start, end)),
+      permissions.has('ticket.view')
+        ? loadMyWorkRows((start, end) => supabase.from('tickets').select('id,ticket_no,title,status,priority,due_at,sla_paused_at', { count: 'exact' }).eq('assignee_id', actorId).not('status', 'in', '(เสร็จสิ้น,ปิดงาน,ยกเลิก,ยกระดับเป็น Incident)').order('due_at').order('id').range(start, end))
+        : Promise.resolve({ data: [], error: null }),
+      permissions.has('service_request.view')
+        ? loadMyWorkRows((start, end) => supabase.from('service_requests').select('id,service_code,summary,service_name,status,priority,due_at', { count: 'exact' }).eq('assignee_id', actorId).not('status', 'in', '(ปิดงาน,ปฏิเสธ,ยกเลิก)').order('due_at').order('id').range(start, end))
+        : Promise.resolve({ data: [], error: null }),
+      permissions.has('task.view')
+        ? loadMyWorkRows((start, end) => supabase.from('personal_tasks').select('id,title,status,priority,due_date', { count: 'exact' }).eq('owner_id', actorId).not('status', 'in', '(เสร็จแล้ว,ยกเลิก)').order('due_date').order('id').range(start, end))
+        : Promise.resolve({ data: [], error: null }),
+      permissions.has('access_request.view')
+        ? loadMyWorkRows((start, end) => supabase.from('access_requests').select('id,status,access_level,review_due,access_systems(name),access_control_item:access_control_items!access_requests_access_item_id_fkey(kind,name)', { count: 'exact' }).eq('approver_id', actorId).eq('status', 'รออนุมัติจากหัวหน้างาน').order('created_at').order('id').range(start, end))
+        : Promise.resolve({ data: [], error: null }),
+      permissions.has('access_request.process')
+        ? loadMyWorkRows((start, end) => supabase.from('access_requests').select('id,status,access_level,review_due,access_systems(name),access_control_item:access_control_items!access_requests_access_item_id_fkey(kind,name)', { count: 'exact' }).eq('status', 'รอส่วนงานไอทีดำเนินการ').or(`it_handler_id.is.null,it_handler_id.eq.${actorId}`).order('created_at').order('id').range(start, end))
+        : Promise.resolve({ data: [], error: null }),
+      permissions.has('workflow.approve')
+        ? loadMyWorkRows((start, end) => admin.from('workflow_approvals').select('id,status,due_at,workflow_instances(instance_code,record_label)', { count: 'exact' }).eq('approver_id', actorId).eq('status', 'รอพิจารณา').order('due_at').order('id').range(start, end))
+        : Promise.resolve({ data: [], error: null }),
+      permissions.has('incident.view')
+        ? loadMyWorkRows((start, end) => supabase.from('incidents').select('id,incident_number,title,severity,risk_score,status,dpo_notify_deadline,assignee_id', { count: 'exact' }).eq('assignee_id', actorId).not('status', 'eq', 'ปิดเคส').order('dpo_notify_deadline').order('id').range(start, end))
+        : Promise.resolve({ data: [], error: null }),
+      permissions.has('problem.view')
+        ? loadMyWorkRows((start, end) => supabase.from('problems').select('id,problem_number,title,priority,status,review_date,owner_id', { count: 'exact' }).eq('owner_id', actorId).not('status', 'eq', 'ปิด').order('review_date').order('id').range(start, end))
+        : Promise.resolve({ data: [], error: null }),
+      permissions.has('change.test')
+        ? loadMyWorkRows((start, end) => supabase.from('change_requests').select('id,change_number,title,risk_level,status,requester_id,request_date', { count: 'exact' }).eq('status', 'ยื่นคำขอ').neq('requester_id', actorId).order('request_date').order('id').range(start, end))
+        : Promise.resolve({ data: [], error: null }),
+      permissions.has('change.approve')
+        ? loadMyWorkRows((start, end) => supabase.from('change_requests').select('id,change_number,title,risk_level,status,requester_id,test_signoff_by,request_date', { count: 'exact' }).eq('status', 'ผ่านการทดสอบ').neq('requester_id', actorId).neq('test_signoff_by', actorId).order('request_date').order('id').range(start, end))
+        : Promise.resolve({ data: [], error: null }),
+      permissions.has('vulnerability.view')
+        ? loadMyWorkRows((start, end) => supabase.from('vulnerability_findings').select('id,vulnerability_code,title,severity,cvss,status,due_date,owner_id', { count: 'exact' }).eq('owner_id', actorId).not('status', 'eq', 'ปิด').order('due_date').order('id').range(start, end))
+        : Promise.resolve({ data: [], error: null }),
+      permissions.has('backup.view')
+        ? loadMyWorkRows((start, end) => supabase.from('backup_logs').select('id,backup_code,system_name,result,next_backup_due,operator_id', { count: 'exact' }).eq('operator_id', actorId).order('next_backup_due').order('id').range(start, end))
+        : Promise.resolve({ data: [], error: null }),
+      permissions.has('backup.view')
+        ? loadMyWorkRows((start, end) => supabase.from('recovery_tests').select('id,recovery_code,system_name,result,next_test_due,tester_id', { count: 'exact' }).eq('tester_id', actorId).order('next_test_due').order('id').range(start, end))
+        : Promise.resolve({ data: [], error: null }),
+      permissions.has('monitoring.view')
+        ? loadMyWorkRows((start, end) => supabase.from('logging_systems').select('id,log_system_code,system_name,status,next_review_due,responsible_id', { count: 'exact' }).eq('responsible_id', actorId).eq('status', 'ใช้งาน').order('next_review_due').order('id').range(start, end))
+        : Promise.resolve({ data: [], error: null }),
+      permissions.has('monitoring.view')
+        ? loadMyWorkRows((start, end) => supabase.from('log_reviews').select('id,review_code,period,status,review_date,anomaly_found,reviewer_id', { count: 'exact' }).eq('reviewer_id', actorId).neq('status', 'แก้ไขแล้ว').order('review_date', { ascending: false }).order('id').range(start, end))
+        : Promise.resolve({ data: [], error: null }),
+      permissions.has('contract.view')
+        ? loadMyWorkRows((start, end) => supabase.from('contracts').select('id,contract_number,name,status,end_date,renewal_notice_days,owner_id', { count: 'exact' }).eq('owner_id', actorId).eq('status', 'Active').order('end_date').order('id').range(start, end))
+        : Promise.resolve({ data: [], error: null }),
+      permissions.has('license.view')
+        ? loadMyWorkRows((start, end) => supabase.from('software_licenses').select('id,license_code,software_name,status,expire_date,expiry_notice_days,assigned_to', { count: 'exact' }).eq('status', 'Active').order('expire_date').order('id').range(start, end))
+        : Promise.resolve({ data: [], error: null }),
+      permissions.has('compliance.view')
+        ? loadMyWorkRows((start, end) => supabase.from('compliance_corrective_actions').select('id,action_code,title,priority,status,due_date,owner', { count: 'exact' }).order('due_date').order('id').range(start, end))
+        : Promise.resolve({ data: [], error: null }),
+      permissions.has('risk.view')
+        ? loadMyWorkRows((start, end) => supabase.from('governance_risks').select('id,risk_code,title,risk_score,status,due_date,owner,treatment_owner,treatment_plan', { count: 'exact' }).order('due_date').order('id').range(start, end))
+        : Promise.resolve({ data: [], error: null }),
+      permissions.has('audit_management.view')
+        ? loadMyWorkRows((start, end) => supabase.from('audit_findings').select('id,finding_code,title,finding_type,status,due_date,owner', { count: 'exact' }).order('due_date').order('id').range(start, end))
+        : Promise.resolve({ data: [], error: null }),
+      permissions.has('ticket.update')
+        ? loadMyWorkRows((start, end) => supabase.from('tickets').select('id,ticket_no,title,status,priority,due_at', { count: 'exact' }).is('assignee_id', null).not('status', 'in', '(เสร็จสิ้น,ปิดงาน,ยกเลิก,ยกระดับเป็น Incident)').order('due_at').order('id').range(start, end))
+        : Promise.resolve({ data: [], error: null }),
+      permissions.has('service_request.update')
+        ? loadMyWorkRows((start, end) => supabase.from('service_requests').select('id,service_code,summary,service_name,status,priority,due_at', { count: 'exact' }).is('assignee_id', null).not('status', 'in', '(ปิดงาน,ปฏิเสธ,ยกเลิก)').order('due_at').order('id').range(start, end))
+        : Promise.resolve({ data: [], error: null }),
+      permissions.has('incident.manage')
+        ? loadMyWorkRows((start, end) => supabase.from('incidents').select('id,incident_number,title,severity,risk_score,status,dpo_notify_deadline', { count: 'exact' }).is('assignee_id', null).not('status', 'eq', 'ปิดเคส').order('dpo_notify_deadline').order('id').range(start, end))
+        : Promise.resolve({ data: [], error: null }),
+      permissions.has('problem.manage')
+        ? loadMyWorkRows((start, end) => supabase.from('problems').select('id,problem_number,title,priority,status,review_date', { count: 'exact' }).is('owner_id', null).not('status', 'eq', 'ปิด').order('review_date').order('id').range(start, end))
+        : Promise.resolve({ data: [], error: null }),
+      permissions.has('contract.manage')
+        ? loadMyWorkRows((start, end) => supabase.from('contracts').select('id,contract_number,name,status,end_date', { count: 'exact' }).is('owner_id', null).eq('status', 'Active').order('end_date').order('id').range(start, end))
+        : Promise.resolve({ data: [], error: null }),
+      loadMyWorkRows((start, end) => admin.from('my_work_snoozes').select('work_key,snoozed_until', { count: 'exact' }).eq('user_id', actorId).gt('snoozed_until', new Date().toISOString()).order('work_key').range(start, end), 'work_key'),
+      loadMyWorkRows((start, end) => admin.from('my_work_saved_views').select('id,name,scope,source_kind,sort_by,updated_at', { count: 'exact' }).eq('user_id', actorId).order('updated_at', { ascending: false }).order('id').range(start, end)),
+    ]);
 
-  const firstError = ticketsResult.error ?? requestsResult.error ?? tasksResult.error
-    ?? accessApprovalsResult.error ?? accessFulfillmentResult.error ?? workflowResult.error ?? groupsResult.error
-    ?? ownerProfileResult.error ?? incidentResult.error ?? problemResult.error ?? changeTestResult.error ?? changeApprovalResult.error
-    ?? vulnerabilityResult.error ?? backupResult.error ?? recoveryResult.error ?? logSystemResult.error ?? logReviewResult.error
-    ?? contractResult.error ?? licenseResult.error ?? capaResult.error ?? riskResult.error ?? findingResult.error
-    ?? teamTicketsResult.error ?? teamRequestsResult.error ?? teamIncidentsResult.error ?? teamProblemsResult.error ?? teamContractsResult.error
-    ?? snoozesResult.error ?? savedViewsResult.error;
-  if (firstError) return dbFailJson(c, 'MY_WORK_LOAD_FAILED', firstError);
+    const firstError = ticketsResult.error ?? requestsResult.error ?? tasksResult.error
+      ?? accessApprovalsResult.error ?? accessFulfillmentResult.error ?? workflowResult.error ?? groupsResult.error
+      ?? ownerProfileResult.error ?? incidentResult.error ?? problemResult.error ?? changeTestResult.error ?? changeApprovalResult.error
+      ?? vulnerabilityResult.error ?? backupResult.error ?? recoveryResult.error ?? logSystemResult.error ?? logReviewResult.error
+      ?? contractResult.error ?? licenseResult.error ?? capaResult.error ?? riskResult.error ?? findingResult.error
+      ?? teamTicketsResult.error ?? teamRequestsResult.error ?? teamIncidentsResult.error ?? teamProblemsResult.error ?? teamContractsResult.error
+      ?? snoozesResult.error ?? savedViewsResult.error;
+    if (firstError) return dbFailJson(c, 'MY_WORK_LOAD_FAILED', firstError);
 
-  const rawItems: RawMyWorkItem[] = [];
-  const addRaw = (item: RawMyWorkItem) => rawItems.push(item);
-  for (const row of ticketsResult.data ?? []) addRaw({ id: row.id, kind: 'ticket', source: 'Ticket', title: `${row.ticket_no} · ${row.title}`, status: row.status, priority: row.priority, dueAt: row.due_at, slaPaused: Boolean(row.sla_paused_at), path: `/tickets/${row.id}`, action: 'ดำเนินการ' });
-  for (const row of requestsResult.data ?? []) addRaw({ id: row.id, kind: 'service_request', source: 'คำขอบริการ', title: `${row.service_code} · ${row.summary || row.service_name}`, status: row.status, priority: row.priority, dueAt: row.due_at, path: `/service-requests/${row.id}`, action: 'ดำเนินการ' });
-  for (const row of tasksResult.data ?? []) addRaw({ id: row.id, kind: 'task', source: 'งานส่วนตัว', title: row.title, status: row.status, priority: row.priority, dueAt: row.due_date, path: '/tasks', action: 'เปิดงาน' });
+    const rawItems: RawMyWorkItem[] = [];
+    const addRaw = (item: RawMyWorkItem) => rawItems.push(item);
+    for (const row of ticketsResult.data ?? []) addRaw({ id: row.id, kind: 'ticket', source: 'Ticket', title: `${row.ticket_no} · ${row.title}`, status: row.status, priority: row.priority, dueAt: row.due_at, slaPaused: Boolean(row.sla_paused_at), path: `/tickets/${row.id}`, action: 'ดำเนินการ' });
+    for (const row of requestsResult.data ?? []) addRaw({ id: row.id, kind: 'service_request', source: 'คำขอบริการ', title: `${row.service_code} · ${row.summary || row.service_name}`, status: row.status, priority: row.priority, dueAt: row.due_at, path: `/service-requests/${row.id}`, action: 'ดำเนินการ' });
+    for (const row of tasksResult.data ?? []) addRaw({ id: row.id, kind: 'task', source: 'งานส่วนตัว', title: row.title, status: row.status, priority: row.priority, dueAt: row.due_date, path: '/tasks', action: 'เปิดงาน' });
 
-  const groupIds = (groupsResult.data ?? []).map((row) => row.group_id as string);
-  if (groupIds.length && permissions.has('service_request.view')) {
-    const { data, error } = await supabase.from('service_requests')
-      .select('id,service_code,summary,service_name,status,priority,due_at')
-      .eq('status', 'รออนุมัติ').in('approval_group_id', groupIds).order('due_at').limit(100);
-    if (error) return dbFailJson(c, 'MY_WORK_SERVICE_APPROVALS_FAILED', error);
-    for (const row of data ?? []) addRaw({ id: row.id, kind: 'service_approval', source: 'อนุมัติบริการ', title: `${row.service_code} · ${row.summary || row.service_name}`, status: row.status, priority: row.priority, dueAt: row.due_at, path: `/service-requests/${row.id}`, action: 'พิจารณา' });
+    const groupIds = (groupsResult.data ?? []).map((row) => row.group_id as string);
+    if (groupIds.length && permissions.has('service_request.view')) {
+      const { data, error } = await loadMyWorkRows((start, end) => supabase.from('service_requests')
+        .select('id,service_code,summary,service_name,status,priority,due_at', { count: 'exact' })
+        .eq('status', 'รออนุมัติ').in('approval_group_id', groupIds).order('due_at').order('id').range(start, end));
+      if (error) return dbFailJson(c, 'MY_WORK_SERVICE_APPROVALS_FAILED', error);
+      for (const row of data ?? []) addRaw({ id: row.id, kind: 'service_approval', source: 'อนุมัติบริการ', title: `${row.service_code} · ${row.summary || row.service_name}`, status: row.status, priority: row.priority, dueAt: row.due_at, path: `/service-requests/${row.id}`, action: 'พิจารณา' });
+    }
+
+    const accessItem = (row: Record<string, unknown>, kind: MyWorkItem['kind'], action: string): RawMyWorkItem => {
+      const system = row.access_systems as { name?: string } | null;
+      const item = row.access_control_item as { kind?: string; name?: string } | null;
+      const itemLabel = item?.name ? `${item.kind?.toUpperCase() ?? 'RBAC'} · ${item.name}` : String(row.access_level ?? '');
+      return { id: String(row.id), kind, source: 'คำขอสิทธิ์', title: `${system?.name ?? 'ระบบ'} · ${itemLabel}`, status: String(row.status), priority: null, dueAt: row.review_due ? String(row.review_due) : null, path: `/access-requests/${String(row.id)}`, action };
+    };
+    for (const row of accessApprovalsResult.data ?? []) addRaw(accessItem(row as unknown as Record<string, unknown>, 'access_approval', 'พิจารณา'));
+    for (const row of accessFulfillmentResult.data ?? []) addRaw(accessItem(row as unknown as Record<string, unknown>, 'access_fulfillment', 'ดำเนินการให้สิทธิ์'));
+    for (const row of workflowResult.data ?? []) {
+      const instance = row.workflow_instances as unknown as { instance_code?: string; record_label?: string } | null;
+      addRaw({ id: row.id, kind: 'workflow_approval', source: 'Workflow', title: `${instance?.instance_code ?? ''} · ${instance?.record_label ?? 'งานอนุมัติ'}`.replace(/^ · /, ''), status: row.status, priority: null, dueAt: row.due_at, path: '/workflows', action: 'พิจารณา' });
+    }
+
+    const daysFromNow = (value: string | null): number | null => value ? Math.floor((Date.parse(value) - Date.now()) / 86_400_000) : null;
+    const nearDue = (value: string | null, threshold: number): boolean => { const days = daysFromNow(value); return days !== null && days <= threshold; };
+    for (const row of incidentResult.data ?? []) addRaw({ id: row.id, kind: 'incident', source: 'Incident', title: `${row.incident_number} · ${row.title}`, status: row.status, priority: row.severity, riskScore: numericOrNull(row.risk_score) ?? scoreFromLabel(row.severity), dueAt: row.dpo_notify_deadline, path: `/incidents/${row.id}`, action: 'แก้ไข Incident' });
+    for (const row of problemResult.data ?? []) addRaw({ id: row.id, kind: 'problem', source: 'Problem', title: `${row.problem_number} · ${row.title}`, status: row.status, priority: row.priority, dueAt: row.review_date, path: `/problems/${row.id}`, action: 'จัดการ Problem' });
+    for (const row of changeTestResult.data ?? []) addRaw({ id: row.id, kind: 'change_test', source: 'Change · รอทดสอบ', title: `${row.change_number} · ${row.title}`, status: row.status, priority: row.risk_level, dueAt: null, path: `/changes/${row.id}`, action: 'ทดสอบ Change' });
+    for (const row of changeApprovalResult.data ?? []) addRaw({ id: row.id, kind: 'change_approval', source: 'Change · รออนุมัติ', title: `${row.change_number} · ${row.title}`, status: row.status, priority: row.risk_level, dueAt: null, path: `/changes/${row.id}`, action: 'อนุมัติ Change' });
+    for (const row of vulnerabilityResult.data ?? []) addRaw({ id: row.id, kind: 'vulnerability', source: 'Vulnerability', title: `${row.vulnerability_code} · ${row.title}`, status: row.status, priority: row.severity, riskScore: numericOrNull(row.cvss) ?? scoreFromLabel(row.severity), dueAt: row.due_date, path: `/vulnerabilities/${row.id}`, action: 'แก้ไขช่องโหว่' });
+    for (const row of backupResult.data ?? []) if (nearDue(row.next_backup_due, 30)) addRaw({ id: row.id, kind: 'backup', source: 'Backup', title: `${row.backup_code} · ${row.system_name}`, status: row.result, priority: /ล้มเหลว/i.test(String(row.result)) ? 'สูง' : null, riskScore: /ล้มเหลว/i.test(String(row.result)) ? 16 : null, dueAt: row.next_backup_due, path: '/backup-monitoring', action: 'ตรวจ Backup' });
+    for (const row of recoveryResult.data ?? []) if (nearDue(row.next_test_due, 30)) addRaw({ id: row.id, kind: 'recovery_test', source: 'Recovery Test', title: `${row.recovery_code} · ${row.system_name}`, status: row.result, priority: /ไม่ผ่าน/i.test(String(row.result)) ? 'สูง' : null, riskScore: /ไม่ผ่าน/i.test(String(row.result)) ? 16 : null, dueAt: row.next_test_due, path: '/backup-monitoring', action: 'วางแผนทดสอบ' });
+    for (const row of logSystemResult.data ?? []) if (nearDue(row.next_review_due, 30)) addRaw({ id: row.id, kind: 'log_review', source: 'Log Review', title: `${row.log_system_code} · ${row.system_name}`, status: row.status, priority: null, dueAt: row.next_review_due, path: '/backup-monitoring', action: 'ตรวจ Log' });
+    for (const row of logReviewResult.data ?? []) if (row.anomaly_found || row.status !== 'ปกติ') addRaw({ id: row.id, kind: 'log_review', source: 'Log Review · Finding', title: `${row.review_code} · ${row.period}`, status: row.status, priority: 'สูง', dueAt: null, path: '/backup-monitoring', action: 'ติดตาม Finding' });
+    for (const row of contractResult.data ?? []) if (nearDue(row.end_date, Number(row.renewal_notice_days ?? 30))) addRaw({ id: row.id, kind: 'contract_renewal', source: 'Contract Renewal', title: `${row.contract_number} · ${row.name}`, status: row.status, priority: null, dueAt: row.end_date, path: '/vendors-contracts', action: 'ต่ออายุสัญญา' });
+    for (const row of licenseResult.data ?? []) if (nearDue(row.expire_date, Number(row.expiry_notice_days ?? 30))) addRaw({ id: row.id, kind: 'license_renewal', source: 'License Renewal', title: `${row.license_code ?? 'LIC'} · ${row.software_name}`, status: row.status, priority: null, dueAt: row.expire_date, path: '/software-licenses', action: 'ต่ออายุ License' });
+    for (const row of capaResult.data ?? []) if (workOwnerMatches(row, ['owner'], ownerTokens) && row.status !== 'ปิด') addRaw({ id: row.id, kind: 'governance_capa', source: 'Governance CAPA', title: `${row.action_code} · ${row.title}`, status: row.status, priority: row.priority, dueAt: row.due_date, path: '/governance', action: 'ดำเนินการ CAPA' });
+    for (const row of riskResult.data ?? []) if (workOwnerMatches(row, ['owner', 'treatment_owner'], ownerTokens) && row.status !== 'ปิด') addRaw({ id: row.id, kind: 'risk_treatment', source: 'Risk Treatment', title: `${row.risk_code} · ${row.title}`, status: row.status, priority: String(row.risk_score ?? ''), riskScore: numericOrNull(row.risk_score), dueAt: row.due_date, path: '/governance', action: 'จัดการ Risk' });
+    for (const row of findingResult.data ?? []) if (workOwnerMatches(row, ['owner'], ownerTokens) && row.status !== 'ปิด') addRaw({ id: row.id, kind: 'audit_finding', source: 'Audit Finding', title: `${row.finding_code} · ${row.title}`, status: row.status, priority: row.finding_type, dueAt: row.due_date, path: '/governance', action: 'แก้ Audit Finding' });
+
+    const snoozeMap = new Map<string, string>((snoozesResult.data ?? []).map((row) => [String(row.work_key), String(row.snoozed_until)]));
+    const now = Date.now();
+    const hydratedItems: MyWorkItem[] = rawItems.map((item) => {
+      const dueAt = item.dueAt ? String(item.dueAt) : null;
+      const remaining = dueAt ? Math.round((Date.parse(dueAt) - now) / 1000) : null;
+      const snoozed = snoozeMap.get(workKey(item.kind, item.id));
+      const activeSnooze = snoozed && Date.parse(snoozed) > now ? snoozed : null;
+      const sla = itemSlaState(dueAt, Boolean(item.slaPaused), now);
+      return { ...item, riskScore: item.riskScore ?? riskScore(item as unknown as Row, ['priority']) ?? scoreFromLabel(item.priority), slaState: sla, slaRemainingSeconds: remaining, isOverdue: sla === 'overdue', snoozedUntil: activeSnooze };
+    });
+    hydratedItems.sort(itemSort);
+    const visibleItems = hydratedItems.filter((item) => !item.snoozedUntil);
+
+    const teamQueue: MyWorkQueueItem[] = [];
+    const addQueue = (item: MyWorkQueueItem) => teamQueue.push(item);
+    for (const row of teamTicketsResult.data ?? []) addQueue({ id: row.id, kind: 'ticket', source: 'Ticket Queue', title: `${row.ticket_no} · ${row.title}`, status: row.status, priority: row.priority, dueAt: row.due_at, riskScore: scoreFromLabel(row.priority), path: `/tickets/${row.id}` });
+    for (const row of teamRequestsResult.data ?? []) addQueue({ id: row.id, kind: 'service_request', source: 'Service Queue', title: `${row.service_code} · ${row.summary || row.service_name}`, status: row.status, priority: row.priority, dueAt: row.due_at, riskScore: scoreFromLabel(row.priority), path: `/service-requests/${row.id}` });
+    for (const row of teamIncidentsResult.data ?? []) addQueue({ id: row.id, kind: 'incident', source: 'Incident Queue', title: `${row.incident_number} · ${row.title}`, status: row.status, priority: row.severity, dueAt: row.dpo_notify_deadline, riskScore: numericOrNull(row.risk_score) ?? scoreFromLabel(row.severity), path: `/incidents/${row.id}` });
+    for (const row of teamProblemsResult.data ?? []) addQueue({ id: row.id, kind: 'problem', source: 'Problem Queue', title: `${row.problem_number} · ${row.title}`, status: row.status, priority: row.priority, dueAt: row.review_date, riskScore: scoreFromLabel(row.priority), path: `/problems/${row.id}` });
+    for (const row of teamContractsResult.data ?? []) addQueue({ id: row.id, kind: 'contract_renewal', source: 'Contract Queue', title: `${row.contract_number} · ${row.name}`, status: row.status, priority: null, dueAt: row.end_date, riskScore: null, path: '/vendors-contracts' });
+    teamQueue.sort(queueSort);
+
+    const savedViews: MyWorkSavedView[] = (savedViewsResult.data ?? []).map((row) => ({ id: String(row.id), name: String(row.name), scope: String(row.scope), sourceKind: row.source_kind ? String(row.source_kind) : null, sortBy: String(row.sort_by), updatedAt: String(row.updated_at) }));
+    return c.json(ok(requestId, {
+      items: visibleItems,
+      snoozedItems: hydratedItems.filter((item) => Boolean(item.snoozedUntil)).map((item) => ({ id: item.id, kind: item.kind, title: item.title, snoozedUntil: item.snoozedUntil })),
+      teamQueue,
+      savedViews,
+      summary: {
+        total: visibleItems.length,
+        overdue: hydratedItems.filter((item) => item.isOverdue && !item.slaPaused).length,
+        approvals: visibleItems.filter((item) => ['service_approval', 'access_approval', 'workflow_approval', 'change_test', 'change_approval'].includes(item.kind)).length,
+        assigned: visibleItems.filter((item) => ['ticket', 'service_request', 'access_fulfillment', 'incident', 'problem', 'vulnerability'].includes(item.kind)).length,
+        snoozed: hydratedItems.filter((item) => Boolean(item.snoozedUntil)).length,
+        teamQueue: teamQueue.length,
+      },
+      generatedAt: new Date().toISOString(),
+    }));
+  } catch (error) {
+    if (error instanceof IncompleteRowsError) return c.json(fail(requestId, 'MY_WORK_INCOMPLETE', error.message), 409);
+    throw error;
   }
-
-  const accessItem = (row: Record<string, unknown>, kind: MyWorkItem['kind'], action: string): RawMyWorkItem => {
-    const system = row.access_systems as { name?: string } | null;
-    const item = row.access_control_item as { kind?: string; name?: string } | null;
-    const itemLabel = item?.name ? `${item.kind?.toUpperCase() ?? 'RBAC'} · ${item.name}` : String(row.access_level ?? '');
-    return { id: String(row.id), kind, source: 'คำขอสิทธิ์', title: `${system?.name ?? 'ระบบ'} · ${itemLabel}`, status: String(row.status), priority: null, dueAt: row.review_due ? String(row.review_due) : null, path: `/access-requests/${String(row.id)}`, action };
-  };
-  for (const row of accessApprovalsResult.data ?? []) addRaw(accessItem(row as unknown as Record<string, unknown>, 'access_approval', 'พิจารณา'));
-  for (const row of accessFulfillmentResult.data ?? []) addRaw(accessItem(row as unknown as Record<string, unknown>, 'access_fulfillment', 'ดำเนินการให้สิทธิ์'));
-  for (const row of workflowResult.data ?? []) {
-    const instance = row.workflow_instances as unknown as { instance_code?: string; record_label?: string } | null;
-    addRaw({ id: row.id, kind: 'workflow_approval', source: 'Workflow', title: `${instance?.instance_code ?? ''} · ${instance?.record_label ?? 'งานอนุมัติ'}`.replace(/^ · /, ''), status: row.status, priority: null, dueAt: row.due_at, path: '/workflows', action: 'พิจารณา' });
-  }
-
-  const daysFromNow = (value: string | null): number | null => value ? Math.floor((Date.parse(value) - Date.now()) / 86_400_000) : null;
-  const nearDue = (value: string | null, threshold: number): boolean => { const days = daysFromNow(value); return days !== null && days <= threshold; };
-  for (const row of incidentResult.data ?? []) addRaw({ id: row.id, kind: 'incident', source: 'Incident', title: `${row.incident_number} · ${row.title}`, status: row.status, priority: row.severity, riskScore: numericOrNull(row.risk_score) ?? scoreFromLabel(row.severity), dueAt: row.dpo_notify_deadline, path: `/incidents/${row.id}`, action: 'แก้ไข Incident' });
-  for (const row of problemResult.data ?? []) addRaw({ id: row.id, kind: 'problem', source: 'Problem', title: `${row.problem_number} · ${row.title}`, status: row.status, priority: row.priority, dueAt: row.review_date, path: `/problems/${row.id}`, action: 'จัดการ Problem' });
-  for (const row of changeTestResult.data ?? []) addRaw({ id: row.id, kind: 'change_test', source: 'Change · รอทดสอบ', title: `${row.change_number} · ${row.title}`, status: row.status, priority: row.risk_level, dueAt: null, path: `/changes/${row.id}`, action: 'ทดสอบ Change' });
-  for (const row of changeApprovalResult.data ?? []) addRaw({ id: row.id, kind: 'change_approval', source: 'Change · รออนุมัติ', title: `${row.change_number} · ${row.title}`, status: row.status, priority: row.risk_level, dueAt: null, path: `/changes/${row.id}`, action: 'อนุมัติ Change' });
-  for (const row of vulnerabilityResult.data ?? []) addRaw({ id: row.id, kind: 'vulnerability', source: 'Vulnerability', title: `${row.vulnerability_code} · ${row.title}`, status: row.status, priority: row.severity, riskScore: numericOrNull(row.cvss) ?? scoreFromLabel(row.severity), dueAt: row.due_date, path: `/vulnerabilities/${row.id}`, action: 'แก้ไขช่องโหว่' });
-  for (const row of backupResult.data ?? []) if (nearDue(row.next_backup_due, 30)) addRaw({ id: row.id, kind: 'backup', source: 'Backup', title: `${row.backup_code} · ${row.system_name}`, status: row.result, priority: /ล้มเหลว/i.test(String(row.result)) ? 'สูง' : null, riskScore: /ล้มเหลว/i.test(String(row.result)) ? 16 : null, dueAt: row.next_backup_due, path: '/backup-monitoring', action: 'ตรวจ Backup' });
-  for (const row of recoveryResult.data ?? []) if (nearDue(row.next_test_due, 30)) addRaw({ id: row.id, kind: 'recovery_test', source: 'Recovery Test', title: `${row.recovery_code} · ${row.system_name}`, status: row.result, priority: /ไม่ผ่าน/i.test(String(row.result)) ? 'สูง' : null, riskScore: /ไม่ผ่าน/i.test(String(row.result)) ? 16 : null, dueAt: row.next_test_due, path: '/backup-monitoring', action: 'วางแผนทดสอบ' });
-  for (const row of logSystemResult.data ?? []) if (nearDue(row.next_review_due, 30)) addRaw({ id: row.id, kind: 'log_review', source: 'Log Review', title: `${row.log_system_code} · ${row.system_name}`, status: row.status, priority: null, dueAt: row.next_review_due, path: '/backup-monitoring', action: 'ตรวจ Log' });
-  for (const row of logReviewResult.data ?? []) if (row.anomaly_found || row.status !== 'ปกติ') addRaw({ id: row.id, kind: 'log_review', source: 'Log Review · Finding', title: `${row.review_code} · ${row.period}`, status: row.status, priority: 'สูง', dueAt: null, path: '/backup-monitoring', action: 'ติดตาม Finding' });
-  for (const row of contractResult.data ?? []) if (nearDue(row.end_date, Number(row.renewal_notice_days ?? 30))) addRaw({ id: row.id, kind: 'contract_renewal', source: 'Contract Renewal', title: `${row.contract_number} · ${row.name}`, status: row.status, priority: null, dueAt: row.end_date, path: '/vendors-contracts', action: 'ต่ออายุสัญญา' });
-  for (const row of licenseResult.data ?? []) if (nearDue(row.expire_date, Number(row.expiry_notice_days ?? 30))) addRaw({ id: row.id, kind: 'license_renewal', source: 'License Renewal', title: `${row.license_code ?? 'LIC'} · ${row.software_name}`, status: row.status, priority: null, dueAt: row.expire_date, path: '/software-licenses', action: 'ต่ออายุ License' });
-  for (const row of capaResult.data ?? []) if (workOwnerMatches(row, ['owner'], ownerTokens) && row.status !== 'ปิด') addRaw({ id: row.id, kind: 'governance_capa', source: 'Governance CAPA', title: `${row.action_code} · ${row.title}`, status: row.status, priority: row.priority, dueAt: row.due_date, path: '/governance', action: 'ดำเนินการ CAPA' });
-  for (const row of riskResult.data ?? []) if (workOwnerMatches(row, ['owner', 'treatment_owner'], ownerTokens) && row.status !== 'ปิด') addRaw({ id: row.id, kind: 'risk_treatment', source: 'Risk Treatment', title: `${row.risk_code} · ${row.title}`, status: row.status, priority: String(row.risk_score ?? ''), riskScore: numericOrNull(row.risk_score), dueAt: row.due_date, path: '/governance', action: 'จัดการ Risk' });
-  for (const row of findingResult.data ?? []) if (workOwnerMatches(row, ['owner'], ownerTokens) && row.status !== 'ปิด') addRaw({ id: row.id, kind: 'audit_finding', source: 'Audit Finding', title: `${row.finding_code} · ${row.title}`, status: row.status, priority: row.finding_type, dueAt: row.due_date, path: '/governance', action: 'แก้ Audit Finding' });
-
-  const snoozeMap = new Map<string, string>((snoozesResult.data ?? []).map((row) => [String(row.work_key), String(row.snoozed_until)]));
-  const now = Date.now();
-  const hydratedItems: MyWorkItem[] = rawItems.map((item) => {
-    const dueAt = item.dueAt ? String(item.dueAt) : null;
-    const remaining = dueAt ? Math.round((Date.parse(dueAt) - now) / 1000) : null;
-    const snoozed = snoozeMap.get(workKey(item.kind, item.id));
-    const activeSnooze = snoozed && Date.parse(snoozed) > now ? snoozed : null;
-    const sla = itemSlaState(dueAt, Boolean(item.slaPaused), now);
-    return { ...item, riskScore: item.riskScore ?? riskScore(item as unknown as Row, ['priority']) ?? scoreFromLabel(item.priority), slaState: sla, slaRemainingSeconds: remaining, isOverdue: sla === 'overdue', snoozedUntil: activeSnooze };
-  });
-  hydratedItems.sort(itemSort);
-  const visibleItems = hydratedItems.filter((item) => !item.snoozedUntil);
-
-  const teamQueue: MyWorkQueueItem[] = [];
-  const addQueue = (item: MyWorkQueueItem) => teamQueue.push(item);
-  for (const row of teamTicketsResult.data ?? []) addQueue({ id: row.id, kind: 'ticket', source: 'Ticket Queue', title: `${row.ticket_no} · ${row.title}`, status: row.status, priority: row.priority, dueAt: row.due_at, riskScore: scoreFromLabel(row.priority), path: `/tickets/${row.id}` });
-  for (const row of teamRequestsResult.data ?? []) addQueue({ id: row.id, kind: 'service_request', source: 'Service Queue', title: `${row.service_code} · ${row.summary || row.service_name}`, status: row.status, priority: row.priority, dueAt: row.due_at, riskScore: scoreFromLabel(row.priority), path: `/service-requests/${row.id}` });
-  for (const row of teamIncidentsResult.data ?? []) addQueue({ id: row.id, kind: 'incident', source: 'Incident Queue', title: `${row.incident_number} · ${row.title}`, status: row.status, priority: row.severity, dueAt: row.dpo_notify_deadline, riskScore: numericOrNull(row.risk_score) ?? scoreFromLabel(row.severity), path: `/incidents/${row.id}` });
-  for (const row of teamProblemsResult.data ?? []) addQueue({ id: row.id, kind: 'problem', source: 'Problem Queue', title: `${row.problem_number} · ${row.title}`, status: row.status, priority: row.priority, dueAt: row.review_date, riskScore: scoreFromLabel(row.priority), path: `/problems/${row.id}` });
-  for (const row of teamContractsResult.data ?? []) addQueue({ id: row.id, kind: 'contract_renewal', source: 'Contract Queue', title: `${row.contract_number} · ${row.name}`, status: row.status, priority: null, dueAt: row.end_date, riskScore: null, path: '/vendors-contracts' });
-  teamQueue.sort(queueSort);
-
-  const savedViews: MyWorkSavedView[] = (savedViewsResult.data ?? []).map((row) => ({ id: String(row.id), name: String(row.name), scope: String(row.scope), sourceKind: row.source_kind ? String(row.source_kind) : null, sortBy: String(row.sort_by), updatedAt: String(row.updated_at) }));
-  return c.json(ok(requestId, {
-    items: visibleItems,
-    snoozedItems: hydratedItems.filter((item) => Boolean(item.snoozedUntil)).map((item) => ({ id: item.id, kind: item.kind, title: item.title, snoozedUntil: item.snoozedUntil })),
-    teamQueue,
-    savedViews,
-    summary: {
-      total: visibleItems.length,
-      overdue: hydratedItems.filter((item) => item.isOverdue && !item.slaPaused).length,
-      approvals: visibleItems.filter((item) => ['service_approval', 'access_approval', 'workflow_approval', 'change_test', 'change_approval'].includes(item.kind)).length,
-      assigned: visibleItems.filter((item) => ['ticket', 'service_request', 'access_fulfillment', 'incident', 'problem', 'vulnerability'].includes(item.kind)).length,
-      snoozed: hydratedItems.filter((item) => Boolean(item.snoozedUntil)).length,
-      teamQueue: teamQueue.length,
-    },
-    generatedAt: new Date().toISOString(),
-  }));
 });
 
 dashboardRoute.post('/my-work/saved-views', zValidator('json', myWorkSavedViewSchema, zodValidationHook), async (c) => {
@@ -614,33 +660,49 @@ dashboardRoute.get('/summary', zValidator('query', dashboardSummaryQuerySchema, 
   const sourceError = loaded.find((item) => item.error)?.error;
   if (sourceError) return dbFailJson(c, 'DASHBOARD_SUMMARY_LOAD_FAILED', sourceError);
 
-  const dueItems: Array<{ id: string; source: string; title: string; status: string; dueAt: string; daysRemaining: number; tone: Tone; path: string }> = [];
-  const cards = loaded.filter(({ source }) => source.key !== 'tasks').map(({ source, rows, total, truncated }) => {
+  const now = new Date();
+  const canOpenAccessRegistry = ['access_registry.manage', 'access_registry.review', 'audit.view'].some((permission) => permissions.has(permission));
+  const dueItems: Array<{ id: string; source: string; title: string; status: string; dueAt: string; daysRemaining: number; isOverdue: boolean; tone: Tone; path: string; actionLabel?: string }> = [];
+  const urgent = new Map<string, { id: string; source: string; title: string; status: string; dueAt: string | null; daysRemaining: number | null; isOverdue: boolean; tone: Tone; path: string; reason: string; actionLabel?: string }>();
+  // Include personal tasks when collecting deadlines, then omit them only from the module cards.
+  const sourceSummaries = loaded.map(({ source, rows, total, truncated }) => {
     let overdue = 0;
     let warning = 0;
     let paused = 0;
     for (const row of rows) {
       if (source.terminal(row)) continue;
-      const ticketSla = source.key === 'tickets' ? ticketSlaState(row) : null;
+      const ticketSla = source.key === 'tickets' ? ticketSlaState(row, now) : null;
       if (source.paused?.(row) || ticketSla === 'paused') { paused += 1; continue; }
-      const remaining = daysUntil(source.due(row));
+      const dueAt = source.due(row);
+      const remaining = daysUntil(dueAt, now);
       const flagged = source.warning?.(row) ?? false;
-      const isOverdue = ticketSla === 'overdue' || (ticketSla === null && remaining !== null && remaining < 0);
+      const isOverdue = ticketSla === 'overdue' || (ticketSla === null && dashboardDeadlinePassed(dueAt, now));
       const isWarning = ticketSla === 'due_soon' || flagged || (remaining !== null && remaining <= leadDays);
       if (isOverdue) overdue += 1;
       else if (isWarning) warning += 1;
-      if (remaining !== null && remaining <= leadDays) dueItems.push({ id: text(row, 'id'), source: source.label, title: source.title(row), status: source.status(row), dueAt: source.due(row)!, daysRemaining: remaining, tone: isOverdue ? 'danger' : remaining <= 7 ? 'amber' : 'primary', path: source.path });
+      const id = text(row, 'id');
+      const accessReview = source.key === 'access-reviews';
+      const path = accessReview && !canOpenAccessRegistry ? source.path : dashboardRecordPath(accessReview ? { ...source, path: '/admin/access-registry' } : source, id);
+      const actionLabel = accessReview && !canOpenAccessRegistry ? 'เปิดคำขอสิทธิ์' : undefined;
+      if (remaining !== null && remaining <= leadDays && dueAt) dueItems.push({ id, source: source.label, title: source.title(row), status: source.status(row), dueAt, daysRemaining: remaining, isOverdue, tone: isOverdue ? 'danger' : remaining <= 7 ? 'amber' : 'primary', path, actionLabel });
+      const criticalIncident = source.key === 'incidents' && /สูง|วิกฤต|critical|high/i.test(text(row, 'severity'));
+      if (isOverdue || criticalIncident) {
+        urgent.set(`${source.key}:${id}`, { id, source: source.label, title: source.title(row), status: source.status(row), dueAt, daysRemaining: remaining, isOverdue, tone: 'danger', path, actionLabel,
+          reason: [criticalIncident ? 'Incident ระดับสูง/วิกฤต' : '', isOverdue ? 'เกินกำหนด' : ''].filter(Boolean).join(' · '),
+        });
+      }
     }
     // total มาจาก count ของฐานข้อมูล ส่วน warning/overdue นับจากแถวที่สแกนจริง — truncated บอกผู้ใช้
     // ตรง ๆ เมื่อสองค่านี้มาจากฐานคนละขนาด แทนที่จะแสดงตัวเลขที่ต่ำกว่าความจริงอย่างเงียบ ๆ
     return { key: source.key, label: source.label, path: source.path, total, warning, overdue, paused, truncated, scanned: rows.length, tone: toneFor(total - paused, warning, overdue) };
   });
+  const cards = sourceSummaries.filter((source) => source.key !== 'tasks');
 
   const byKey = new Map(loaded.map((item) => [item.source.key, item.rows]));
   const open = (key: string) => (byKey.get(key) ?? []).filter((row) => !SOURCES.find((source) => source.key === key)!.terminal(row));
   const overdue = (key: string) => open(key).filter((row) => key === 'tickets'
-    ? ticketSlaState(row) === 'overdue'
-    : (daysUntil(SOURCES.find((source) => source.key === key)!.due(row)) ?? 1) < 0).length;
+    ? ticketSlaState(row, now) === 'overdue'
+    : dashboardDeadlinePassed(SOURCES.find((source) => source.key === key)!.due(row), now)).length;
   const tickets = open('tickets');
   const requests = open('service-requests');
   const tasks = open('tasks');
@@ -650,7 +712,7 @@ dashboardRoute.get('/summary', zValidator('query', dashboardSummaryQuerySchema, 
   const actionableCards = cards.filter((card) => card.tone !== 'gray');
   const healthyCards = actionableCards.filter((card) => card.tone === 'teal').length;
   const healthPercent = actionableCards.length ? Math.round(healthyCards / actionableCards.length * 100) : 100;
-  const totalOverdue = cards.reduce((sum, card) => sum + card.overdue, 0) + overdue('tasks');
+  const totalOverdue = sourceSummaries.reduce((sum, card) => sum + card.overdue, 0);
 
   const metricsByMode: Record<ViewMode, Array<{ key: string; label: string; value: number | string; note: string; tone: Tone; path?: string }>> = {
     executive: [
@@ -661,7 +723,7 @@ dashboardRoute.get('/summary', zValidator('query', dashboardSummaryQuerySchema, 
     ],
     privacy: [
       { key: 'personal-data-incidents', label: 'Incident ข้อมูลส่วนบุคคล', value: personalDataIncidents.length, note: 'รายการที่ยังไม่ปิด', tone: personalDataIncidents.length ? 'danger' : 'teal', path: dashboardPath('/incidents', leadDays, { status: 'เปิด', personalData: 'true' }) },
-      { key: 'overdue-dpo-deadlines', label: 'เส้นตายแจ้ง DPO เกินกำหนด', value: personalDataIncidents.filter((row) => (daysUntil(date(row, 'dpo_notify_deadline')) ?? 1) < 0).length, note: 'คำนวณจากเคสที่มองเห็นได้', tone: personalDataIncidents.some((row) => (daysUntil(date(row, 'dpo_notify_deadline')) ?? 1) < 0) ? 'danger' : 'teal', path: dashboardPath('/incidents', leadDays, { status: 'เปิด', personalData: 'true' }) },
+      { key: 'overdue-dpo-deadlines', label: 'เส้นตายแจ้ง DPO เกินกำหนด', value: personalDataIncidents.filter((row) => dashboardDeadlinePassed(date(row, 'dpo_notify_deadline'), now)).length, note: 'คำนวณจากเคสที่มองเห็นได้', tone: personalDataIncidents.some((row) => dashboardDeadlinePassed(date(row, 'dpo_notify_deadline'), now)) ? 'danger' : 'teal', path: dashboardPath('/incidents', leadDays, { status: 'เปิด', personalData: 'true' }) },
       { key: 'open-incidents', label: 'Incident ที่เปิดอยู่', value: incidents.length, note: `${criticalIncidents.length} รายการระดับสูง/วิกฤต`, tone: criticalIncidents.length ? 'danger' : incidents.length ? 'amber' : 'teal', path: dashboardPath('/incidents', leadDays, { status: 'เปิด' }) },
       { key: 'my-tasks', label: 'งานของฉัน', value: tasks.length, note: `${overdue('tasks')} งานเกินกำหนด`, tone: overdue('tasks') ? 'danger' : tasks.length ? 'primary' : 'teal', path: dashboardPath('/tasks', leadDays, { scope: 'focus' }) },
     ],
@@ -675,7 +737,7 @@ dashboardRoute.get('/summary', zValidator('query', dashboardSummaryQuerySchema, 
       { key: 'my-tickets', label: 'Ticket ของฉัน', value: tickets.length, note: `${overdue('tickets')} รายการเกินกำหนด`, tone: overdue('tickets') ? 'danger' : tickets.length ? 'primary' : 'teal', path: dashboardPath('/tickets', leadDays, { mine: 'true' }) },
       { key: 'my-service-requests', label: 'คำขอบริการของฉัน', value: requests.length, note: `${overdue('service-requests')} รายการเกินกำหนด`, tone: overdue('service-requests') ? 'danger' : requests.length ? 'primary' : 'teal', path: dashboardPath('/service-requests', leadDays, { mine: 'true', tab: 'mine' }) },
       { key: 'my-personal-tasks', label: 'งานของฉัน', value: tasks.length, note: `${overdue('tasks')} งานเกินกำหนด`, tone: overdue('tasks') ? 'danger' : tasks.length ? 'primary' : 'teal', path: dashboardPath('/tasks', leadDays, { scope: 'focus' }) },
-      { key: 'due-soon-items', label: 'รายการใกล้ครบกำหนด', value: dueItems.filter((item) => item.daysRemaining >= 0).length, note: `ภายใน ${leadDays} วัน`, tone: dueItems.some((item) => item.daysRemaining >= 0) ? 'amber' : 'teal', path: dashboardPath('/my-work', leadDays) },
+      { key: 'due-soon-items', label: 'รายการใกล้ครบกำหนด', value: dueItems.filter((item) => !item.isOverdue).length, note: `ภายใน ${leadDays} วัน`, tone: dueItems.some((item) => !item.isOverdue) ? 'amber' : 'teal', path: dashboardPath('/my-work', leadDays) },
     ],
   };
 
@@ -707,7 +769,8 @@ dashboardRoute.get('/summary', zValidator('query', dashboardSummaryQuerySchema, 
     mode,
     metrics: metricsByMode[mode],
     cards: cards.map((card) => ({ ...card, path: dashboardPath(card.path, leadDays) })),
-    upcoming: dueItems.sort((a, b) => a.daysRemaining - b.daysRemaining).slice(0, 30).map((item) => ({ ...item, path: dashboardPath(item.path, leadDays) })),
+    upcoming: dueItems.sort((a, b) => Number(b.isOverdue) - Number(a.isOverdue) || a.daysRemaining - b.daysRemaining || a.dueAt.localeCompare(b.dueAt)).slice(0, 30).map((item) => ({ ...item, path: dashboardPath(item.path, leadDays) })),
+    urgentItems: [...urgent.values()].sort((a, b) => Number(b.reason.includes('Incident')) - Number(a.reason.includes('Incident')) || (a.daysRemaining ?? Number.MAX_SAFE_INTEGER) - (b.daysRemaining ?? Number.MAX_SAFE_INTEGER) || a.title.localeCompare(b.title, 'th')).slice(0, 5).map((item) => ({ ...item, path: dashboardPath(item.path, leadDays) })),
     breakdowns: [
       { key: 'ticket-priority', label: 'Ticket ตามความสำคัญ', items: countValues(byKey.get('tickets') ?? [], 'priority') },
       { key: 'incident-severity', label: 'Incident ตามความรุนแรง', items: countValues(byKey.get('incidents') ?? [], 'severity') },
@@ -715,8 +778,8 @@ dashboardRoute.get('/summary', zValidator('query', dashboardSummaryQuerySchema, 
     executiveAnalytics,
     decisions,
     trend,
-    alertCount: totalOverdue + criticalIncidents.length,
+    alertCount: urgent.size,
     leadDays,
-    generatedAt: new Date().toISOString(),
+    generatedAt: now.toISOString(),
   }));
 });

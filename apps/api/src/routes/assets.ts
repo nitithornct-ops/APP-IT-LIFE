@@ -6,20 +6,9 @@ import { renderAssetBorrowForm } from '../services/assetBorrowForm';
 import { resolveFormModuleTemplate } from '../services/formModuleService';
 import { requireAuth } from '../middleware/auth';
 import { hasPermission, requireAnyPermission, requirePermission } from '../middleware/permission';
-import {
-  ASSET_DEFAULT_RETURN_LOCATION,
-  buildAssignPatch,
-  buildReturnPatch,
-  isAssetRetired,
-} from '../services/assetOwnership';
+import { ASSET_COMMAND_AUDIT_ACTIONS, ASSET_COMMAND_ERRORS, executeAssetCommand, type AssetCommand, type AssetCommandResult } from '../services/assetCommands';
 import { buildAssetFieldSummary, parseScannedAssetCode } from '../services/assetFieldService';
-import {
-  ASSET_LIFECYCLE_LABELS,
-  allowedAssetLifecycleTransitions,
-  canTransitionAssetLifecycle,
-  isAssetLifecycleStatus,
-  legacyStatusForLifecycle,
-} from '../services/assetLifecycle';
+import { legacyStatusForLifecycle } from '../services/assetLifecycle';
 import { loadAuditSnapshot, writeAuditLog } from '../services/auditService';
 import type { AppEnv } from '../types';
 import { BulkItemError, runBulk } from '../utils/bulk';
@@ -41,6 +30,7 @@ import {
   bulkUpdateAssetsSchema,
   createAssetModelSchema,
   createAssetSchema,
+  disposeAssetSchema,
   listAssetsQuerySchema,
   returnAssetFromRepairSchema,
   returnAssetSchema,
@@ -153,6 +143,7 @@ const ASSET_LOAN_ERROR_MESSAGES: Record<string, { message: string; status: 400 |
   ASSET_LOAN_DAMAGE_DETAILS_REQUIRED: { message: 'กรุณาระบุรายละเอียดความเสียหายหรือการสูญหาย', status: 400 },
   ASSET_LOAN_RETURN_DATE_INVALID: { message: 'วันที่คืนต้องไม่ก่อนวันที่ยืม', status: 400 },
   RETURN_RECEIVER_NOT_FOUND: { message: 'ไม่พบผู้รับคืนที่ยังปฏิบัติงานอยู่', status: 400 },
+  ASSET_DISPOSE_PERMISSION_REQUIRED: { message: 'ต้องมีสิทธิ์จำหน่ายทรัพย์สินเพื่อบันทึกการสูญหาย', status: 403 },
 };
 
 function assetLoanRpcError(c: Context<AppEnv>, code: string, error: { message?: string; code?: string }, fallbackCode: string) {
@@ -336,11 +327,22 @@ assetsRoute.get('/options', requirePermission('asset.view'), async (c) => {
   const reqId = c.get('requestId');
   const { data, error } = await supabase
     .from('assets')
-    .select('id, asset_code, name, status')
+    .select('id, asset_code, name, status, lifecycle_status')
     .order('asset_code', { ascending: true })
     .limit(2000);
   if (error) return c.json(fail(reqId, 'ASSET_OPTIONS_LOAD_FAILED', 'ดึงรายการทรัพย์สินไม่สำเร็จ'), 400);
   return c.json(ok(reqId, data));
+});
+
+assetsRoute.get('/reference-options', requirePermission('asset.view'), requireAnyPermission(['asset.create', 'asset.update', 'asset.transfer']), async (c) => {
+  // These are form references, not access to vendor contacts, prices or contracts.
+  const admin = createAdminClient(c.env);
+  const [vendors, contracts] = await Promise.all([
+    loadReportPages('Asset vendors', (start, end) => admin.from('vendors').select('id, vendor_code, name, service_type, status', { count: 'exact' }).order('name').order('id').range(start, end)),
+    loadReportPages('Asset contracts', (start, end) => admin.from('contracts').select('id, contract_number, name, vendor_id, status, end_date', { count: 'exact' }).order('contract_number').order('id').range(start, end)),
+  ]).catch(() => [null, null]);
+  if (!vendors || !contracts) return c.json(fail(c.get('requestId'), 'ASSET_REFERENCES_FAILED', 'โหลดตัวเลือกผู้จำหน่ายและสัญญาไม่สำเร็จ'), 500);
+  return c.json(ok(c.get('requestId'), { vendors, contracts }));
 });
 
 assetsRoute.get('/models', requirePermission('asset.view'), async (c) => {
@@ -834,43 +836,61 @@ const ASSET_SORT_COLUMNS = ['asset_code', 'name', 'location', 'purchase_date', '
 /** ส่วนของ query builder ที่ตัวกรองทะเบียนทรัพย์สินต้องใช้ */
 interface AssetFilterableQuery {
   eq(column: string, value: unknown): AssetFilterableQuery;
+  is(column: string, value: null): AssetFilterableQuery;
   or(filters: string): AssetFilterableQuery;
+  ilike(column: string, value: string): AssetFilterableQuery;
+  gte(column: string, value: string): AssetFilterableQuery;
+  lte(column: string, value: string): AssetFilterableQuery;
+  lt(column: string, value: string): AssetFilterableQuery;
+}
+type AssetListFilters = Pick<import('../validators/assets').ListAssetsQuery,
+  'status' | 'categoryId' | 'search' | 'departmentId' | 'ownerEmployeeId' | 'location' | 'warranty'>;
+
+function normalizedAssetFilters(filters: AssetListFilters): AssetListFilters {
+  return { ...filters, search: cleanSearch(filters.search ?? ''), location: cleanSearch(filters.location ?? '') };
 }
 
-interface AssetListFilters {
-  status?: string;
-  categoryId?: string;
-  search?: string;
-}
-
-/**
- * ตัวกรองของทะเบียนทรัพย์สิน — ใช้ร่วมกันระหว่างการแสดงผลกับการส่งออก
- * ต้องเป็นตัวเดียวกันเท่านั้น ไม่งั้นไฟล์ที่ส่งออกจะมีของไม่ตรงกับที่ผู้ใช้เห็นบนหน้าจอ
- */
-function applyAssetListFilters<T>(query: T, { status, categoryId, search }: AssetListFilters): T {
-  // มอง builder เป็นโครงแคบ ๆ เพราะ generic เต็มของ supabase-js ซ้อนลึกจน TypeScript ยอมแพ้
+/** List, export and summary share the same filters and Bangkok date boundary. */
+function applyAssetListFilters<T>(query: T, filters: AssetListFilters): T {
+  const { status, categoryId, search, departmentId, ownerEmployeeId, location, warranty } = normalizedAssetFilters(filters);
   let next = query as unknown as AssetFilterableQuery;
   if (status) next = next.eq('status', status);
   if (categoryId) next = next.eq('category_id', categoryId);
-  const safeSearch = search ? cleanSearch(search) : '';
-  if (safeSearch) {
-    next = next.or(`name.ilike.%${safeSearch}%,asset_code.ilike.%${safeSearch}%,serial_number.ilike.%${safeSearch}%`);
+  if (departmentId) next = next.eq('department_id', departmentId);
+  if (ownerEmployeeId === 'unassigned') next = next.is('owner_employee_id', null);
+  else if (ownerEmployeeId) next = next.eq('owner_employee_id', ownerEmployeeId);
+  if (location) next = next.ilike('location', `%${location}%`);
+  if (search) next = next.or(`name.ilike.%${search}%,asset_code.ilike.%${search}%,serial_number.ilike.%${search}%`);
+  const today = new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Bangkok', year: 'numeric', month: '2-digit', day: '2-digit' }).format(new Date());
+  if (warranty === 'expired') next = next.lt('warranty_expire', today);
+  if (warranty === 'none') next = next.is('warranty_expire', null);
+  if (warranty === 'expiring') {
+    const end = new Date(`${today}T00:00:00Z`);
+    end.setUTCDate(end.getUTCDate() + 60);
+    next = next.gte('warranty_expire', today).lte('warranty_expire', end.toISOString().slice(0, 10));
   }
   return next as unknown as T;
 }
 
+assetsRoute.get('/summary', requirePermission('asset.view'), zValidator('query', listAssetsQuerySchema, zodValidationHook), async (c) => {
+  const { data, error } = await c.get('supabase').rpc('asset_register_summary', { p_filters: normalizedAssetFilters(c.req.valid('query')) });
+  if (error) return dbFailJson(c, 'ASSET_SUMMARY_FAILED', error, 'โหลดสรุปทะเบียนทรัพย์สินไม่สำเร็จ');
+  return c.json(ok(c.get('requestId'), data));
+});
+
 assetsRoute.get('/', requirePermission('asset.view'), zValidator('query', listAssetsQuerySchema, zodValidationHook), async (c) => {
   const supabase = c.get('supabase');
   const reqId = c.get('requestId');
-  const { page, pageSize, sort, order, search, status, categoryId } = c.req.valid('query');
+  const { page, pageSize, sort, order, ...filters } = c.req.valid('query');
 
   let query = supabase
     .from('assets')
     .select(ASSET_SELECT, { count: 'exact' })
     .range(...paginationRange(page, pageSize));
   query = applySort(query, { sort, order }, ASSET_SORT_COLUMNS, { column: 'created_at', ascending: false });
+  query = query.order('id');
 
-  query = applyAssetListFilters(query, { status, categoryId, search });
+  query = applyAssetListFilters(query, filters);
 
   const { data, count, error } = await query;
   if (error) return c.json(fail(reqId, 'ASSETS_LIST_FAILED', 'ดึงทะเบียนทรัพย์สินไม่สำเร็จ'), 400);
@@ -878,61 +898,38 @@ assetsRoute.get('/', requirePermission('asset.view'), zValidator('query', listAs
   return c.json(ok(reqId, toPaginatedData(items, count, page, pageSize)));
 });
 
-assetsRoute.post('/:id/lifecycle', requirePermission('asset.update'), zValidator('json', transitionAssetLifecycleSchema, zodValidationHook), async (c) => {
-  const supabase = c.get('supabase');
-  const reqId = c.get('requestId');
-  const actorId = c.get('userId');
+interface AssetCommandRow extends Record<string, unknown> {
+  id: string; asset_code: string; name: string; asset_type: string;
+  owner_employee_id: string | null; location: string | null;
+  price: number | null; purchase_date: string | null; useful_life_years: number | null;
+  warranty_expire: string | null; license_expiry: string | null;
+}
+
+async function assetCommandResponse(c: Context<AppEnv>, command: AssetCommand, values: Record<string, unknown>) {
   const id = c.req.param('id')!;
-  const { toStatus: rawToStatus, notes, relatedTicketId, eventDate } = c.req.valid('json');
-  if (!isAssetLifecycleStatus(rawToStatus)) return c.json(fail(reqId, 'ASSET_LIFECYCLE_INVALID', 'ขั้นตอน Lifecycle ไม่ถูกต้อง'), 400);
-  const toStatus = rawToStatus as import('../services/assetLifecycle').AssetLifecycleStatus;
-  const { data: current, error: currentError } = await loadAssetOr404(supabase, id);
-  if (currentError) return dbFailJson(c, 'ASSET_LIFECYCLE_LOAD_FAILED', currentError);
-  if (!current) return c.json(fail(reqId, 'ASSET_NOT_FOUND', 'ไม่พบทรัพย์สินนี้'), 404);
-
-  const fromStatus = isAssetLifecycleStatus(current.lifecycle_status) ? current.lifecycle_status : 'ready';
-  if (toStatus === 'disposed' && !(await hasPermission(c, 'asset.dispose'))) {
-    return c.json(fail(reqId, 'PERMISSION_DENIED', 'ต้องมีสิทธิ์จำหน่ายทรัพย์สิน'), 403);
+  const supabase = c.get('supabase');
+  const { error } = await executeAssetCommand(supabase, id, command, values);
+  if (error) {
+    const known = ASSET_COMMAND_ERRORS[error.message];
+    if (known) return c.json(fail(c.get('requestId'), error.message, known.message), known.status);
+    return dbFailJson(c, 'ASSET_COMMAND_FAILED', error);
   }
-  if (fromStatus === toStatus) {
-    return c.json(fail(reqId, 'ASSET_LIFECYCLE_NOOP', 'ทรัพย์สินอยู่ในขั้นตอนนี้อยู่แล้ว'), 409);
-  }
-  if (!canTransitionAssetLifecycle(fromStatus, toStatus)) {
-    const allowed = allowedAssetLifecycleTransitions(fromStatus).map((status) => ASSET_LIFECYCLE_LABELS[status]).join(', ') || 'ไม่มี';
-    return c.json(fail(reqId, 'ASSET_LIFECYCLE_INVALID', `ไม่สามารถเปลี่ยนจาก ${ASSET_LIFECYCLE_LABELS[fromStatus]} ไป ${ASSET_LIFECYCLE_LABELS[toStatus]} ได้ (ถัดไป: ${allowed})`), 409);
-  }
-
-  const patch: Record<string, unknown> = { lifecycle_status: toStatus, updated_by: actorId };
-  const legacyStatus = legacyStatusForLifecycle(toStatus);
-  if (legacyStatus) patch.status = legacyStatus;
-  if (toStatus === 'disposed') patch.disposed_at = new Date().toISOString().slice(0, 10);
-  const { data, error } = await supabase.from('assets').update(patch).eq('id', id).select(ASSET_SELECT).single();
-  if (error) return dbFailJson(c, 'ASSET_LIFECYCLE_UPDATE_FAILED', error);
-
-  await recordLifecycleEvent(supabase, { assetId: id, fromStatus, toStatus, notes, relatedTicketId, performedBy: actorId, eventDate });
-  await recordMovement(supabase, { assetId: id, actionType: 'Status', statusLabel: ASSET_LIFECYCLE_LABELS[toStatus], notes: notes ?? null, createdBy: actorId });
-  const updatedRow = data as unknown as Record<string, unknown>;
-  const configurationItem = await ensureAssetConfigurationItem(c.env, {
-    id,
-    asset_code: String(updatedRow.asset_code ?? current.asset_code),
-    name: String(updatedRow.name ?? current.name),
-    asset_type: String(updatedRow.asset_type ?? current.asset_type),
-    owner_employee_id: (updatedRow.owner_employee_id as string | null | undefined) ?? current.owner_employee_id ?? null,
-    location: (updatedRow.location as string | null | undefined) ?? current.location ?? null,
-  });
+  const { data, error: loadError } = await supabase.from('assets').select(ASSET_SELECT).eq('id', id).single().overrideTypes<AssetCommandRow, { merge: false }>();
+  if (loadError) return dbFailJson(c, 'ASSET_LOAD_FAILED', loadError);
+  const configurationItem = command === 'lifecycle' ? await ensureAssetConfigurationItem(c.env, {
+    id, asset_code: data.asset_code, name: data.name, asset_type: data.asset_type,
+    owner_employee_id: data.owner_employee_id, location: data.location,
+  }) : undefined;
   await writeAuditLog(c.env, {
-    actorId,
-    actorEmail: c.get('userEmail'),
-    action: 'LIFECYCLE_TRANSITION',
-    module: 'asset',
-    targetTable: 'assets',
-    targetId: id,
-    detail: { fromStatus, toStatus, relatedTicketId },
-    requestId: reqId,
+    actorId: c.get('userId'), actorEmail: c.get('userEmail'), action: ASSET_COMMAND_AUDIT_ACTIONS[command],
+    module: 'asset', targetTable: 'assets', targetId: id, detail: values, requestId: c.get('requestId'),
   });
-  const enriched = enrichAsset(data as never) as unknown as Record<string, unknown>;
-  return c.json(ok(reqId, { ...enriched, configurationItem }));
-});
+  const enriched = enrichAsset(data);
+  return c.json(ok(c.get('requestId'), command === 'lifecycle' ? { ...enriched, configurationItem } : enriched));
+}
+
+assetsRoute.post('/:id/lifecycle', requireAnyPermission(['asset.update', 'asset.dispose']), zValidator('json', transitionAssetLifecycleSchema, zodValidationHook),
+  (c) => assetCommandResponse(c, 'lifecycle', c.req.valid('json')));
 
 /**
  * ส่งออกทะเบียนทรัพย์สินทั้งชุดตามตัวกรองที่ตั้งไว้ — ไม่ใช่แค่หน้าที่เปิดอยู่
@@ -941,8 +938,7 @@ assetsRoute.post('/:id/lifecycle', requirePermission('asset.update'), zValidator
 assetsRoute.get('/export', requirePermission('asset.view'), zValidator('query', listAssetsQuerySchema, zodValidationHook), async (c) => {
   const supabase = c.get('supabase');
   const reqId = c.get('requestId');
-  const { sort, order, search, status, categoryId } = c.req.valid('query');
-  const filters = { status, categoryId, search };
+  const { sort, order, ...filters } = c.req.valid('query');
 
   // นับก่อน เพื่อไม่ต้องดึงของที่รู้อยู่แล้วว่าส่งออกไม่ได้
   const { count, error: countError } = await applyAssetListFilters(
@@ -997,7 +993,7 @@ assetsRoute.get('/:id', requirePermission('asset.view'), async (c) => {
   if (error) return c.json(fail(reqId, 'ASSET_LOAD_FAILED', 'ดึงข้อมูลทรัพย์สินไม่สำเร็จ'), 400);
   if (!asset) return c.json(fail(reqId, 'ASSET_NOT_FOUND', 'ไม่พบทรัพย์สินนี้'), 404);
 
-  const [{ data: movements }, { data: pm }, { data: allocations, error: licenseError }, { data: legacyLicenses, error: legacyLicenseError }, { data: lifecycleEvents }, { data: children }, { data: configurationItem }, { data: attachments }] = await Promise.all([
+  const [{ data: movements }, { data: pm }, { data: allocations, error: licenseError }, { data: legacyLicenses, error: legacyLicenseError }, { data: lifecycleEvents }, { data: children }, { data: configurationItem }, { data: attachments }, { data: activeLoan, error: activeLoanError }] = await Promise.all([
     supabase
       .from('asset_movements')
       .select(
@@ -1020,8 +1016,10 @@ assetsRoute.get('/:id', requirePermission('asset.view'), async (c) => {
     supabase.from('assets').select('id, asset_code, name, status').eq('parent_asset_id', id).order('asset_code', { ascending: true }).limit(100),
     admin.from('configuration_items').select('id, ci_code, name, ci_type, environment, status').eq('asset_id', id).maybeSingle(),
     admin.from('file_attachments').select('id, original_filename, mime_type, size_bytes, created_at').eq('module', 'asset').eq('target_table', 'assets').eq('target_id', id).order('created_at', { ascending: false }).limit(100),
+    supabase.from('asset_loans').select('id, borrowed_at, due_at, status').eq('asset_id', id).eq('status', 'active').maybeSingle(),
   ]);
 
+  if (activeLoanError) return dbFailJson(c, 'ASSET_LOAN_LOAD_FAILED', activeLoanError);
   if (licenseError || legacyLicenseError) return dbFailJson(c, 'ASSET_LICENSES_LOAD_FAILED', licenseError ?? legacyLicenseError, 'โหลด License ของทรัพย์สินไม่สำเร็จ');
   const licenses = (allocations ?? []).flatMap((allocation) => {
     const license = Array.isArray(allocation.license) ? allocation.license[0] : allocation.license;
@@ -1029,7 +1027,7 @@ assetsRoute.get('/:id', requirePermission('asset.view'), async (c) => {
   });
   const activeLicenseIds = new Set(licenses.map((license) => license.id));
   const legacyLicenseCandidates = (legacyLicenses ?? []).filter((license) => !activeLicenseIds.has(license.id));
-  return c.json(ok(reqId, { asset: enrichAsset(asset as never), movements: movements ?? [], maintenance: pm ?? [], licenses, legacyLicenseCandidates, lifecycleEvents: lifecycleEvents ?? [], children: children ?? [], configurationItem: configurationItem ?? null, attachments: attachments ?? [] }));
+  return c.json(ok(reqId, { asset: enrichAsset(asset as never), movements: movements ?? [], maintenance: pm ?? [], licenses, legacyLicenseCandidates, activeLoan: activeLoan ?? null, lifecycleEvents: lifecycleEvents ?? [], children: children ?? [], configurationItem: configurationItem ?? null, attachments: attachments ?? [] }));
 });
 
 assetsRoute.post('/', requirePermission('asset.create'), zValidator('json', createAssetSchema, zodValidationHook), async (c) => {
@@ -1037,6 +1035,9 @@ assetsRoute.post('/', requirePermission('asset.create'), zValidator('json', crea
   const reqId = c.get('requestId');
   const actorId = c.get('userId');
   const body = c.req.valid('json');
+  if (body.ownerEmployeeId || (body.status && body.status !== 'พร้อมใช้งาน') || (body.lifecycleStatus && !['ordered', 'received', 'ready'].includes(body.lifecycleStatus))) {
+    return c.json(fail(reqId, 'USE_ASSET_COMMAND', 'กรุณาลงทะเบียนก่อน แล้วใช้คำสั่งมอบหมายหรือจำหน่ายทรัพย์สิน'), 409);
+  }
 
   const duplicateSerial = await findDuplicateAssetValue(supabase, 'serial_number', body.serialNumber);
   if (duplicateSerial) {
@@ -1058,13 +1059,14 @@ assetsRoute.post('/', requirePermission('asset.create'), zValidator('json', crea
     model: string | null;
     default_useful_life_years: number | null;
     depreciation_method: 'straight_line' | 'declining_balance' | 'none';
+    default_warranty_months: number | null;
     default_cost_center: string | null;
   };
   let modelDefaults: AssetModelDefaults | null = null;
   if (body.assetModelCatalogId) {
     const { data: catalog, error: catalogError } = await supabase
       .from('asset_model_catalog')
-      .select('asset_type, brand, model, default_useful_life_years, depreciation_method, default_cost_center, status')
+      .select('asset_type, brand, model, default_useful_life_years, default_warranty_months, depreciation_method, default_cost_center, status')
       .eq('id', body.assetModelCatalogId)
       .maybeSingle();
     if (catalogError) return dbFailJson(c, 'ASSET_MODEL_LOOKUP_FAILED', catalogError);
@@ -1088,8 +1090,8 @@ assetsRoute.post('/', requirePermission('asset.create'), zValidator('json', crea
       name: body.name,
       asset_type: resolvedAssetType,
       category_id: body.categoryId ?? null,
-      brand: body.brand ?? modelDefaults?.brand ?? null,
-      model: body.model ?? modelDefaults?.model ?? null,
+      brand: body.brand || modelDefaults?.brand || null,
+      model: body.model || modelDefaults?.model || null,
       serial_number: body.serialNumber ?? null,
       vendor_name: body.vendorName ?? null,
       vendor_id: body.vendorId || null,
@@ -1103,7 +1105,7 @@ assetsRoute.post('/', requirePermission('asset.create'), zValidator('json', crea
       useful_life_years: body.usefulLifeYears ?? modelDefaults?.default_useful_life_years ?? null,
       depreciation_method: body.depreciationMethod ?? modelDefaults?.depreciation_method ?? 'straight_line',
       depreciation_rate: body.depreciationRate ?? null,
-      cost_center: body.costCenter ?? modelDefaults?.default_cost_center ?? null,
+      cost_center: body.costCenter || modelDefaults?.default_cost_center || null,
       barcode: body.barcode ?? null,
       asset_model_catalog_id: body.assetModelCatalogId || null,
       parent_asset_id: body.parentAssetId || null,
@@ -1228,84 +1230,16 @@ assetsRoute.patch(
       return c.json(fail(reqId, 'PERMISSION_DENIED', 'ท่านไม่มีสิทธิ์แก้ไขทรัพย์สิน'), 403);
     }
 
-    // ผู้รับคนเดียวกันทั้งชุด จึงหาแค่ครั้งเดียว ไม่ต้องถามฐานข้อมูลซ้ำทุกชิ้น
-    let toEmployee: { id: string; department_id: string | null } | null = null;
-    if (ownerEmployeeId) {
-      const { data, error } = await supabase.from('employees').select('id, department_id').eq('id', ownerEmployeeId).maybeSingle();
-      if (error || !data) return c.json(fail(reqId, 'EMPLOYEE_NOT_FOUND', 'ไม่พบพนักงานที่เลือก'), 400);
-      toEmployee = data as { id: string; department_id: string | null };
+    const command: AssetCommand = ownerEmployeeId !== undefined ? (ownerEmployeeId ? 'assign' : 'return') : status !== undefined ? 'status' : 'location';
+    if (ownerEmployeeId !== undefined && status && status !== (ownerEmployeeId ? 'ใช้งานอยู่' : 'พร้อมใช้งาน')) {
+      return c.json(fail(reqId, 'ASSET_BULK_CONFLICT', 'สถานะที่เลือกขัดกับคำสั่งมอบหมายหรือรับคืน'), 400);
     }
-
-    // RLS กรองชิ้นที่ผู้ใช้ไม่มีสิทธิ์เห็นออกไปเอง ชิ้นที่หายไปจะถูกรายงานว่าไม่พบ
-    const { data: currentRows, error: loadError } = await supabase.from('assets').select('*').in('id', ids);
-    if (loadError) return dbFailJson(c, 'ASSETS_BULK_LOAD_FAILED', loadError);
-    const byId = new Map((currentRows ?? []).map((row) => [String(row.id), row]));
-
-    const now = new Date();
     const result = await runBulk(ids, async (id) => {
-      const current = byId.get(id);
-      if (!current) throw new BulkItemError('ASSET_NOT_FOUND', 'ไม่พบทรัพย์สินนี้ หรือท่านไม่มีสิทธิ์เข้าถึง');
-      if (isAssetRetired(current.status)) {
-        throw new BulkItemError('ASSET_RETIRED', `${current.asset_code ?? current.name}: ถูกจำหน่าย/สูญหายแล้ว`);
-      }
-
-      const patch: Record<string, unknown> = { updated_by: actorId };
-      if (toEmployee) {
-        Object.assign(patch, buildAssignPatch({
-          toEmployeeId: toEmployee.id,
-          employeeDepartmentId: toEmployee.department_id,
-          location,
-          currentLocation: current.location,
-          actorId,
-          now,
-        }));
-      } else if (ownerEmployeeId === null) {
-        Object.assign(patch, buildReturnPatch({ location, actorId }));
-      } else if (location !== undefined) {
-        patch.location = location;
-      }
-      // สถานะที่ระบุมาตรง ๆ ชนะสถานะที่ตกทอดมาจากการมอบหมาย/คืน
-      if (status !== undefined) patch.status = status;
-
-      const auditBefore = await loadAuditSnapshot(supabase, 'assets', id);
-      const { data: updated, error } = await supabase.from('assets').update(patch).eq('id', id).select('id, asset_code, status').single();
-      if (error || !updated) throw new BulkItemError('ASSET_UPDATE_FAILED', `${current.asset_code ?? current.name}: บันทึกไม่สำเร็จ`);
-
-      const action = toEmployee ? 'Assign' : ownerEmployeeId === null ? 'Return' : location !== undefined ? 'Transfer' : 'Status';
-      await recordMovement(supabase, {
-        assetId: id,
-        actionType: action,
-        fromEmployeeId: current.owner_employee_id,
-        toEmployeeId: toEmployee?.id ?? null,
-        departmentId: (patch.department_id as string | null) ?? null,
-        location: (patch.location as string | null) ?? null,
-        statusLabel: String(patch.status ?? current.status),
-        notes: notes ?? null,
-        createdBy: actorId,
-      });
-      if (patch.lifecycle_status === 'checked_out' || patch.lifecycle_status === 'returned') {
-        await recordLifecycleEvent(supabase, {
-          assetId: id,
-          fromStatus: isAssetLifecycleStatus(current.lifecycle_status) ? current.lifecycle_status : 'ready',
-          toStatus: patch.lifecycle_status,
-          notes: notes ?? null,
-          performedBy: actorId,
-        });
-      }
-      await writeAuditLog(c.env, {
-        actorId,
-        actorEmail: c.get('userEmail'),
-        action: action === 'Status' ? 'UPDATE_STATUS' : action.toUpperCase(),
-        module: 'asset',
-        targetTable: 'assets',
-        targetId: id,
-        detail: { status, location, ownerEmployeeId, notes, bulk: true },
-        requestId: reqId,
-        before: auditBefore,
-        after: updated,
-      });
-
-      return { id, assetCode: String(updated.asset_code ?? ''), status: String(updated.status) };
+      const { data, error } = await executeAssetCommand(supabase, id, command, { toEmployeeId: ownerEmployeeId, status, location, notes });
+      if (error) throw new BulkItemError(error.message, ASSET_COMMAND_ERRORS[error.message]?.message ?? 'บันทึกทรัพย์สินไม่สำเร็จ');
+      const updated = data as AssetCommandResult;
+      await writeAuditLog(c.env, { actorId, actorEmail: c.get('userEmail'), action: ASSET_COMMAND_AUDIT_ACTIONS[command], module: 'asset', targetTable: 'assets', targetId: id, detail: { status, location, ownerEmployeeId, notes, bulk: true }, requestId: reqId });
+      return { id, assetCode: updated.assetCode, status: updated.status };
     });
 
     return c.json(ok(reqId, result));
@@ -1351,7 +1285,12 @@ assetsRoute.patch('/:id', requirePermission('asset.update'), zValidator('json', 
   if (body.licenseExpiry !== undefined) patch.license_expiry = body.licenseExpiry || null;
   if (body.location !== undefined) patch.location = body.location;
   if (body.departmentId !== undefined) patch.department_id = body.departmentId || null;
-  if (body.ownerEmployeeId !== undefined) patch.owner_employee_id = body.ownerEmployeeId || null;
+  if (body.ownerEmployeeId !== undefined && body.ownerEmployeeId !== current.owner_employee_id) {
+    return c.json(fail(reqId, 'USE_ASSET_COMMAND', 'กรุณาใช้คำสั่งยืม/มอบหมายหรือโอนย้ายเพื่อเปลี่ยนผู้ถือครอง'), 409);
+  }
+  if (body.status !== undefined && body.status !== current.status) {
+    return c.json(fail(reqId, 'USE_ASSET_COMMAND', 'กรุณาเปลี่ยนสถานะผ่านคำสั่งดำเนินการทรัพย์สิน'), 409);
+  }
   if (body.patchStatus !== undefined) patch.patch_status = body.patchStatus;
   if (body.patchDate !== undefined) patch.patch_date = body.patchDate || null;
   if (body.criticality !== undefined) patch.criticality = body.criticality;
@@ -1408,80 +1347,11 @@ assetsRoute.patch('/:id', requirePermission('asset.update'), zValidator('json', 
   return c.json(ok(reqId, enrichAsset(data as never)));
 });
 
-assetsRoute.post('/:id/status', requirePermission('asset.update'), zValidator('json', setAssetStatusSchema, zodValidationHook), async (c) => {
-  const supabase = c.get('supabase');
-  const reqId = c.get('requestId');
-  const actorId = c.get('userId');
-  const id = c.req.param('id')!;
-  const { status, remark } = c.req.valid('json');
+assetsRoute.post('/:id/status', requireAnyPermission(['asset.update', 'asset.dispose']), zValidator('json', setAssetStatusSchema, zodValidationHook),
+  (c) => assetCommandResponse(c, 'status', c.req.valid('json')));
 
-  const { data: current, error: currentError } = await loadAssetOr404(supabase, id);
-  if (currentError) return c.json(fail(reqId, 'ASSET_LOAD_FAILED', 'ดึงข้อมูลทรัพย์สินไม่สำเร็จ'), 400);
-  if (!current) return c.json(fail(reqId, 'ASSET_NOT_FOUND', 'ไม่พบทรัพย์สินนี้'), 404);
-
-  const { data, error } = await supabase.from('assets').update({ status, updated_by: actorId }).eq('id', id).select(ASSET_SELECT).single();
-  if (error) return dbFailJson(c, 'ASSET_STATUS_UPDATE_FAILED', error);
-
-  await recordMovement(supabase, {
-    assetId: id,
-    actionType: 'Status',
-    statusLabel: 'บันทึก',
-    notes: `เปลี่ยนสถานะเป็น ${status}${remark ? ` (${remark})` : ''}`,
-    createdBy: actorId,
-  });
-  await writeAuditLog(c.env, {
-    actorId,
-    actorEmail: c.get('userEmail'),
-    action: 'UPDATE_STATUS',
-    module: 'asset',
-    targetTable: 'assets',
-    targetId: id,
-    detail: { status },
-    requestId: reqId,
-  });
-
-  return c.json(ok(reqId, enrichAsset(data as never)));
-});
-
-assetsRoute.post('/:id/retire', requirePermission('asset.dispose'), async (c) => {
-  const supabase = c.get('supabase');
-  const reqId = c.get('requestId');
-  const actorId = c.get('userId');
-  const id = c.req.param('id')!;
-
-  const { data: current, error: currentError } = await loadAssetOr404(supabase, id);
-  if (currentError) return c.json(fail(reqId, 'ASSET_LOAD_FAILED', 'ดึงข้อมูลทรัพย์สินไม่สำเร็จ'), 400);
-  if (!current) return c.json(fail(reqId, 'ASSET_NOT_FOUND', 'ไม่พบทรัพย์สินนี้'), 404);
-
-  const { data, error } = await supabase
-    .from('assets')
-    .update({ status: 'จำหน่าย/เลิกใช้', lifecycle_status: 'disposed', disposed_at: new Date().toISOString().slice(0, 10), updated_by: actorId })
-    .eq('id', id)
-    .select(ASSET_SELECT)
-    .single();
-  if (error) return dbFailJson(c, 'ASSET_RETIRE_FAILED', error);
-
-  await recordLifecycleEvent(supabase, {
-    assetId: id,
-    fromStatus: isAssetLifecycleStatus(current.lifecycle_status) ? current.lifecycle_status : 'ready',
-    toStatus: 'disposed',
-    performedBy: actorId,
-  });
-
-  await recordMovement(supabase, { assetId: id, actionType: 'Retire', statusLabel: 'จำหน่าย/เลิกใช้', notes: 'จำหน่าย/เลิกใช้', createdBy: actorId });
-  await writeAuditLog(c.env, {
-    actorId,
-    actorEmail: c.get('userEmail'),
-    action: 'RETIRE',
-    module: 'asset',
-    targetTable: 'assets',
-    targetId: id,
-    detail: { name: current.name },
-    requestId: reqId,
-  });
-
-  return c.json(ok(reqId, enrichAsset(data as never)));
-});
+assetsRoute.post('/:id/retire', requirePermission('asset.dispose'), zValidator('json', disposeAssetSchema, zodValidationHook),
+  (c) => assetCommandResponse(c, 'dispose', c.req.valid('json')));
 
 assetsRoute.post(
   '/:id/patch-status',
@@ -1573,7 +1443,7 @@ assetsRoute.post('/:id/verify', requirePermission('asset.update'), zValidator('j
     updated_by: actorId,
   };
   if (result === 'พบ/ผิดตำแหน่ง' && location) patch.location = location;
-  if (result === 'ไม่พบ/สูญหาย') patch.status = 'สูญหาย';
+  // A stocktake exception is evidence for review, not an authorized disposal.
 
   const { data, error } = await supabase.from('assets').update(patch).eq('id', id).select(ASSET_SELECT).single();
   if (error) return dbFailJson(c, 'ASSET_VERIFY_FAILED', error);
@@ -1594,81 +1464,16 @@ assetsRoute.post('/:id/verify', requirePermission('asset.update'), zValidator('j
 });
 
 /** ยืม/มอบหมายทรัพย์สินให้พนักงาน → สถานะ "ใช้งานอยู่" */
-assetsRoute.post('/:id/assign', requirePermission('asset.transfer'), zValidator('json', assignAssetSchema, zodValidationHook), async (c) => {
-  const supabase = c.get('supabase');
-  const reqId = c.get('requestId');
-  const actorId = c.get('userId');
-  const id = c.req.param('id')!;
-  const { toEmployeeId, departmentId, location, dueDate, notes } = c.req.valid('json');
+assetsRoute.post('/:id/assign', requirePermission('asset.transfer'), zValidator('json', assignAssetSchema, zodValidationHook),
+  (c) => assetCommandResponse(c, 'assign', c.req.valid('json')));
 
-  const { data: current, error: currentError } = await loadAssetOr404(supabase, id);
-  if (currentError) return c.json(fail(reqId, 'ASSET_LOAD_FAILED', 'ดึงข้อมูลทรัพย์สินไม่สำเร็จ'), 400);
-  if (!current) return c.json(fail(reqId, 'ASSET_NOT_FOUND', 'ไม่พบทรัพย์สินนี้'), 404);
-  if (isAssetRetired(current.status)) {
-    return c.json(fail(reqId, 'ASSET_RETIRED', 'ทรัพย์สินนี้ถูกจำหน่าย/สูญหายแล้ว'), 400);
-  }
-
-  const { data: toEmployee, error: employeeError } = await supabase.from('employees').select('id, department_id').eq('id', toEmployeeId).maybeSingle();
-  if (employeeError || !toEmployee) return c.json(fail(reqId, 'EMPLOYEE_NOT_FOUND', 'ไม่พบพนักงานที่เลือก'), 400);
-
-  const { data, error } = await supabase
-    .from('assets')
-    .update(buildAssignPatch({
-      toEmployeeId,
-      employeeDepartmentId: toEmployee.department_id,
-      departmentId,
-      location,
-      currentLocation: current.location,
-      dueDate,
-      actorId,
-      now: new Date(),
-    }))
-    .eq('id', id)
-    .select(ASSET_SELECT)
-    .single();
-  if (error) return dbFailJson(c, 'ASSET_ASSIGN_FAILED', error);
-
-  await recordMovement(supabase, {
-    assetId: id,
-    actionType: 'Assign',
-    fromEmployeeId: current.owner_employee_id,
-    toEmployeeId,
-    departmentId: departmentId || null,
-    location: location || null,
-    statusLabel: 'ยืม/ใช้งาน',
-    dueDate: dueDate || null,
-    notes: notes ?? null,
-    createdBy: actorId,
-  });
-  await recordLifecycleEvent(supabase, {
-    assetId: id,
-    fromStatus: isAssetLifecycleStatus(current.lifecycle_status) ? current.lifecycle_status : 'ready',
-    toStatus: 'checked_out',
-    notes: notes ?? null,
-    performedBy: actorId,
-  });
-  await writeAuditLog(c.env, {
-    actorId,
-    actorEmail: c.get('userEmail'),
-    action: 'ASSIGN',
-    module: 'asset',
-    targetTable: 'assets',
-    targetId: id,
-    detail: { toEmployeeId, dueDate },
-    requestId: reqId,
-  });
-
-  return c.json(ok(reqId, enrichAsset(data as never)));
-});
-
-/** คืนทรัพย์สิน → สถานะ "พร้อมใช้งาน" + ล้างผู้ถือครอง */
 assetsRoute.post('/:id/return', requirePermission('asset.transfer'), zValidator('json', returnAssetSchema, zodValidationHook), async (c) => {
   const supabase = c.get('supabase');
   const reqId = c.get('requestId');
   const actorId = c.get('userId');
   const id = c.req.param('id')!;
   const {
-    location, condition, notes, assetLoanId, returnedAt, returnReceiverEmployeeId,
+    location, notes, assetLoanId, returnedAt, returnReceiverEmployeeId,
     conditionAfter, returnOutcome, damageNotes, returnNotes,
   } = c.req.valid('json');
 
@@ -1716,210 +1521,16 @@ assetsRoute.post('/:id/return', requirePermission('asset.transfer'), zValidator(
     return c.json(ok(reqId, { ...enrichedReturnedAsset, loanId, returnResult: rpcResult }));
   }
 
-  const resolvedLocation = location || ASSET_DEFAULT_RETURN_LOCATION;
-  const { data, error } = await supabase
-    .from('assets')
-    .update(buildReturnPatch({ location: resolvedLocation, actorId }))
-    .eq('id', id)
-    .select(ASSET_SELECT)
-    .single();
-  if (error) return dbFailJson(c, 'ASSET_RETURN_FAILED', error);
-
-  await recordMovement(supabase, {
-    assetId: id,
-    actionType: 'Return',
-    fromEmployeeId: current.owner_employee_id,
-    location: resolvedLocation,
-    statusLabel: 'คืนแล้ว',
-    condition: condition ?? null,
-    notes: notes ?? null,
-    createdBy: actorId,
-  });
-  await recordLifecycleEvent(supabase, {
-    assetId: id,
-    fromStatus: isAssetLifecycleStatus(current.lifecycle_status) ? current.lifecycle_status : 'checked_out',
-    toStatus: 'returned',
-    notes: notes ?? null,
-    performedBy: actorId,
-  });
-  await writeAuditLog(c.env, {
-    actorId,
-    actorEmail: c.get('userEmail'),
-    action: 'RETURN',
-    module: 'asset',
-    targetTable: 'assets',
-    targetId: id,
-    detail: { condition },
-    requestId: reqId,
-  });
-
-  return c.json(ok(reqId, enrichAsset(data as never)));
+  return assetCommandResponse(c, 'return', c.req.valid('json'));
 });
 
 /** โอนย้ายทรัพย์สินไปผู้ใช้/แผนก/สถานที่ใหม่ (สถานะคงเป็นใช้งานอยู่) */
-assetsRoute.post('/:id/transfer', requirePermission('asset.transfer'), zValidator('json', transferAssetSchema, zodValidationHook), async (c) => {
-  const supabase = c.get('supabase');
-  const reqId = c.get('requestId');
-  const actorId = c.get('userId');
-  const id = c.req.param('id')!;
-  const { toEmployeeId, departmentId, location, dueDate, notes } = c.req.valid('json');
-
-  const { data: current, error: currentError } = await loadAssetOr404(supabase, id);
-  if (currentError) return c.json(fail(reqId, 'ASSET_LOAD_FAILED', 'ดึงข้อมูลทรัพย์สินไม่สำเร็จ'), 400);
-  if (!current) return c.json(fail(reqId, 'ASSET_NOT_FOUND', 'ไม่พบทรัพย์สินนี้'), 404);
-  if (isAssetRetired(current.status)) {
-    return c.json(fail(reqId, 'ASSET_RETIRED', 'ทรัพย์สินนี้ถูกจำหน่าย/สูญหายแล้ว'), 400);
-  }
-
-  const patch: Record<string, unknown> = { status: 'ใช้งานอยู่', loan_date: new Date().toISOString().slice(0, 10), updated_by: actorId };
-  if (toEmployeeId) patch.owner_employee_id = toEmployeeId;
-  patch.lifecycle_status = 'checked_out';
-  if (departmentId) patch.department_id = departmentId;
-  if (location) patch.location = location;
-  if (dueDate !== undefined) patch.loan_due_date = dueDate || null;
-
-  const { data, error } = await supabase.from('assets').update(patch).eq('id', id).select(ASSET_SELECT).single();
-  if (error) return dbFailJson(c, 'ASSET_TRANSFER_FAILED', error);
-
-  await recordMovement(supabase, {
-    assetId: id,
-    actionType: 'Transfer',
-    fromEmployeeId: current.owner_employee_id,
-    toEmployeeId: toEmployeeId || current.owner_employee_id,
-    departmentId: departmentId || null,
-    location: location || null,
-    statusLabel: 'โอนย้าย',
-    dueDate: dueDate || null,
-    notes: notes ?? null,
-    createdBy: actorId,
-  });
-  await recordLifecycleEvent(supabase, {
-    assetId: id,
-    fromStatus: isAssetLifecycleStatus(current.lifecycle_status) ? current.lifecycle_status : 'ready',
-    toStatus: 'checked_out',
-    notes: notes ?? null,
-    performedBy: actorId,
-  });
-  await writeAuditLog(c.env, {
-    actorId,
-    actorEmail: c.get('userEmail'),
-    action: 'TRANSFER',
-    module: 'asset',
-    targetTable: 'assets',
-    targetId: id,
-    detail: { toEmployeeId, departmentId, location },
-    requestId: reqId,
-  });
-
-  return c.json(ok(reqId, enrichAsset(data as never)));
-});
+assetsRoute.post('/:id/transfer', requirePermission('asset.transfer'), zValidator('json', transferAssetSchema, zodValidationHook),
+  (c) => assetCommandResponse(c, 'transfer', c.req.valid('json')));
 
 /** ส่งทรัพย์สินเข้าซ่อม → สถานะ "ซ่อมบำรุง" */
-assetsRoute.post(
-  '/:id/send-to-repair',
-  requirePermission('asset.transfer'),
-  zValidator('json', sendAssetToRepairSchema, zodValidationHook),
-  async (c) => {
-    const supabase = c.get('supabase');
-    const reqId = c.get('requestId');
-    const actorId = c.get('userId');
-    const id = c.req.param('id')!;
-    const { vendorName, vendorId, location, notes } = c.req.valid('json');
-    let resolvedVendorName = vendorName;
-    if (vendorId) {
-      const { data: vendor } = await supabase.from('vendors').select('name, status').eq('id', vendorId).maybeSingle();
-      if (!vendor) return c.json(fail(reqId, 'VENDOR_NOT_FOUND', 'ไม่พบผู้ให้บริการซ่อมที่เลือก'), 400);
-      if (vendor.status !== 'Active') return c.json(fail(reqId, 'VENDOR_INACTIVE', 'ผู้ให้บริการซ่อมที่เลือกถูกปิดใช้งาน'), 400);
-      resolvedVendorName = vendor.name;
-    }
+assetsRoute.post('/:id/send-to-repair', requirePermission('asset.transfer'), zValidator('json', sendAssetToRepairSchema, zodValidationHook),
+  (c) => assetCommandResponse(c, 'repair-send', c.req.valid('json')));
 
-    const { data: current, error: currentError } = await loadAssetOr404(supabase, id);
-    if (currentError) return c.json(fail(reqId, 'ASSET_LOAD_FAILED', 'ดึงข้อมูลทรัพย์สินไม่สำเร็จ'), 400);
-    if (!current) return c.json(fail(reqId, 'ASSET_NOT_FOUND', 'ไม่พบทรัพย์สินนี้'), 404);
-    if (isAssetRetired(current.status)) {
-      return c.json(fail(reqId, 'ASSET_RETIRED', 'ทรัพย์สินนี้ถูกจำหน่าย/สูญหายแล้ว'), 400);
-    }
-
-    const { data, error } = await supabase
-      .from('assets')
-      .update({ status: 'ซ่อมบำรุง', lifecycle_status: 'repair', loan_date: null, loan_due_date: null, updated_by: actorId })
-      .eq('id', id)
-      .select(ASSET_SELECT)
-      .single();
-    if (error) return dbFailJson(c, 'ASSET_REPAIR_SEND_FAILED', error);
-    await recordLifecycleEvent(supabase, { assetId: id, fromStatus: isAssetLifecycleStatus(current.lifecycle_status) ? current.lifecycle_status : 'checked_out', toStatus: 'repair', notes, performedBy: actorId });
-
-    await recordMovement(supabase, {
-      assetId: id,
-      actionType: 'ส่งซ่อม',
-      fromEmployeeId: current.owner_employee_id,
-      vendorName: resolvedVendorName ?? null,
-      vendorId: vendorId ?? null,
-      location: location ?? null,
-      statusLabel: 'ส่งซ่อม',
-      notes: notes ?? null,
-      createdBy: actorId,
-    });
-    await writeAuditLog(c.env, {
-      actorId,
-      actorEmail: c.get('userEmail'),
-      action: 'REPAIR_SEND',
-      module: 'asset',
-      targetTable: 'assets',
-      targetId: id,
-      detail: { vendorName },
-      requestId: reqId,
-    });
-
-    return c.json(ok(reqId, enrichAsset(data as never)));
-  },
-);
-
-/** รับทรัพย์สินคืนจากซ่อม → สถานะ "พร้อมใช้งาน" */
-assetsRoute.post(
-  '/:id/return-from-repair',
-  requirePermission('asset.transfer'),
-  zValidator('json', returnAssetFromRepairSchema, zodValidationHook),
-  async (c) => {
-    const supabase = c.get('supabase');
-    const reqId = c.get('requestId');
-    const actorId = c.get('userId');
-    const id = c.req.param('id')!;
-    const { location, condition, notes } = c.req.valid('json');
-
-    const { data: current, error: currentError } = await loadAssetOr404(supabase, id);
-    if (currentError) return c.json(fail(reqId, 'ASSET_LOAD_FAILED', 'ดึงข้อมูลทรัพย์สินไม่สำเร็จ'), 400);
-    if (!current) return c.json(fail(reqId, 'ASSET_NOT_FOUND', 'ไม่พบทรัพย์สินนี้'), 404);
-
-    const resolvedLocation = location || 'คลัง IT';
-    const { data, error } = await supabase
-      .from('assets')
-      .update({ status: 'พร้อมใช้งาน', lifecycle_status: 'returned', location: resolvedLocation, updated_by: actorId })
-      .eq('id', id)
-      .select(ASSET_SELECT)
-      .single();
-    if (error) return dbFailJson(c, 'ASSET_REPAIR_RETURN_FAILED', error);
-    await recordLifecycleEvent(supabase, { assetId: id, fromStatus: isAssetLifecycleStatus(current.lifecycle_status) ? current.lifecycle_status : 'repair', toStatus: 'returned', notes, performedBy: actorId });
-
-    await recordMovement(supabase, {
-      assetId: id,
-      actionType: 'รับคืนจากซ่อม',
-      location: resolvedLocation,
-      statusLabel: 'ซ่อมเสร็จ',
-      condition: condition ?? null,
-      notes: notes ?? null,
-      createdBy: actorId,
-    });
-    await writeAuditLog(c.env, {
-      actorId,
-      actorEmail: c.get('userEmail'),
-      action: 'REPAIR_RETURN',
-      module: 'asset',
-      targetTable: 'assets',
-      targetId: id,
-      requestId: reqId,
-    });
-
-    return c.json(ok(reqId, enrichAsset(data as never)));
-  },
-);
+assetsRoute.post('/:id/return-from-repair', requirePermission('asset.transfer'), zValidator('json', returnAssetFromRepairSchema, zodValidationHook),
+  (c) => assetCommandResponse(c, 'repair-return', c.req.valid('json')));

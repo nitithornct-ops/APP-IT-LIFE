@@ -57,6 +57,16 @@ interface ReportEntry {
   feedbackAt?: string;
 }
 
+interface ReportAggregate {
+  stats: { total: number; open: number; completed: number; overdue: number; warning: number; critical: number; paused: number; amount: number; rating_count: number; rating_sum: number; held: number; holders: number };
+  sources: Array<{ label: string; value: number }>;
+  statuses: Array<{ label: string; value: number }>;
+  categories: Array<{ label: string; value: number }>;
+  trend: Array<{ key: string; primary: number; secondary: number }>;
+  departments?: Array<{ label: string; value: number }>;
+  csat?: ReturnType<typeof buildCsatAnalytics>;
+}
+
 export interface ReportFilters {
   rangeDays: number;
   departmentId?: string;
@@ -389,6 +399,25 @@ function allowedSources(permissions: Set<string>, config: ReportConfig): SourceC
   return config.sources.filter((source) => (Array.isArray(source.permission) ? source.permission : [source.permission]).some((key) => permissions.has(key)));
 }
 
+function reportSourceScope(permissions: Set<string>, keys: string[]): string[][] {
+  const sources = keys.flatMap((key) => REPORTS[key as ReportKey] ? allowedSources(permissions, REPORTS[key as ReportKey]) : []);
+  return [...new Map(sources.map((source) => {
+    const alternatives = Array.isArray(source.permission) ? source.permission : [source.permission];
+    return [alternatives.join('|'), alternatives];
+  })).values()];
+}
+
+function scopeIsAllowed(scope: unknown, permissions: Set<string>): scope is string[][] {
+  return Array.isArray(scope) && scope.every((alternatives) => Array.isArray(alternatives) && alternatives.length > 0
+    && alternatives.every((key) => typeof key === 'string') && alternatives.some((key) => permissions.has(key)));
+}
+
+async function scheduleAccess(c: Context<AppEnv>, key: string, saveToDrive: boolean): Promise<boolean> {
+  const { permissions, error } = await permissionSet(c);
+  return !error && (!saveToDrive || permissions.has('report.export'))
+    && reportSourceScope(permissions, key === 'executive-pack' ? Object.keys(REPORTS) : [key]).length > 0;
+}
+
 /**
  * ทะเบียนชื่อพนักงานสำหรับคอลัมน์ "ผู้รับผิดชอบ" และ "ผู้ถือครอง"
  *
@@ -457,6 +486,7 @@ export async function loadEntries(
   config: ReportConfig,
   filters: ReportFilters,
   directoryClient: SupabaseClient = client,
+  scheduledActorId?: string,
 ): Promise<{ entries: ReportEntry[]; freshness: ReportFreshness[]; error?: string }> {
   const sources = allowedSources(permissions, config);
   if (!sources.length) return { entries: [], freshness: [], error: 'ไม่มีสิทธิ์เข้าถึงแหล่งข้อมูลของรายงานนี้' };
@@ -466,6 +496,7 @@ export async function loadEntries(
     : { directory: new Map<string, DirectoryEntry>() };
   if (scopedDirectory.error) return { entries: [], freshness: [], error: scopedDirectory.error };
   const directory = scopedDirectory.directory;
+  const scopedFreshness = new Map<string, string | null>();
   let results: Array<{ source: SourceConfig; data: Row[] }>;
   try {
     results = await Promise.all(sources.map(async (source) => {
@@ -482,7 +513,18 @@ export async function loadEntries(
       const groups = ownerIds === null ? [null] : Array.from({ length: Math.ceil(ownerIds.length / 100) }, (_, index) => ownerIds!.slice(index * 100, index * 100 + 100));
       const data: Row[] = [];
       for (const group of groups) {
-        const pageRows = await loadReportPages(source.sourceLabel, (start, end) => {
+        const pageRows = await loadReportPages(source.sourceLabel, async (start, end) => {
+          if (scheduledActorId) {
+            const scoped = await client.rpc('read_scheduled_report_source', {
+              actor_id_input: scheduledActorId, source_input: source.table,
+              from_input: filters.from ? `${filters.from}T00:00:00.000Z` : filters.rangeDays > 0 ? since : null,
+              to_input: filters.to ? `${filters.to}T00:00:00.000Z` : null,
+              owner_ids_input: group, start_input: start, end_input: end,
+            });
+            const page = scoped.data as { data?: Row[]; count?: number; lastUpdatedAt?: string | null } | null;
+            scopedFreshness.set(source.table, page?.lastUpdatedAt ?? null);
+            return { data: page?.data, count: typeof page?.count === 'number' ? page.count : null, error: scoped.error };
+          }
           let query = client.from(source.table).select(source.select, { count: 'exact' }).order(source.dateColumn, { ascending: false }).order('id', { ascending: false }).range(start, end);
           if (group && ownerColumn) query = query.in(ownerColumn, group);
           if (filters.from && !source.currentState) query = query.gte(source.dateColumn, `${filters.from}T00:00:00.000Z`);
@@ -509,6 +551,7 @@ export async function loadEntries(
     for (const [id, entry] of extra.directory) directory.set(id, entry);
   }
   const freshnessResults = await Promise.all(sources.map(async (source) => {
+    if (scheduledActorId) return { source: source.sourceLabel, lastUpdatedAt: scopedFreshness.get(source.table) ?? null };
     const latest = await client.from(source.table).select('updated_at').order('updated_at', { ascending: false }).limit(1);
     return { source: source.sourceLabel, lastUpdatedAt: latest.error ? null : (latest.data?.[0] as { updated_at?: string } | undefined)?.updated_at ?? null };
   }));
@@ -637,31 +680,35 @@ export function buildDataset(
   loaded: ReportEntry[],
   rangeDays: number,
   meta: { filters?: ReportFilters; freshness?: ReportFreshness[]; comparison?: ReportComparison[] } = {},
+  aggregate?: ReportAggregate,
 ) {
   // ทะเบียนคุมต้องอ่านเป็นราย "คน" ของทุกชิ้นที่คนเดียวกันถืออยู่ต้องเรียงติดกัน ไม่ใช่ไล่ตามวันที่บันทึก
-  const entries = config.key === 'asset-custody'
+  const entries = config.key === 'asset-custody' && !aggregate
     ? [...loaded].sort((a, b) => String(a.row.owner).localeCompare(String(b.row.owner), 'th')
       || String(a.row.employeeId).localeCompare(String(b.row.employeeId))
       || String(a.row.category).localeCompare(String(b.row.category), 'th'))
     : loaded;
-  const open = entries.filter((entry) => !entry.terminal).length;
-  const completed = entries.filter((entry) => entry.terminal).length;
-  const overdue = entries.filter((entry) => entry.overdue).length;
-  const warning = entries.filter((entry) => entry.warning).length;
-  const critical = entries.filter((entry) => entry.critical && !entry.terminal).length;
-  const paused = entries.filter((entry) => entry.paused).length;
-  const amount = entries.reduce((sum, entry) => sum + (entry.amount ?? 0), 0);
+  const open = aggregate?.stats.open ?? entries.filter((entry) => !entry.terminal).length;
+  const completed = aggregate?.stats.completed ?? entries.filter((entry) => entry.terminal).length;
+  const overdue = aggregate?.stats.overdue ?? entries.filter((entry) => entry.overdue).length;
+  const warning = aggregate?.stats.warning ?? entries.filter((entry) => entry.warning).length;
+  const critical = aggregate?.stats.critical ?? entries.filter((entry) => entry.critical && !entry.terminal).length;
+  const paused = aggregate?.stats.paused ?? entries.filter((entry) => entry.paused).length;
+  const amount = aggregate?.stats.amount ?? entries.reduce((sum, entry) => sum + (entry.amount ?? 0), 0);
   const ratings = entries.flatMap((entry) => entry.rating === undefined ? [] : [entry.rating]);
-  let metrics = [metric('รายการทั้งหมด', entries.length, 'primary'), metric('กำลังดำเนินการ', open, open ? 'amber' : 'gray'), metric('เกินกำหนด', overdue, overdue ? 'danger' : 'teal'), metric('เสร็จสิ้น', completed, 'teal')];
-  if (config.key === 'service-desk') metrics = [metric('Ticket ทั้งหมด', entries.length, 'primary'), metric('งานเปิด', open, open ? 'amber' : 'gray'), metric('พัก SLA', paused, paused ? 'amber' : 'teal'), metric('เกิน SLA / กำหนด', overdue, overdue ? 'danger' : 'teal'), metric('CSAT เฉลี่ย', ratings.length ? `${(ratings.reduce((a, b) => a + b, 0) / ratings.length).toFixed(2)}/5` : '—', 'teal', `${ratings.length} คำตอบ`)];
-  if (config.key === 'assets-operations') metrics = [metric('รายการที่ดูแล', entries.length, 'primary'), metric('มูลค่าที่บันทึก', amount.toLocaleString('th-TH', { maximumFractionDigits: 2 }), 'teal', 'บาท'), metric('ต้องติดตาม', warning + overdue, warning + overdue ? 'amber' : 'teal'), metric('เสร็จ/ไม่ใช้งาน', completed, 'gray')];
+  const total = aggregate?.stats.total ?? entries.length;
+  const ratingCount = aggregate?.stats.rating_count ?? ratings.length;
+  const ratingSum = aggregate?.stats.rating_sum ?? ratings.reduce((a, b) => a + b, 0);
+  let metrics = [metric('รายการทั้งหมด', total, 'primary'), metric('กำลังดำเนินการ', open, open ? 'amber' : 'gray'), metric('เกินกำหนด', overdue, overdue ? 'danger' : 'teal'), metric('เสร็จสิ้น', completed, 'teal')];
+  if (config.key === 'service-desk') metrics = [metric('Ticket ทั้งหมด', total, 'primary'), metric('งานเปิด', open, open ? 'amber' : 'gray'), metric('พัก SLA', paused, paused ? 'amber' : 'teal'), metric('เกิน SLA / กำหนด', overdue, overdue ? 'danger' : 'teal'), metric('CSAT เฉลี่ย', ratingCount ? `${(ratingSum / ratingCount).toFixed(2)}/5` : '—', 'teal', `${ratingCount} คำตอบ`)];
+  if (config.key === 'assets-operations') metrics = [metric('รายการที่ดูแล', total, 'primary'), metric('มูลค่าที่บันทึก', amount.toLocaleString('th-TH', { maximumFractionDigits: 2 }), 'teal', 'บาท'), metric('ต้องติดตาม', warning + overdue, warning + overdue ? 'amber' : 'teal'), metric('เสร็จ/ไม่ใช้งาน', completed, 'gray')];
   if (config.key === 'asset-custody') {
-    const held = entries.filter((entry) => entry.row.status === 'ครอบครอง').length;
-    const holders = new Set(entries.filter((entry) => CUSTODY_HOLDING_STATUSES.includes(String(entry.row.status))).map((entry) => entry.row.employeeId)).size;
+    const held = aggregate?.stats.held ?? entries.filter((entry) => entry.row.status === 'ครอบครอง').length;
+    const holders = aggregate?.stats.holders ?? new Set(entries.filter((entry) => CUSTODY_HOLDING_STATUSES.includes(String(entry.row.status))).map((entry) => entry.row.employeeId)).size;
     metrics = [metric('รายการที่ถือครองอยู่', held, 'primary'), metric('พนักงานที่ถือครอง', holders, 'teal', 'คน'), metric('อยู่ระหว่างส่งซ่อม', warning, warning ? 'amber' : 'gray'), metric('แจ้งสูญหาย', critical, critical ? 'danger' : 'teal')];
   }
-  if (config.key === 'security-resilience') metrics = [metric('เหตุการณ์/การตรวจ', entries.length, 'primary'), metric('ยังเปิดอยู่', open, open ? 'amber' : 'teal'), metric('ระดับสูง/วิกฤต', critical, critical ? 'danger' : 'teal'), metric('เกินกำหนด', overdue, overdue ? 'danger' : 'teal')];
-  if (config.key === 'governance-compliance') metrics = [metric('รายการกำกับดูแล', entries.length, 'primary'), metric('ยังเปิดอยู่', open, open ? 'amber' : 'teal'), metric('ความเสี่ยง/ข้อค้นพบสูง', critical, critical ? 'danger' : 'teal'), metric('เกินกำหนด/หมดอายุ', overdue + warning, overdue + warning ? 'danger' : 'teal')];
+  if (config.key === 'security-resilience') metrics = [metric('เหตุการณ์/การตรวจ', total, 'primary'), metric('ยังเปิดอยู่', open, open ? 'amber' : 'teal'), metric('ระดับสูง/วิกฤต', critical, critical ? 'danger' : 'teal'), metric('เกินกำหนด', overdue, overdue ? 'danger' : 'teal')];
+  if (config.key === 'governance-compliance') metrics = [metric('รายการกำกับดูแล', total, 'primary'), metric('ยังเปิดอยู่', open, open ? 'amber' : 'teal'), metric('ความเสี่ยง/ข้อค้นพบสูง', critical, critical ? 'danger' : 'teal'), metric('เกินกำหนด/หมดอายุ', overdue + warning, overdue + warning ? 'danger' : 'teal')];
   const alerts: string[] = [];
   if (config.key === 'asset-custody') {
     // ทะเบียนคุมไม่มีวันครบกำหนด คำเตือนกลางเรื่อง "เกินกำหนด/ระดับวิกฤต" จึงไม่ตรงกับสิ่งที่ต้องตามจริง
@@ -685,16 +732,16 @@ export function buildDataset(
   }));
   return {
     definition, metrics, alerts,
-    summary: { total: entries.length, open, overdue, critical },
+    summary: { total: total, open, overdue, critical },
     breakdowns: config.key === 'asset-custody'
-      ? [{ label: 'แยกตามหน่วยงาน', items: countBy(entries, 'department') }, { label: 'แยกตามประเภททรัพย์สิน', items: countBy(entries, 'category') }]
-      : [{ label: 'แยกตามแหล่งข้อมูล', items: countBy(entries, 'source') }, { label: 'แยกตามสถานะ', items: countBy(entries, 'status') }],
-    trend: trend(entries),
+      ? [{ label: 'แยกตามหน่วยงาน', items: aggregate?.departments ?? countBy(entries, 'department') }, { label: 'แยกตามประเภททรัพย์สิน', items: aggregate?.categories ?? countBy(entries, 'category') }]
+      : [{ label: 'แยกตามแหล่งข้อมูล', items: aggregate?.sources ?? countBy(entries, 'source') }, { label: 'แยกตามสถานะ', items: aggregate?.statuses ?? countBy(entries, 'status') }],
+    trend: aggregate ? aggregate.trend.map((item) => ({ label: new Intl.DateTimeFormat('th-TH', { month: 'short', timeZone: 'UTC' }).format(new Date(item.key + '-01T00:00:00Z')), primary: item.primary, secondary: item.secondary })) : trend(entries),
     trendLabels: config.key === 'asset-custody' ? { primary: 'รับมอบ', secondary: 'คืน' } : { primary: 'สร้าง', secondary: 'เสร็จสิ้น' },
     columns,
-    rows: entries.map((entry) => entry.row), totalRows: entries.length, rangeDays, generatedAt: new Date().toISOString(),
+    rows: entries.map((entry) => entry.row), totalRows: total, rangeDays, generatedAt: new Date().toISOString(),
     ...meta,
-    csat: config.key === 'service-desk' ? buildCsatAnalytics(csatEntries) : undefined,
+    csat: config.key === 'service-desk' ? aggregate?.csat ?? buildCsatAnalytics(csatEntries) : undefined,
   };
 }
 
@@ -794,7 +841,83 @@ function previousPeriodFilters(filters: ReportFilters): ReportFilters {
   return { ...filters, from: new Date(currentStart.getTime() - filters.rangeDays * 86_400_000).toISOString().slice(0, 10), to: currentStart.toISOString().slice(0, 10) };
 }
 
-async function datasetFor(c: Context<AppEnv>, key: string, filters: ReportFilters) {
+type ReportPageAggregate = Omit<ReportAggregate, 'csat'> & {
+  page: Array<{ table: string; id: string }>;
+  filteredTotal: number;
+  employeeCounts: Array<{ id: string; value: number }>;
+  csat?: Omit<ReturnType<typeof buildCsatAnalytics>, 'weeklyTrend' | 'technicians' | 'followUps'> & {
+    weeklyTrend: Array<{ key: string; label: string; average: number | null; responses: number }>;
+    technicians: Array<{ label: string; owner_id?: string; average: number; responses: number }>;
+    followUps: Array<ReturnType<typeof buildCsatAnalytics>['followUps'][number] & { owner_id?: string }>;
+  };
+};
+
+async function loadReportPage(client: SupabaseClient, admin: SupabaseClient, permissions: Set<string>, config: ReportConfig,
+  definition: ReportDefinition, filters: ReportFilters, page: number, search: string, includeRows = true) {
+  let ownerIds: string[] | null = null;
+  if (filters.ownerId || filters.departmentId) {
+    const scope = await admin.rpc('report_owner_scope_ids', { department_input: filters.departmentId ?? null, owner_input: filters.ownerId ?? null });
+    if (scope.error) throw new Error(scope.error.message);
+    ownerIds = scope.data as string[];
+  }
+  const response = await client.rpc('report_page_metrics', {
+    report_input: config.key, from_input: filters.from ? `${filters.from}T00:00:00.000Z` : filters.rangeDays > 0 ? new Date(Date.now() - filters.rangeDays * 86400000).toISOString() : null,
+    to_input: filters.to ? `${filters.to}T00:00:00.000Z` : null, owner_ids_input: ownerIds, page_input: page, search_input: search,
+  });
+  if (response.error) throw new Error(response.error.message);
+  const aggregate = response.data as ReportPageAggregate;
+  const sources = allowedSources(permissions, config);
+  const results = includeRows ? await Promise.all(sources.map(async (source) => {
+    const ids = aggregate.page.filter((row) => row.table === source.table).map((row) => row.id);
+    if (!ids.length) return { source, data: [] as Row[] };
+    const result = await client.from(source.table).select(source.select).in('id', ids);
+    if (result.error) throw new Error(result.error.message);
+    return { source, data: result.data as unknown as Row[] };
+  })) : [];
+  const personColumns = ['assignee_id','it_handler_id','technician_id','owner_id','operator_id','tester_id','owner_employee_id','employee_id','requester_id','actual_custodian_employee_id','expected_custodian_employee_id'];
+  const ids = [...new Set([
+    ...results.flatMap(({ data }) => data.flatMap((row) => personColumns.map((key) => value(row, key)).filter(Boolean))),
+    ...aggregate.employeeCounts.map((row) => row.id),
+    ...(aggregate.csat?.technicians.map((row) => row.owner_id).filter((id): id is string => Boolean(id)) ?? []),
+    ...(aggregate.csat?.followUps.map((row) => row.owner_id).filter((id): id is string => Boolean(id)) ?? []),
+  ])].filter(Boolean);
+  const directory: Directory = new Map();
+  for (let offset = 0; offset < ids.length; offset += 100) {
+    const extra = await loadDirectory(admin, { ids: ids.slice(offset, offset + 100) });
+    if (extra.error) throw new Error(extra.error);
+    for (const [id, entry] of extra.directory) directory.set(id, entry);
+  }
+  if (aggregate.csat) {
+    aggregate.csat.weeklyTrend = aggregate.csat.weeklyTrend.map((week) => ({ ...week, label: new Intl.DateTimeFormat('th-TH', { day: 'numeric', month: 'short', timeZone: 'UTC' }).format(new Date(`${week.key}T00:00:00Z`)) }));
+    aggregate.csat.technicians = aggregate.csat.technicians.map((item) => ({ ...item, label: item.owner_id && item.label === item.owner_id ? directory.get(item.owner_id)?.name || item.label : item.label }));
+    aggregate.csat.followUps = aggregate.csat.followUps.map((item) => ({ ...item, owner: item.owner_id && item.owner === item.owner_id ? directory.get(item.owner_id)?.name || item.owner : item.owner }));
+  }
+  const departments = new Map<string, number>();
+  for (const row of aggregate.employeeCounts) {
+    const label = directory.get(row.id)?.department || '—';
+    departments.set(label, (departments.get(label) ?? 0) + row.value);
+  }
+  aggregate.departments = [...departments].map(([label, value]) => ({ label, value })).sort((a, b) => b.value - a.value);
+  const entries = new Map(results.flatMap(({ source, data }) => data.map((row) => {
+    const entry = source.map(row, directory);
+    const owner = entry.row.ownerId ? directory.get(String(entry.row.ownerId)) : undefined;
+    if (owner) {
+      if (entry.row.owner === '—' || entry.row.owner === entry.row.ownerId) entry.row.owner = owner.name;
+      if (entry.row.department === '—') entry.row.department = owner.department || '—';
+      if (!entry.row.departmentId) entry.row.departmentId = owner.departmentId ?? null;
+    }
+    return [`${source.table}:${row.id}`, entry] as const;
+  })));
+  const ordered = aggregate.page.flatMap((row) => { const entry = entries.get(`${row.table}:${row.id}`); return entry ? [entry] : []; });
+  const freshness = includeRows ? await Promise.all(sources.map(async (source): Promise<ReportFreshness> => {
+    const latest = await client.from(source.table).select('updated_at').order('updated_at', { ascending: false }).limit(1);
+    const lastUpdatedAt = latest.error ? null : latest.data?.[0]?.updated_at as string | null ?? null;
+    return { source: source.sourceLabel, lastUpdatedAt, status: !lastUpdatedAt ? 'unknown' : Date.now() - new Date(lastUpdatedAt).getTime() > 86400000 ? 'stale' : 'fresh' };
+  })) : [];
+  return { ...buildDataset(config, definition, ordered, filters.rangeDays, { filters, freshness }, aggregate), pagination: { page, pageSize: 25, total: aggregate.filteredTotal } };
+}
+
+async function datasetFor(c: Context<AppEnv>, key: string, filters: ReportFilters, paging?: { page: number; search: string }) {
   const config = REPORTS[key as ReportKey];
   if (!config) return { status: 404 as const, error: 'ไม่พบรายงานที่ระบุ' };
   const permissionResult = await permissionSet(c);
@@ -803,6 +926,18 @@ async function datasetFor(c: Context<AppEnv>, key: string, filters: ReportFilter
   if (definitions.error) return { status: 400 as const, error: definitions.error };
   const definition = definitions.definitions.find((item) => item.key === config.key);
   if (!definition) return { status: 403 as const, error: 'ไม่มีสิทธิ์เข้าถึงแหล่งข้อมูลของรายงานนี้' };
+  if (paging) {
+    try {
+      const dataset = await loadReportPage(c.get('supabase'), createAdminClient(c.env), permissionResult.permissions, config, definition, filters, paging.page, paging.search);
+      if (filters.comparePrevious !== false && (filters.rangeDays > 0 || Boolean(filters.from && filters.to))) {
+        const previous = await loadReportPage(c.get('supabase'), createAdminClient(c.env), permissionResult.permissions, config, definition, previousPeriodFilters(filters), 1, '', false);
+        dataset.comparison = compareDatasets(dataset, previous);
+      }
+      return { status: 200 as const, dataset, sourceScope: reportSourceScope(permissionResult.permissions, [key]) };
+    } catch (error) {
+      return { status: 400 as const, error: error instanceof Error ? error.message : 'REPORT_PAGE_FAILED' };
+    }
+  }
   const loaded = await loadEntries(c.get('supabase'), permissionResult.permissions, config, filters, createAdminClient(c.env));
   if (loaded.error) return { status: 400 as const, error: loaded.error };
   const dataset = buildDataset(config, definition, loaded.entries, filters.rangeDays, { filters, freshness: loaded.freshness });
@@ -813,7 +948,7 @@ async function datasetFor(c: Context<AppEnv>, key: string, filters: ReportFilter
     const previous = buildDataset(config, definition, previousLoaded.entries, previousFilters.rangeDays);
     dataset.comparison = compareDatasets(dataset, previous);
   }
-  return { status: 200 as const, dataset };
+  return { status: 200 as const, dataset, sourceScope: reportSourceScope(permissionResult.permissions, [key]) };
 }
 
 function monthBounds(month: string): { start: string; end: string; previousStart: string; previousEnd: string; days: number } {
@@ -835,6 +970,7 @@ export async function buildExecutivePack(
   permissions: Set<string>,
   month: string,
   directoryClient: SupabaseClient = client,
+  scheduledActorId?: string,
 ): Promise<ExecutivePack> {
   const bounds = monthBounds(month);
   const definitions = await availableDefinitions(client, permissions);
@@ -852,9 +988,9 @@ export async function buildExecutivePack(
 
   for (const definition of definitions.definitions) {
     const config = REPORTS[definition.key];
-    const current = await loadEntries(client, permissions, config, { rangeDays: bounds.days, from: bounds.start, to: bounds.end, comparePrevious: false }, directoryClient);
+    const current = await loadEntries(client, permissions, config, { rangeDays: bounds.days, from: bounds.start, to: bounds.end, comparePrevious: false }, directoryClient, scheduledActorId);
     if (current.error) throw new Error(current.error);
-    const previous = await loadEntries(client, permissions, config, { rangeDays: bounds.days, from: bounds.previousStart, to: bounds.previousEnd, comparePrevious: false }, directoryClient);
+    const previous = await loadEntries(client, permissions, config, { rangeDays: bounds.days, from: bounds.previousStart, to: bounds.previousEnd, comparePrevious: false }, directoryClient, scheduledActorId);
     if (previous.error) throw new Error(previous.error);
     const dataset = buildDataset(config, definition, current.entries, bounds.days, { filters: { rangeDays: bounds.days, from: bounds.start, to: bounds.end, comparePrevious: false }, freshness: current.freshness });
     for (const item of current.freshness) freshnessMap.set(item.source, item);
@@ -904,17 +1040,30 @@ export async function buildExecutivePack(
 
 export async function generateScheduledSnapshot(
   env: AppEnv['Bindings'],
-  schedule: { report_key: string; filters?: unknown; created_by?: string | null; format?: 'CSV' | 'PDF' | 'PRINT'; save_to_drive?: boolean },
+  schedule: { report_key: string; filters?: unknown; created_by?: string | null; format?: 'CSV' | 'PDF' | 'PRINT'; save_to_drive?: boolean; source_permissions?: unknown },
   now = new Date(),
   claim?: { runId: string; token: string },
 ): Promise<{ id: string; title: string; artifact: ScheduledArtifact }> {
   const admin = createAdminClient(env);
   if (!claim) throw new Error('Scheduled report requires a durable claim');
+  if (!schedule.created_by) throw new Error('ไม่พบเจ้าของกำหนดการรายงาน');
+  const access = await admin.rpc('read_scheduled_report_source', { actor_id_input: schedule.created_by });
+  if (access.error || !Array.isArray(access.data?.permissions)) throw new Error('บัญชีเจ้าของงานไม่พร้อมใช้งานหรือถูกถอนสิทธิ์ตั้งเวลารายงานแล้ว');
+  const currentPermissions = new Set<string>(access.data.permissions);
+  if (schedule.save_to_drive && !currentPermissions.has('report.export')) throw new Error('เจ้าของงานไม่มีสิทธิ์ส่งออกรายงานแล้ว');
+  const grantedScope = schedule.source_permissions;
+  if (grantedScope !== undefined && !scopeIsAllowed(grantedScope, currentPermissions)) throw new Error('สิทธิ์แหล่งข้อมูลของกำหนดการรายงานเปลี่ยนไป กรุณาตั้งค่ากำหนดการใหม่');
+  const permissions = grantedScope === undefined ? currentPermissions
+    : new Set([...currentPermissions].filter((permission) => (grantedScope as string[][]).some((source) => source.includes(permission))));
+  const sourceScope = reportSourceScope(permissions, schedule.report_key === 'executive-pack' ? Object.keys(REPORTS) : [schedule.report_key]);
+  if (!sourceScope.length) throw new Error('เจ้าของงานไม่มีสิทธิ์เข้าถึงแหล่งข้อมูลของรายงานนี้');
   const run = await admin.from('report_schedule_runs').select('snapshot_id').eq('id', claim.runId).eq('claim_token', claim.token).eq('status', 'running').maybeSingle();
   if (run.error || !run.data) { const reason = new Error('Scheduled report claim is no longer available'); reason.name = 'ScheduledReportClaimUncertainError'; throw reason; }
   if (run.data.snapshot_id) {
-    const existing = await admin.from('report_snapshots').select('id,title,dataset').eq('id', run.data.snapshot_id).single();
+    const existing = await admin.from('report_snapshots').select('id,title,report_key,dataset,created_by,source_permissions').eq('id', run.data.snapshot_id).single();
     if (existing.error || !existing.data) { const reason = new Error('Scheduled report snapshot is unavailable'); reason.name = 'ScheduledReportClaimUncertainError'; throw reason; }
+    const snapshotScope = existing.data.source_permissions ?? reportSourceScope(new Set(Object.values(REPORTS).flatMap((config) => config.sourcePermissions)), schedule.report_key === 'executive-pack' ? Object.keys(REPORTS) : [schedule.report_key]);
+    if (existing.data.created_by !== schedule.created_by || existing.data.report_key !== schedule.report_key || !scopeIsAllowed(snapshotScope, permissions)) throw new Error('ไม่มีสิทธิ์ใช้ Snapshot เดิมของกำหนดการนี้');
     if (schedule.save_to_drive && schedule.format !== 'PRINT') {
       const gate = await admin.rpc('begin_scheduled_report_upload', { run_id_input: claim.runId, claim_token_input: claim.token });
       if (gate.error || gate.data !== true) { const reason = new Error('Scheduled report upload claim could not be confirmed'); reason.name = 'ScheduledReportClaimUncertainError'; throw reason; }
@@ -922,7 +1071,6 @@ export async function generateScheduledSnapshot(
     const artifact = await createScheduledArtifact(env, schedule.report_key, existing.data.dataset, schedule.format ?? 'PDF', schedule.save_to_drive ?? false, now);
     return { id: String(existing.data.id), title: String(existing.data.title), artifact };
   }
-  const permissions = new Set(Object.values(REPORTS).flatMap((config) => config.sourcePermissions));
   const stored = schedule.filters && typeof schedule.filters === 'object' ? schedule.filters as Partial<ReportFilters> : {};
   const filters: ReportFilters = {
     rangeDays: Number.isInteger(stored.rangeDays) ? Number(stored.rangeDays) : 30,
@@ -939,7 +1087,7 @@ export async function generateScheduledSnapshot(
   let snapshotKind: 'scheduled' | 'executive_pack' = 'scheduled';
   if (schedule.report_key === 'executive-pack') {
     const month = now.toISOString().slice(0, 7);
-    const pack = await buildExecutivePack(admin, permissions, month, admin);
+    const pack = await buildExecutivePack(admin, permissions, month, admin, schedule.created_by);
     title = pack.title;
     dataset = pack;
     periodStart = pack.periodStart;
@@ -951,12 +1099,12 @@ export async function generateScheduledSnapshot(
     const definitions = await availableDefinitions(admin, permissions);
     const definition = definitions.definitions.find((item) => item.key === config.key);
     if (!definition) throw new Error('ไม่พบ definition ของรายงานที่กำหนดเวลาไว้');
-    const loaded = await loadEntries(admin, permissions, config, filters, admin);
+    const loaded = await loadEntries(admin, permissions, config, filters, admin, schedule.created_by);
     if (loaded.error) throw new Error(loaded.error);
     dataset = buildDataset(config, definition, loaded.entries, filters.rangeDays, { filters, freshness: loaded.freshness });
     title = `${definition.label} Snapshot`;
   }
-  const { data, error } = await admin.rpc('persist_scheduled_report_snapshot', { run_id_input: claim.runId, claim_token_input: claim.token, snapshot_input: { report_key: schedule.report_key, snapshot_kind: snapshotKind, title, period_start: periodStart, period_end: periodEnd, filters, dataset, generated_at: now.toISOString(), created_by: schedule.created_by ?? null } });
+  const { data, error } = await admin.rpc('persist_scheduled_report_snapshot', { run_id_input: claim.runId, claim_token_input: claim.token, snapshot_input: { report_key: schedule.report_key, snapshot_kind: snapshotKind, title, period_start: periodStart, period_end: periodEnd, filters, dataset, generated_at: now.toISOString(), created_by: schedule.created_by, source_permissions: sourceScope } });
   if (error || !data) { const reason = new Error(error?.message ?? 'Scheduled report snapshot could not be saved'); reason.name = 'ScheduledReportClaimUncertainError'; throw reason; }
   if (schedule.save_to_drive && schedule.format !== 'PRINT') {
     const gate = await admin.rpc('begin_scheduled_report_upload', { run_id_input: claim.runId, claim_token_input: claim.token });
@@ -1026,6 +1174,7 @@ function scheduleDto(row: Row) {
     dayOfWeek: row.day_of_week === null ? null : Number(row.day_of_week), dayOfMonth: row.day_of_month === null ? null : Number(row.day_of_month),
     runHour: Number(row.run_hour), timezone: String(row.timezone), format: String(row.format), saveToDrive: Boolean(row.save_to_drive),
     filters: row.filters ?? {}, enabled: Boolean(row.enabled), nextRunAt: String(row.next_run_at), lastRunAt: row.last_run_at ? String(row.last_run_at) : null,
+    archivedAt: row.archived_at ? String(row.archived_at) : null,
   };
 }
 
@@ -1057,16 +1206,18 @@ export function nextScheduleAt(schedule: { frequency: 'weekly' | 'monthly'; dayO
     candidate.setUTCDate(candidate.getUTCDate() + delta);
     if (delta === 0 && zonedWallToUtc(candidate, timeZone) <= from) candidate.setUTCDate(candidate.getUTCDate() + 7);
   } else {
-    const target = Math.min(schedule.dayOfMonth ?? 1, 28);
-    candidate.setUTCDate(target);
-    if (zonedWallToUtc(candidate, timeZone) <= from) candidate.setUTCMonth(candidate.getUTCMonth() + 1);
+    const target = schedule.dayOfMonth ?? 1;
+    const setMonthDay = () => candidate.setUTCDate(Math.min(target, new Date(Date.UTC(candidate.getUTCFullYear(), candidate.getUTCMonth() + 1, 0)).getUTCDate()));
+    candidate.setUTCDate(1);
+    setMonthDay();
+    if (zonedWallToUtc(candidate, timeZone) <= from) { candidate.setUTCDate(1); candidate.setUTCMonth(candidate.getUTCMonth() + 1); setMonthDay(); }
   }
   return zonedWallToUtc(candidate, timeZone).toISOString();
 }
 
 reportsRoute.get('/schedules', async (c) => {
   const requestId = c.get('requestId');
-  const { data, error } = await c.get('supabase').from('report_schedules').select('id,report_key,name,frequency,day_of_week,day_of_month,run_hour,timezone,format,save_to_drive,filters,enabled,next_run_at,last_run_at').order('next_run_at');
+  const { data, error } = await c.get('supabase').from('report_schedules').select('id,report_key,name,frequency,day_of_week,day_of_month,run_hour,timezone,format,save_to_drive,filters,enabled,next_run_at,last_run_at,archived_at').eq('created_by', c.get('userId')).order('next_run_at');
   if (error) return c.json(fail(requestId, 'REPORT_SCHEDULES_LOAD_FAILED', error.message), 400);
   return c.json(ok(requestId, (data ?? []).map((row) => scheduleDto(row as unknown as Row))));
 });
@@ -1075,6 +1226,7 @@ reportsRoute.post('/schedules', requirePermission('report.schedule'), zValidator
   const requestId = c.get('requestId');
   const body = c.req.valid('json');
   if (body.reportKey !== 'executive-pack' && !REPORTS[body.reportKey as ReportKey]) return c.json(fail(requestId, 'REPORT_NOT_FOUND', 'ไม่พบรายงานที่ระบุ'), 404);
+  if (!(await scheduleAccess(c, body.reportKey, body.saveToDrive))) return c.json(fail(requestId, 'FORBIDDEN', 'ไม่มีสิทธิ์ตั้งเวลาสำหรับแหล่งข้อมูลหรือการส่งออกรายงานนี้'), 403);
   const nextRunAt = nextScheduleAt(body);
   const { data, error } = await c.get('supabase').from('report_schedules').insert({
     report_key: body.reportKey, name: body.name, frequency: body.frequency, day_of_week: body.dayOfWeek ?? null, day_of_month: body.dayOfMonth ?? null,
@@ -1090,6 +1242,7 @@ reportsRoute.patch('/schedules/:id', requirePermission('report.schedule'), zVali
   const { data: existing, error: loadError } = await c.get('supabase').from('report_schedules').select('*').eq('id', c.req.param('id')).eq('created_by', c.get('userId')).maybeSingle();
   if (loadError) return c.json(fail(requestId, 'REPORT_SCHEDULE_LOAD_FAILED', loadError.message), 400);
   if (!existing) return c.json(fail(requestId, 'REPORT_SCHEDULE_NOT_FOUND', 'ไม่พบกำหนดการรายงาน'), 404);
+  if (existing.archived_at) return c.json(fail(requestId, 'REPORT_SCHEDULE_ARCHIVED', 'กำหนดการนี้ถูกยกเลิกแล้ว'), 409);
   const body = c.req.valid('json');
   const merged = {
     reportKey: body.reportKey ?? existing.report_key, name: body.name ?? existing.name, frequency: body.frequency ?? existing.frequency,
@@ -1100,6 +1253,9 @@ reportsRoute.patch('/schedules/:id', requirePermission('report.schedule'), zVali
   const validated = reportScheduleSchema.safeParse(merged);
   if (!validated.success) return c.json(fail(requestId, 'REPORT_SCHEDULE_INVALID', 'รูปแบบกำหนดการรายงานไม่ถูกต้อง'), 400);
   const patch = validated.data;
+  if (patch.reportKey !== 'executive-pack' && !REPORTS[patch.reportKey as ReportKey]) return c.json(fail(requestId, 'REPORT_NOT_FOUND', 'ไม่พบรายงานที่ระบุ'), 404);
+  const disablingOnly = body.enabled === false && Object.keys(body).every((key) => key === 'enabled');
+  if (!disablingOnly && !(await scheduleAccess(c, patch.reportKey, patch.saveToDrive))) return c.json(fail(requestId, 'FORBIDDEN', 'ไม่มีสิทธิ์ตั้งเวลาสำหรับแหล่งข้อมูลหรือการส่งออกรายงานนี้'), 403);
   const update = {
     report_key: patch.reportKey, name: patch.name, frequency: patch.frequency, day_of_week: patch.dayOfWeek ?? null, day_of_month: patch.dayOfMonth ?? null,
     run_hour: patch.runHour, timezone: patch.timezone, format: patch.format, save_to_drive: patch.saveToDrive, filters: patch.filters, enabled: patch.enabled,
@@ -1112,19 +1268,69 @@ reportsRoute.patch('/schedules/:id', requirePermission('report.schedule'), zVali
 
 reportsRoute.delete('/schedules/:id', requirePermission('report.schedule'), async (c) => {
   const requestId = c.get('requestId');
-  const { error } = await c.get('supabase').from('report_schedules').delete().eq('id', c.req.param('id')).eq('created_by', c.get('userId'));
+  const { data, error } = await c.get('supabase').from('report_schedules').update({ enabled: false, archived_at: new Date().toISOString(), updated_by: c.get('userId') }).eq('id', c.req.param('id')).eq('created_by', c.get('userId')).select('id').maybeSingle();
   if (error) return c.json(fail(requestId, 'REPORT_SCHEDULE_DELETE_FAILED', error.message), 400);
-  return c.json(ok(requestId, { deleted: true }));
+  if (!data) return c.json(fail(requestId, 'REPORT_SCHEDULE_NOT_FOUND', 'ไม่พบกำหนดการรายงาน'), 404);
+  return c.json(ok(requestId, { archived: true }));
+});
+
+reportsRoute.get('/schedules/:id/runs', async (c) => {
+  const requestId = c.get('requestId');
+  const schedule = await c.get('supabase').from('report_schedules').select('id').eq('id', c.req.param('id')).eq('created_by', c.get('userId')).maybeSingle();
+  if (schedule.error) return c.json(fail(requestId, 'REPORT_SCHEDULE_LOAD_FAILED', 'โหลดกำหนดการไม่สำเร็จ'), 400);
+  if (!schedule.data) return c.json(fail(requestId, 'REPORT_SCHEDULE_NOT_FOUND', 'ไม่พบกำหนดการรายงานหรือไม่มีสิทธิ์เข้าถึง'), 404);
+  const { data, error } = await c.get('supabase').from('report_schedule_runs')
+    .select('id,scheduled_for,status,snapshot_id,started_at,finished_at,error_message,artifact_name,artifact_drive_url,artifact_error')
+    .eq('schedule_id', c.req.param('id')).order('scheduled_for', { ascending: false }).limit(20);
+  if (error) return c.json(fail(requestId, 'REPORT_SCHEDULE_RUNS_LOAD_FAILED', 'โหลดประวัติการสร้างรายงานไม่สำเร็จ'), 400);
+  return c.json(ok(requestId, (data ?? []).map((row) => ({
+    id: row.id, scheduledFor: row.scheduled_for, status: row.status, snapshotId: row.snapshot_id,
+    startedAt: row.started_at, finishedAt: row.finished_at, errorMessage: row.artifact_error ?? row.error_message,
+    artifactName: row.artifact_name, artifactDriveUrl: row.artifact_drive_url,
+  }))));
 });
 
 reportsRoute.get('/snapshots', async (c) => {
   const requestId = c.get('requestId');
   const reportKey = c.req.query('reportKey');
-  let query = c.get('supabase').from('report_snapshots').select('id,report_key,snapshot_kind,title,period_start,period_end,generated_at,created_at').order('created_at', { ascending: false }).limit(100);
+  let query = c.get('supabase').from('report_snapshots').select('id,report_key,snapshot_kind,title,period_start,period_end,generated_at,created_at').eq('created_by', c.get('userId')).order('created_at', { ascending: false }).limit(100);
   if (reportKey) query = query.eq('report_key', reportKey);
   const { data, error } = await query;
   if (error) return c.json(fail(requestId, 'REPORT_SNAPSHOTS_LOAD_FAILED', error.message), 400);
   return c.json(ok(requestId, (data ?? []).map((row) => ({ id: row.id, reportKey: row.report_key, snapshotKind: row.snapshot_kind, title: row.title, periodStart: row.period_start, periodEnd: row.period_end, generatedAt: row.generated_at, createdAt: row.created_at }))));
+});
+
+reportsRoute.get('/snapshots/:id', async (c) => {
+  const requestId = c.get('requestId');
+  const { data, error } = await c.get('supabase').from('report_snapshots').select('id,report_key,title,dataset,generated_at,created_at')
+    .eq('id', c.req.param('id')).eq('created_by', c.get('userId')).maybeSingle();
+  if (error) return c.json(fail(requestId, 'REPORT_SNAPSHOT_LOAD_FAILED', 'โหลด Snapshot ไม่สำเร็จ'), 400);
+  if (!data) return c.json(fail(requestId, 'REPORT_SNAPSHOT_NOT_FOUND', 'ไม่พบ Snapshot หรือไม่มีสิทธิ์เข้าถึงแหล่งข้อมูลแล้ว'), 404);
+  return c.json(ok(requestId, { id: data.id, reportKey: data.report_key, title: data.title, dataset: data.dataset, generatedAt: data.generated_at, createdAt: data.created_at }));
+});
+
+reportsRoute.post('/snapshots/:id/exports/:format', requirePermission('report.export'), async (c) => {
+  const requestId = c.get('requestId'); const format = c.req.param('format');
+  if (!['csv', 'pdf'].includes(format)) return c.json(fail(requestId, 'REPORT_FORMAT_INVALID', 'รูปแบบส่งออกไม่ถูกต้อง'), 400);
+  const { data, error } = await c.get('supabase').from('report_snapshots').select('id,report_key,dataset')
+    .eq('id', c.req.param('id')).eq('created_by', c.get('userId')).maybeSingle();
+  if (error) return c.json(fail(requestId, 'REPORT_SNAPSHOT_LOAD_FAILED', 'โหลด Snapshot ไม่สำเร็จ'), 400);
+  if (!data) return c.json(fail(requestId, 'REPORT_SNAPSHOT_NOT_FOUND', 'ไม่พบ Snapshot หรือไม่มีสิทธิ์เข้าถึงแหล่งข้อมูลแล้ว'), 404);
+  const pack = data.report_key === 'executive-pack';
+  const dataset = data.dataset as ReturnType<typeof buildDataset> & ExecutivePack;
+  const filename = `${data.report_key}-snapshot-${data.id}`;
+  const auditExport = () => writeAuditLog(c.env, { actorId: c.get('userId'), actorEmail: c.get('userEmail'), action: `REPORT_SNAPSHOT_EXPORT_${format.toUpperCase()}`, module: 'report', targetTable: 'report_snapshots', targetId: data.id, detail: { reportKey: data.report_key }, requestId });
+  if (format === 'csv') {
+    const csv = pack ? executivePackCsv(dataset) : reportCsv(dataset);
+    await auditExport();
+    return c.json(ok(requestId, { filename: `${filename}.csv`, csv }));
+  }
+  if (!c.env.MYBROWSER) return c.json(fail(requestId, 'REPORT_PDF_UNAVAILABLE', 'ยังไม่ได้ตั้งค่า Browser Rendering สำหรับ PDF'), 503);
+  try {
+    const pdfBytes = await renderHtmlToPdf(c.env.MYBROWSER, pack ? renderExecutivePackHtml(dataset) : renderReportHtml(dataset));
+    await auditExport();
+    return c.json(ok(requestId, { filename: `${filename}.pdf`, pdfBase64: Buffer.from(pdfBytes).toString('base64') }));
+  } catch { return c.json(fail(requestId, 'REPORT_SNAPSHOT_EXPORT_FAILED', 'ส่งออก Snapshot ไม่สำเร็จ'), 502); }
 });
 
 reportsRoute.get('/executive-pack', zValidator('query', reportExecutivePackQuerySchema, zodValidationHook), async (c) => {
@@ -1146,7 +1352,7 @@ reportsRoute.post('/executive-pack/snapshots', requirePermission('report.export'
   const body = c.req.valid('json');
   try {
     const pack = await buildExecutivePack(c.get('supabase'), permissionResult.permissions, body.month, createAdminClient(c.env));
-    const { data, error } = await createAdminClient(c.env).from('report_snapshots').insert({ report_key: 'executive-pack', snapshot_kind: 'executive_pack', title: body.title ?? pack.title, period_start: pack.periodStart, period_end: pack.periodEnd, filters: body, dataset: pack, generated_at: pack.generatedAt, created_by: c.get('userId') }).select('id,report_key,snapshot_kind,title,period_start,period_end,generated_at,created_at').single();
+    const { data, error } = await createAdminClient(c.env).from('report_snapshots').insert({ report_key: 'executive-pack', snapshot_kind: 'executive_pack', title: body.title ?? pack.title, period_start: pack.periodStart, period_end: pack.periodEnd, filters: body, dataset: pack, generated_at: pack.generatedAt, created_by: c.get('userId'), source_permissions: reportSourceScope(permissionResult.permissions, pack.sections.map((section) => section.key)) }).select('id,report_key,snapshot_kind,title,period_start,period_end,generated_at,created_at').single();
     if (error) return c.json(fail(requestId, 'REPORT_SNAPSHOT_SAVE_FAILED', error.message), 400);
     return c.json(ok(requestId, { id: data.id, reportKey: data.report_key, snapshotKind: data.snapshot_kind, title: data.title, periodStart: data.period_start, periodEnd: data.period_end, generatedAt: data.generated_at, createdAt: data.created_at }), 201);
   } catch (error) {
@@ -1182,9 +1388,20 @@ reportsRoute.post('/:key/snapshots', requirePermission('report.export'), zValida
   const result = await datasetFor(c, key, body);
   if (!result.dataset) return c.json(fail(requestId, result.status === 404 ? 'REPORT_NOT_FOUND' : 'REPORT_SNAPSHOT_FAILED', result.error), result.status);
   const title = body.title ?? `${result.dataset.definition.label} Snapshot`;
-  const { data, error } = await createAdminClient(c.env).from('report_snapshots').insert({ report_key: key, snapshot_kind: body.snapshotKind, title, period_start: body.from ?? null, period_end: body.to ?? null, filters: body, dataset: result.dataset, generated_at: result.dataset.generatedAt, created_by: c.get('userId') }).select('id,report_key,snapshot_kind,title,period_start,period_end,generated_at,created_at').single();
+  const { data, error } = await createAdminClient(c.env).from('report_snapshots').insert({ report_key: key, snapshot_kind: body.snapshotKind, title, period_start: body.from ?? null, period_end: body.to ?? null, filters: body, dataset: result.dataset, generated_at: result.dataset.generatedAt, created_by: c.get('userId'), source_permissions: result.sourceScope }).select('id,report_key,snapshot_kind,title,period_start,period_end,generated_at,created_at').single();
   if (error) return c.json(fail(requestId, 'REPORT_SNAPSHOT_SAVE_FAILED', error.message), 400);
   return c.json(ok(requestId, { id: data.id, reportKey: data.report_key, snapshotKind: data.snapshot_kind, title: data.title, periodStart: data.period_start, periodEnd: data.period_end, generatedAt: data.generated_at, createdAt: data.created_at }), 201);
+});
+
+reportsRoute.get('/:key/page', async (c) => {
+  const requestId = c.get('requestId');
+  const { page: pageInput = '1', search = '', ...query } = c.req.query();
+  const parsed = reportRangeQuerySchema.safeParse(query);
+  const page = Number(pageInput);
+  if (!parsed.success || !Number.isInteger(page) || page < 1 || page > 1000000 || search.length > 200) return c.json(fail(requestId, 'REPORT_PAGE_INVALID', 'Invalid report page or filters'), 400);
+  const result = await datasetFor(c, c.req.param('key'), parsed.data, { page, search: search.trim() });
+  if (!result.dataset) return c.json(fail(requestId, result.status === 404 ? 'REPORT_NOT_FOUND' : 'REPORT_LOAD_FAILED', result.error), result.status);
+  return c.json(ok(requestId, result.dataset));
 });
 
 reportsRoute.get('/:key', zValidator('query', reportRangeQuerySchema, zodValidationHook), async (c) => {
@@ -1218,7 +1435,7 @@ reportsRoute.post('/:key/exports/print', requirePermission('report.export'), zVa
   if (!result.dataset) return c.json(fail(requestId, result.status === 404 ? 'REPORT_NOT_FOUND' : 'REPORT_EXPORT_FAILED', result.error), result.status);
   const logError = await logExport(c, key, 'PRINT', filters, result.dataset.totalRows);
   if (logError) return c.json(fail(requestId, 'REPORT_EXPORT_LOG_FAILED', logError), 400);
-  return c.json(ok(requestId, { recorded: true, generatedAt: result.dataset.generatedAt }));
+  return c.json(ok(requestId, { recorded: true, generatedAt: result.dataset.generatedAt, html: renderReportHtml(result.dataset) }));
 });
 
 /**

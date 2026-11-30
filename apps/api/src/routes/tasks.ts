@@ -16,7 +16,6 @@ import {
   buildTaskDashboard,
   calculateChecklistProgress,
   daysFromBangkokToday,
-  nextRecurrenceDate,
   resolveRecurrenceRule,
   type TaskRecurrenceRule,
 } from '../utils/taskBusiness';
@@ -32,6 +31,7 @@ import {
   createTaskTemplateSchema,
   listTaskContextOptionsQuerySchema,
   listTasksQuerySchema,
+  listTasksPageQuerySchema,
   reorderTaskSubtaskSchema,
   setTaskReminderSchema,
   setTaskBoardStateSchema,
@@ -49,8 +49,7 @@ import {
  * (Module_Task.gs) ข้อมูลส่วนตัวล้วน RLS (personal_tasks_all_own ฯลฯ ใน migration) จำกัดด้วย
  * owner_id = auth.uid() เท่านั้น — ไม่มี staff-bypass ใดๆ จึงมี Permission เดียว (task.view) สำหรับ
  * เปิด/ปิดเมนูทั้งโมดู ไม่ต้องแยก .create/.update เหมือนโมดูลอื่นเพราะทุกคนจัดการได้แค่ของตนเองอยู่แล้ว
- * ขอบเขตที่ตัดออก (TaskReminders, Attachments UI, Calendar drag) ดูใน header comment ของ
- * supabase/migrations/20260813100000_tasks.sql
+ * Recurrence and reminder cancellation run inside the database status transaction.
  */
 export const tasksRoute = new Hono<AppEnv>();
 tasksRoute.use('*', requireAuth);
@@ -196,98 +195,6 @@ async function getTaskRecordSnapshot(supabase: SupabaseClient, recordType: TaskR
   };
 }
 
-/** ใช้หลังปรับสถานะเป็น "เสร็จแล้ว" — สร้างงานรอบถัดไปให้อัตโนมัติถ้าตั้ง recurrence ไว้ (ข้าม ถ้ามีอยู่แล้ว) */
-async function createNextRecurringTask(c: Context<AppEnv>, task: Record<string, unknown>): Promise<void> {
-  const supabase = c.get('supabase');
-  const actorId = c.get('userId');
-  const recurrence = String(task.recurrence ?? 'ไม่ทำซ้ำ');
-  const recurrenceRule = resolveRecurrenceRule(
-    recurrence,
-    (task.recurrence_rule as TaskRecurrenceRule | null) ?? null,
-    (task.due_date as string | null) ?? null,
-  );
-  const nextDue = nextRecurrenceDate((task.due_date as string) ?? null, recurrenceRule);
-  if (!nextDue) return;
-  const endDate = task.recurrence_end_date as string | null;
-  if (endDate && nextDue > endDate) return;
-
-  const parentId = (task.recurring_parent_id as string | null) ?? (task.id as string);
-  const { data: existing } = await supabase
-    .from('personal_tasks')
-    .select('id')
-    .eq('recurring_parent_id', parentId)
-    .eq('due_date', nextDue)
-    .maybeSingle();
-  if (existing) return;
-
-  const nextStart = task.start_date && task.due_date
-    ? addDaysToDateKey(nextDue, Math.round((Date.parse(`${task.start_date as string}T12:00:00Z`) - Date.parse(`${task.due_date as string}T12:00:00Z`)) / 86_400_000))
-    : null;
-  const { data: nextTask, error: insertError } = await supabase.from('personal_tasks').insert({
-    owner_id: actorId,
-    title: task.title,
-    description: task.description,
-    task_type: task.task_type ?? 'general',
-    category: task.category,
-    priority: task.priority,
-    status: 'ต้องทำ',
-    start_date: nextStart,
-    start_time: task.start_time ?? null,
-    due_date: nextDue,
-    due_time: task.due_time ?? null,
-    progress: 0,
-    tags: task.tags,
-    notes: task.notes,
-    estimate_hours: task.estimate_hours ?? null,
-    sort_order: Date.now(),
-    recurrence,
-    recurrence_rule: recurrenceRule,
-    recurrence_end_date: endDate,
-    recurring_parent_id: parentId,
-    created_by: actorId,
-  }).select('id').single();
-  if (insertError || !nextTask) return;
-
-  const { data: checklist } = await supabase
-    .from('task_subtasks')
-    .select('title,due_date,sort_order,notes')
-    .eq('task_id', task.id as string)
-    .neq('status', 'ยกเลิก')
-    .order('sort_order', { ascending: true });
-  if (checklist?.length) {
-    await supabase.from('task_subtasks').insert(checklist.map((item) => ({
-      task_id: nextTask.id,
-      owner_id: actorId,
-      title: item.title,
-      status: 'ต้องทำ',
-      due_date: item.due_date && task.due_date
-        ? addDaysToDateKey(nextDue, Math.round((Date.parse(`${item.due_date}T12:00:00Z`) - Date.parse(`${task.due_date as string}T12:00:00Z`)) / 86_400_000))
-        : null,
-      sort_order: item.sort_order,
-      notes: item.notes,
-    })));
-  }
-
-  const { data: sourceReminder } = await supabase
-    .from('task_reminders')
-    .select('remind_at,preset')
-    .eq('task_id', task.id as string)
-    .neq('status', 'cancelled')
-    .maybeSingle();
-  if (sourceReminder && task.due_date) {
-    const sourceDue = Date.parse(`${task.due_date as string}T${String(task.due_time ?? '09:00').slice(0, 5)}:00+07:00`);
-    const nextDueAt = Date.parse(`${nextDue}T${String(task.due_time ?? '09:00').slice(0, 5)}:00+07:00`);
-    const leadTime = sourceDue - Date.parse(sourceReminder.remind_at);
-    await supabase.from('task_reminders').insert({
-      task_id: nextTask.id,
-      owner_id: actorId,
-      remind_at: new Date(nextDueAt - leadTime).toISOString(),
-      preset: sourceReminder.preset,
-      status: 'pending',
-    });
-  }
-}
-
 async function loadTaskOr404(c: Context<AppEnv>, id: string) {
   const supabase = c.get('supabase');
   const { data, error } = await supabase.from('personal_tasks').select('*').eq('id', id).maybeSingle();
@@ -355,10 +262,9 @@ async function recalculateChecklistProgress(c: Context<AppEnv>, taskId: string):
     patch.status = 'กำลังทำ';
   }
 
-  const { data: updated, error } = await supabase.from('personal_tasks').update(patch).eq('id', taskId).select().single();
+  const { error } = await supabase.from('personal_tasks').update(patch).eq('id', taskId).select().single();
   if (error) throw error;
   if (progress === 100) {
-    await createNextRecurringTask(c, updated);
     await cancelActiveTaskReminder(c, taskId);
   }
 }
@@ -417,6 +323,21 @@ tasksRoute.get('/', zValidator('query', listTasksQuerySchema, zodValidationHook)
   }));
 
   return c.json(ok(reqId, enriched));
+});
+
+tasksRoute.get('/page', zValidator('query', listTasksPageQuerySchema, zodValidationHook), async (c) => {
+  const { page, pageSize, ...filters } = c.req.valid('query');
+  const { data, error } = await c.get('supabase').rpc('personal_tasks_page', {
+    p_filters: filters, p_page: page, p_page_size: pageSize,
+  });
+  if (error) return dbFailJson(c, 'TASKS_LIST_FAILED', error);
+  return c.json(ok(c.get('requestId'), data));
+});
+
+tasksRoute.get('/overview', async (c) => {
+  const { data, error } = await c.get('supabase').rpc('personal_tasks_overview');
+  if (error) return dbFailJson(c, 'TASK_DASHBOARD_FAILED', error);
+  return c.json(ok(c.get('requestId'), data));
 });
 
 tasksRoute.get('/dashboard', async (c) => {
@@ -614,21 +535,18 @@ tasksRoute.post('/', zValidator('json', createTaskSchema, zodValidationHook), as
 
   let status = body.status ?? 'ต้องทำ';
   let progress = body.progress ?? 0;
-  let completedAt: string | null = null;
   const recurrence = body.recurrence ?? 'ไม่ทำซ้ำ';
   const recurrenceRule = resolveRecurrenceRule(recurrence, body.recurrenceRule, body.dueDate || null);
-  if (status === 'ยกเลิก') {
-    completedAt = null;
-  } else if (status === 'เสร็จแล้ว' || progress === 100) {
+  if (status !== 'ยกเลิก' && (status === 'เสร็จแล้ว' || progress === 100)) {
     status = 'เสร็จแล้ว';
     progress = 100;
-    completedAt = new Date().toISOString();
   }
 
-  const { data, error } = await supabase
-    .from('personal_tasks')
-    .insert({
-      owner_id: actorId,
+  const { data, error } = await supabase.rpc('create_personal_task', {
+    p_request_id: body.requestId ?? crypto.randomUUID(),
+    p_checklist: body.checklist ?? [],
+    p_reminder: body.reminder ? { remind_at: body.reminder.remindAt, preset: body.reminder.preset } : null,
+    p_task: {
       title: body.title,
       description: body.description ?? null,
       task_type: body.taskType ?? 'general',
@@ -639,23 +557,22 @@ tasksRoute.post('/', zValidator('json', createTaskSchema, zodValidationHook), as
       start_time: body.startTime || null,
       due_date: body.dueDate || null,
       due_time: body.dueTime || null,
-      completed_at: completedAt,
       progress,
       estimate_hours: body.estimateHours ?? null,
       actual_hours: body.actualHours ?? null,
       blocked_reason: body.blockedReason || null,
       tags: body.tags ?? null,
       notes: body.notes ?? null,
-      sort_order: Date.now(),
       recurrence,
       recurrence_rule: recurrenceRule,
       recurrence_end_date: body.recurrenceEndDate || null,
-      created_by: actorId,
-    })
-    .select()
-    .single();
+    },
+  });
 
   if (error) {
+    if (error.message.includes('TASK_CREATE_REQUEST_CONFLICT')) {
+      return c.json(fail(reqId, 'TASK_CREATE_REQUEST_CONFLICT', 'คำขอนี้ถูกบันทึกแล้วด้วยข้อมูลต่างกัน กรุณาตรวจรายการงานก่อนสร้างใหม่'), 409);
+    }
     return dbFailJson(c, 'TASK_CREATE_FAILED', error);
   }
 
@@ -751,7 +668,6 @@ tasksRoute.patch('/:id', zValidator('json', updateTaskSchema, zodValidationHook)
     return dbFailJson(c, 'TASK_UPDATE_FAILED', error);
   }
 
-  if (status === 'เสร็จแล้ว') await createNextRecurringTask(c, updated);
   if (TERMINAL_STATUSES.has(status)) await cancelActiveTaskReminder(c, id);
   else await shiftTaskReminderWithDueDate(
     c,
@@ -877,7 +793,6 @@ tasksRoute.post('/:id/status', zValidator('json', setTaskStatusSchema, zodValida
     return dbFailJson(c, 'TASK_STATUS_UPDATE_FAILED', error);
   }
 
-  if (status === 'เสร็จแล้ว') await createNextRecurringTask(c, updated);
   if (TERMINAL_STATUSES.has(status)) await cancelActiveTaskReminder(c, id);
 
   await writeAuditLog(c.env, {
@@ -975,7 +890,6 @@ tasksRoute.post('/:id/board', zValidator('json', setTaskBoardStateSchema, zodVal
     return dbFailJson(c, 'TASK_BOARD_UPDATE_FAILED', error);
   }
 
-  if (status === 'เสร็จแล้ว') await createNextRecurringTask(c, updated);
   if (TERMINAL_STATUSES.has(status)) await cancelActiveTaskReminder(c, id);
 
   return c.json(ok(reqId, updated));
@@ -1287,12 +1201,11 @@ tasksRoute.post('/:id/progress-logs', zValidator('json', addTaskProgressLogSchem
   } else if (current.status === 'ต้องทำ' && progress > 0) {
     patch.status = 'กำลังทำ';
   }
-  const { data: updated, error: updateError } = await supabase.from('personal_tasks').update(patch).eq('id', id).select().single();
+  const { error: updateError } = await supabase.from('personal_tasks').update(patch).eq('id', id).select().single();
   if (updateError) {
     return dbFailJson(c, 'TASK_PROGRESS_LOG_FAILED', updateError);
   }
   if (progress === 100) {
-    await createNextRecurringTask(c, updated);
     await cancelActiveTaskReminder(c, id);
   }
 

@@ -16,7 +16,9 @@ import {
   refreshTicketFormSignatureSlots,
   renderTicketFormTemplate,
   ticketFormFlow,
+  ticketFormValues,
 } from '../services/ticketFormDocument';
+import { embedPdfmeAssets, plainFormText, publishedPdfmeLayout, renderPdfmeDocument } from '../services/pdfmeDocumentService';
 import { addTicketBusinessHours, parseTicketBusinessCalendar } from '../services/ticketSlaService';
 import { ticketSlaState } from '../services/ticketSlaStatus';
 import {
@@ -258,7 +260,7 @@ ticketsRoute.get('/assignable-staff', async (c) => {
  * เพื่อให้การแก้ Template IT-ERP-ISSUE มีผลกับ Ticket และข้อมูลแต่ละช่วงของ workflow
  * ถูกเติมลงในส่วนที่ 1-5 จาก Ticket/Issue Form ชุดเดียวกัน
  */
-ticketsRoute.get('/:id/form-document', async (c) => {
+async function getTicketFormDocument(c: Context<AppEnv>) {
   const supabase = c.get('supabase');
   const reqId = c.get('requestId');
   const id = c.req.param('id');
@@ -299,7 +301,7 @@ ticketsRoute.get('/:id/form-document', async (c) => {
   ] = await Promise.all([
     admin
       .from('issue_forms')
-      .select('id, form_no, status, content_html, template_id, template_version, vendor_response, updated_at')
+      .select('id, form_no, status, content_html, template_id, template_version, vendor_response, form_data, updated_at')
       .eq('ticket_id', id)
       .order('updated_at', { ascending: false })
       .limit(1)
@@ -340,6 +342,11 @@ ticketsRoute.get('/:id/form-document', async (c) => {
   }
 
   let signatureUrl: string | null = null;
+  const pinnedVersion = await admin.from('form_template_versions').select('content_html, page_settings').eq('template_id', template.id).eq('version', issueForm?.template_version ?? template.current_version).maybeSingle();
+  if (pinnedVersion.error) return dbFailJson(c, 'FORM_TEMPLATE_VERSION_LOAD_FAILED', pinnedVersion.error);
+  if (pinnedVersion.data?.page_settings?.pdfmeTemplate) template = { ...template, page_settings: pinnedVersion.data.page_settings, content_html: pinnedVersion.data.content_html };
+  else if (template.page_settings?.pdfmeTemplate) template = { ...template, page_settings: { ...template.page_settings, pdfmeTemplate: null } };
+
   let requesterSignatureUrl: string | null = null;
   let vendorSignatureUrl: string | null = null;
   if (ticket.signature_storage_path) {
@@ -437,6 +444,8 @@ ticketsRoute.get('/:id/form-document', async (c) => {
     },
     issueForm: issueForm ? { id: issueForm.id, formNo: issueForm.form_no, status: issueForm.status } : null,
     pageSettings: template.page_settings,
+    pdfmeValues: ticketFormValues(renderSource, effectiveIssueForm),
+    pdfmeAssets: { requester_signature: renderAssets.requesterSignatureUrl, it_signature: renderAssets.itSignatureUrl, vendor_signature: renderAssets.vendorSignatureUrl, signature_vendor: renderAssets.vendorSignatureUrl, org_logo: renderAssets.organizationLogoUrl },
     contentHtml,
     checkmarks,
     textValues,
@@ -445,6 +454,23 @@ ticketsRoute.get('/:id/form-document', async (c) => {
     isCustomized: customContentHtml !== null,
     flow: ticketFormFlow(String(ticket.status), effectiveIssueForm),
   }));
+}
+ticketsRoute.get('/:id/form-document', getTicketFormDocument);
+
+ticketsRoute.post('/:id/form-document/pdf', async (c) => {
+  const document = await getTicketFormDocument(c);
+  if (!document.ok) return document;
+  const { data } = await document.json() as { data: { ticketNo: string; contentHtml: string; pageSettings: { pdfmeTemplate?: unknown }; pdfmeValues: Record<string, unknown>; pdfmeAssets: Record<string, string | null | undefined> } };
+  try {
+    const layout = publishedPdfmeLayout({ page_settings: data.pageSettings });
+    if (!layout) return c.json(fail(c.get('requestId'), 'FORM_PDF_LAYOUT_REQUIRED', 'กรุณาออกแบบและเผยแพร่แม่แบบ PDF ของโมดูล Ticket ก่อน'), 409);
+    const values = await embedPdfmeAssets(layout, { ...data.pdfmeValues, title: data.pdfmeValues.title ?? data.ticketNo, content: plainFormText(data.contentHtml) }, data.pdfmeAssets, c.env.SUPABASE_URL);
+    const bytes = await renderPdfmeDocument(layout, values);
+    await writeAuditLog(c.env, { actorId: c.get('userId'), actorEmail: c.get('userEmail'), action: 'FORM_EXPORT_PDF', module: 'ticket', targetTable: 'tickets', targetId: c.req.param('id')!, detail: { bytes: bytes.length, renderer: 'pdfme' }, requestId: c.get('requestId') });
+    return c.json(ok(c.get('requestId'), { filename: `${data.ticketNo}.pdf`, pdfBase64: Buffer.from(bytes).toString('base64') }));
+  } catch {
+    return c.json(fail(c.get('requestId'), 'PDF_RENDER_FAILED', 'สร้าง PDF ไม่สำเร็จ กรุณาตรวจแม่แบบและรูปภาพในเอกสาร'), 422);
+  }
 });
 
 ticketsRoute.patch(

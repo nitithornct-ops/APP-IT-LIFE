@@ -34,4 +34,5 @@ export const uploadFileMetaSchema = z.discriminatedUnion('module', [
 
 export const signedUrlQuerySchema = z.object({
   expiresIn: z.coerce.number().int().min(60).max(3600).default(300),
+  download: z.enum(['true', 'false']).optional(),
 });

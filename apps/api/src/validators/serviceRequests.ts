@@ -1,7 +1,7 @@
-import { paginationQuerySchema } from '@itlife/shared';
+import { paginationQuerySchema, SERVICE_REQUEST_PRIORITIES, SERVICE_REQUEST_STATUSES } from '@itlife/shared';
 import { z } from 'zod';
 
-const priorityEnum = z.enum(['ต่ำ', 'ปานกลาง', 'สูง', 'วิกฤต']);
+const priorityEnum = z.enum(SERVICE_REQUEST_PRIORITIES);
 
 export const submitServiceRequestSchema = z.object({
   catalogId: z.string().guid('กรุณาเลือกบริการ'),
@@ -17,7 +17,10 @@ export const submitServiceRequestSchema = z.object({
 export type SubmitServiceRequestInput = z.infer<typeof submitServiceRequestSchema>;
 
 export const listServiceRequestsQuerySchema = paginationQuerySchema.extend({
-  status: z.string().trim().max(80).optional(),
+  status: z.enum(SERVICE_REQUEST_STATUSES).optional(),
+  priority: priorityEnum.optional(),
+  search: z.string().trim().max(200).optional(),
+  scope: z.enum(['mine', 'action', 'all']).optional(),
   assigneeId: z.string().guid().optional(),
   mine: z.enum(['true', 'false']).optional(),
   pendingMyApproval: z.enum(['true', 'false']).optional(),
@@ -31,7 +34,7 @@ export type ListServiceRequestsQuery = z.infer<typeof listServiceRequestsQuerySc
  * และสิทธิ์ต่อประเภทการเปลี่ยนแปลง (แนวทางเดียวกับ routes/tickets.ts ใน Module 4)
  */
 export const updateServiceRequestSchema = z.object({
-  status: z.string().trim().max(80).optional(),
+  status: z.enum(SERVICE_REQUEST_STATUSES).optional(),
   assigneeId: z.string().guid().nullable().optional(),
   assignedGroupId: z.string().guid().nullable().optional(),
   priority: priorityEnum.optional(),

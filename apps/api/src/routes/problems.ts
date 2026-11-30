@@ -46,82 +46,7 @@ function generateNumber(prefix: 'PRB' | 'KEDB'): string {
   return `${prefix}-${date}-${randomCodeSuffix()}`;
 }
 
-async function replaceLinks(
-  env: AppEnv['Bindings'],
-  problemId: string,
-  actorId: string,
-  incidentIds?: string[],
-  ticketIds?: string[],
-  configurationItemIds?: string[],
-  changeIds?: string[],
-): Promise<string | null> {
-  const admin = createAdminClient(env);
-  if (incidentIds !== undefined) {
-    const uniqueIds = [...new Set(incidentIds)];
-    if (uniqueIds.length) {
-      const { count, error } = await admin.from('incidents').select('id', { count: 'exact', head: true }).in('id', uniqueIds);
-      if (error || count !== uniqueIds.length) return 'มี Incident ที่อ้างอิงไม่ถูกต้อง';
-    }
-  }
-  if (ticketIds !== undefined) {
-    const uniqueIds = [...new Set(ticketIds)];
-    if (uniqueIds.length) {
-      const { count, error } = await admin.from('tickets').select('id', { count: 'exact', head: true }).in('id', uniqueIds);
-      if (error || count !== uniqueIds.length) return 'มี Ticket ที่อ้างอิงไม่ถูกต้อง';
-    }
-  }
-  if (configurationItemIds !== undefined) {
-    const uniqueIds = [...new Set(configurationItemIds)];
-    if (uniqueIds.length) {
-      const { count, error } = await admin.from('configuration_items').select('id', { count: 'exact', head: true }).in('id', uniqueIds);
-      if (error || count !== uniqueIds.length) return 'มี Configuration Item ที่อ้างอิงไม่ถูกต้อง';
-    }
-  }
-  if (changeIds !== undefined) {
-    const uniqueIds = [...new Set(changeIds)];
-    if (uniqueIds.length) {
-      const { count, error } = await admin.from('change_requests').select('id', { count: 'exact', head: true }).in('id', uniqueIds);
-      if (error || count !== uniqueIds.length) return 'มี Change ที่อ้างอิงไม่ถูกต้อง';
-    }
-  }
-  if (incidentIds !== undefined) {
-    const { error } = await admin.from('problem_incidents').delete().eq('problem_id', problemId);
-    if (error) return error.message;
-    const rows = [...new Set(incidentIds)].map((incidentId) => ({ problem_id: problemId, incident_id: incidentId, created_by: actorId }));
-    if (rows.length) {
-      const { error: insertError } = await admin.from('problem_incidents').insert(rows);
-      if (insertError) return insertError.message;
-    }
-  }
-  if (ticketIds !== undefined) {
-    const { error } = await admin.from('problem_tickets').delete().eq('problem_id', problemId);
-    if (error) return error.message;
-    const rows = [...new Set(ticketIds)].map((ticketId) => ({ problem_id: problemId, ticket_id: ticketId, created_by: actorId }));
-    if (rows.length) {
-      const { error: insertError } = await admin.from('problem_tickets').insert(rows);
-      if (insertError) return insertError.message;
-    }
-  }
-  if (configurationItemIds !== undefined) {
-    const { error } = await admin.from('problem_configuration_items').delete().eq('problem_id', problemId);
-    if (error) return error.message;
-    const rows = [...new Set(configurationItemIds)].map((ciId) => ({ problem_id: problemId, ci_id: ciId, created_by: actorId }));
-    if (rows.length) {
-      const { error: insertError } = await admin.from('problem_configuration_items').insert(rows);
-      if (insertError) return insertError.message;
-    }
-  }
-  if (changeIds !== undefined) {
-    const { error } = await admin.from('problem_changes').delete().eq('problem_id', problemId);
-    if (error) return error.message;
-    const rows = [...new Set(changeIds)].map((changeId) => ({ problem_id: problemId, change_id: changeId, created_by: actorId }));
-    if (rows.length) {
-      const { error: insertError } = await admin.from('problem_changes').insert(rows);
-      if (insertError) return insertError.message;
-    }
-  }
-  return null;
-}
+
 
 function generateKnowledgeArticleCode(): string {
   const now = new Date();
@@ -160,7 +85,7 @@ problemsRoute.get('/references', requirePermission('problem.manage'), async (c) 
 problemsRoute.get('/known-errors', zValidator('query', listKnownErrorsQuerySchema, zodValidationHook), async (c) => {
   const reqId = c.get('requestId');
   const { page, pageSize, search, status, problemId } = c.req.valid('query');
-  let query = c.get('supabase').from('known_errors').select(KNOWN_ERROR_SELECT, { count: 'exact' }).order('created_at', { ascending: false }).range(...paginationRange(page, pageSize));
+  let query = c.get('supabase').from('known_errors').select(KNOWN_ERROR_SELECT, { count: 'exact' }).order('created_at', { ascending: false }).order('id', { ascending: false }).range(...paginationRange(page, pageSize));
   if (search) {
     const safe = cleanSearch(search);
     query = query.or(`known_error_number.ilike.%${safe}%,title.ilike.%${safe}%,symptoms.ilike.%${safe}%,workaround.ilike.%${safe}%`);
@@ -218,7 +143,7 @@ problemsRoute.patch('/known-errors/:id', requirePermission('problem.manage'), zV
 problemsRoute.get('/', zValidator('query', listProblemsQuerySchema, zodValidationHook), async (c) => {
   const reqId = c.get('requestId');
   const { page, pageSize, search, status, priority, ownerId } = c.req.valid('query');
-  let query = c.get('supabase').from('problems').select(PROBLEM_SELECT, { count: 'exact' }).order('created_at', { ascending: false }).range(...paginationRange(page, pageSize));
+  let query = c.get('supabase').from('problems').select(PROBLEM_SELECT, { count: 'exact' }).order('created_at', { ascending: false }).order('id', { ascending: false }).range(...paginationRange(page, pageSize));
   if (search) {
     const safe = cleanSearch(search);
     query = query.or(`problem_number.ilike.%${safe}%,title.ilike.%${safe}%,affected_system.ilike.%${safe}%`);
@@ -231,6 +156,23 @@ problemsRoute.get('/', zValidator('query', listProblemsQuerySchema, zodValidatio
   return c.json(ok(reqId, toPaginatedData(data ?? [], count, page, pageSize)));
 });
 
+problemsRoute.get('/summary', zValidator('query', listProblemsQuerySchema, zodValidationHook), async (c) => {
+  const reqId = c.get('requestId');
+  const { search, status, priority, ownerId } = c.req.valid('query');
+  const count = (openOnly = false) => {
+    let query = c.get('supabase').from('problems').select('id', { count: 'exact', head: true });
+    if (search) { const safe = cleanSearch(search); query = query.or(`problem_number.ilike.%${safe}%,title.ilike.%${safe}%,affected_system.ilike.%${safe}%`); }
+    if (status) query = query.eq('status', status);
+    if (priority) query = query.eq('priority', priority);
+    if (ownerId) query = query.eq('owner_id', ownerId);
+    if (openOnly) query = query.neq('status', 'ปิด');
+    return query;
+  };
+  const [total, open] = await Promise.all([count(), count(true)]);
+  if (total.error || open.error) return dbFailJson(c, 'PROBLEM_SUMMARY_FAILED', total.error ?? open.error);
+  return c.json(ok(reqId, { total: total.count ?? 0, open: open.count ?? 0 }));
+});
+
 problemsRoute.get('/:id', async (c) => {
   const reqId = c.get('requestId');
   const id = c.req.param('id')!;
@@ -239,7 +181,8 @@ problemsRoute.get('/:id', async (c) => {
     c.get('supabase').from('known_errors').select(KNOWN_ERROR_SELECT).eq('problem_id', id).order('created_at', { ascending: false }),
     c.get('supabase').from('file_attachments').select('id, original_filename, mime_type, size_bytes, created_at').eq('module', 'problem').eq('target_table', 'problems').eq('target_id', id),
   ]);
-  if (problemResult.error || !problemResult.data) return c.json(fail(reqId, 'PROBLEM_NOT_FOUND', 'ไม่พบ Problem นี้ หรือท่านไม่มีสิทธิ์เข้าถึง'), 404);
+  if (problemResult.error) return dbFailJson(c, 'PROBLEM_DETAIL_LOAD_FAILED', problemResult.error);
+  if (!problemResult.data) return c.json(fail(reqId, 'PROBLEM_NOT_FOUND', 'ไม่พบ Problem นี้ หรือท่านไม่มีสิทธิ์เข้าถึง'), 404);
   if (knownErrorsResult.error) return c.json(fail(reqId, 'KNOWN_ERRORS_LIST_FAILED', 'ดึง Known Error ไม่สำเร็จ'), 400);
   return c.json(ok(reqId, { problem: problemResult.data, knownErrors: knownErrorsResult.data ?? [], attachments: filesResult.data ?? [] }));
 });
@@ -354,29 +297,25 @@ problemsRoute.post('/', requirePermission('problem.manage'), zValidator('json', 
   const body = c.req.valid('json');
   const admin = createAdminClient(c.env);
   if (body.status === 'ปิด') return c.json(fail(reqId, 'PROBLEM_VERIFY_BEFORE_CLOSE', 'สร้าง Problem เป็นสถานะปิดไม่ได้ ต้องบันทึกและ Verify หลัง Change ก่อน'), 409);
-  const { data, error } = await admin.from('problems').insert({
-    problem_number: generateNumber('PRB'), title: body.title, category: body.category || null,
-    affected_system: body.affectedSystem || null, impact: body.impact || null, root_cause: body.rootCause || null,
-    workaround: body.workaround || null, permanent_fix: null, owner_id: body.ownerId || null,
-    priority: body.priority, status: body.status, review_date: body.reviewDate || null,
-    closed_at: null, evidence_url: body.evidenceUrl || null,
-    notes: body.notes || null, rca_method: body.rcaMethod, five_why: body.fiveWhy, fishbone: body.fishbone,
-    recurrence_count: body.recurrenceCount, review_meeting_at: body.reviewMeetingAt || null,
-    review_meeting_owner_id: body.reviewMeetingOwnerId || null, review_meeting_notes: body.reviewMeetingNotes || null,
-    created_by: actorId, updated_by: actorId,
-  }).select().single();
+  const { data, error } = await admin.rpc('create_problem_atomic', {
+    problem_number_input: generateNumber('PRB'),
+    problem_input: {
+      title: body.title, category: body.category || null,
+      affected_system: body.affectedSystem || null, impact: body.impact || null, root_cause: body.rootCause || null,
+      workaround: body.workaround || null, permanent_fix: body.permanentFix || null, owner_id: body.ownerId || null,
+      priority: body.priority, status: body.status, review_date: body.reviewDate || null,
+      evidence_url: body.evidenceUrl || null,
+      notes: body.notes || null, rca_method: body.rcaMethod, five_why: body.fiveWhy, fishbone: body.fishbone,
+      recurrence_count: body.recurrenceCount, review_meeting_at: body.reviewMeetingAt || null,
+      review_meeting_owner_id: body.reviewMeetingOwnerId || null, review_meeting_notes: body.reviewMeetingNotes || null,
+    },
+    incident_ids_input: body.incidentIds, ticket_ids_input: body.ticketIds,
+    ci_ids_input: body.configurationItemIds, change_ids_input: body.changeIds,
+    actor_id_input: actorId, actor_email_input: c.get('userEmail'), request_id_input: reqId,
+  });
   if (error) return dbFailJson(c, 'PROBLEM_CREATE_FAILED', error);
-  const linkError = await replaceLinks(c.env, data.id, actorId, body.incidentIds, body.ticketIds, body.configurationItemIds, body.changeIds);
-  if (linkError) {
-    await admin.from('problems').delete().eq('id', data.id);
-    return c.json(fail(reqId, 'PROBLEM_LINK_FAILED', linkError), 400);
-  }
-  if (body.permanentFix?.trim()) {
-    const { error: fixError } = await admin.from('problems').update({ permanent_fix: body.permanentFix, updated_by: actorId }).eq('id', data.id);
-    if (fixError) return dbFailJson(c, 'PROBLEM_CREATE_FAILED', fixError);
-  }
-  const { data: result } = await admin.from('problems').select(PROBLEM_SELECT).eq('id', data.id).single();
-  await writeAuditLog(c.env, { actorId, actorEmail: c.get('userEmail'), action: 'CREATE', module: 'problem', targetTable: 'problems', targetId: data.id, detail: { problemNumber: data.problem_number, incidentIds: body.incidentIds, ticketIds: body.ticketIds }, requestId: reqId });
+  const { data: result, error: readError } = await admin.from('problems').select(PROBLEM_SELECT).eq('id', data.id).single();
+  if (readError) return dbFailJson(c, 'PROBLEM_LOAD_FAILED', readError);
   return c.json(ok(reqId, result), 201);
 });
 
