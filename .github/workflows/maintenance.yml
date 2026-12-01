@@ -1,37 +1,30 @@
 name: 04 Maintenance
 'on':
-  workflow_dispatch:
-    inputs:
-      operation:
-        description: Operation to run
-        required: true
-        type: choice
-        options:
-          - health
-          - backup
-        default: health
-      environment:
-        description: Target environment
-        required: true
-        type: choice
-        options:
-          - staging
-          - production
-        default: staging
+  push:
+    branches:
+      - codex/hosted-uat-20261201
 permissions:
   contents: read
 jobs:
-  health:
-    if: ${{ inputs.operation == 'health' }}
+  uat:
+    if: contains(github.event.head_commit.message, '[hosted-uat]')
+    name: Hosted staging UAT
     runs-on: ubuntu-latest
-    environment: ${{ inputs.environment }}
-    timeout-minutes: 5
+    environment: staging
+    timeout-minutes: 30
+    concurrency:
+      group: hosted-uat-staging
+      cancel-in-progress: false
     env:
-      TARGET_ENVIRONMENT: ${{ inputs.environment }}
-      STAGING_WEB_URL: ${{ vars.STAGING_WEB_URL }}
-      STAGING_API_URL: ${{ vars.STAGING_API_URL }}
-      PRODUCTION_WEB_URL: ${{ vars.PRODUCTION_WEB_URL }}
-      PRODUCTION_API_URL: ${{ vars.PRODUCTION_API_URL }}
+      SUPABASE_URL: ${{ secrets.SUPABASE_URL }}
+      SUPABASE_ANON_KEY: ${{ secrets.SUPABASE_ANON_KEY }}
+      SUPABASE_SERVICE_ROLE_KEY: ${{ secrets.SUPABASE_SERVICE_ROLE_KEY }}
+      SUPABASE_DB_URL: ${{ secrets.SUPABASE_DB_URL }}
+      HOSTED_UAT_WEB_URL: https://app-it-life-staging.pages.dev
+      HOSTED_UAT_API_URL: https://itlife-api-staging.nitithornct.workers.dev
+      HOSTED_UAT_DEPLOYED_COMMIT: 5e5aff4804ff765a926d55eb5c84d47864af82d8
+      VITE_TURNSTILE_SITE_KEY: 1x00000000000000000000AA
+      TURNSTILE_SECRET_KEY: 1x0000000000000000000000000000000AA
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
@@ -39,178 +32,28 @@ jobs:
       - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1
         with:
           node-version: '22'
-      - name: Check selected deployment health
-        run: node scripts/check-environment-health.mjs
-  backup:
-    runs-on: ubuntu-latest
-    environment: ${{ inputs.environment }}
-    timeout-minutes: 45
-    env:
-      SUPABASE_DB_URL: ${{ secrets.SUPABASE_DB_URL }}
-      SUPABASE_URL: ${{ secrets.SUPABASE_URL }}
-      SUPABASE_SERVICE_ROLE_KEY: ${{ secrets.SUPABASE_SERVICE_ROLE_KEY }}
-      CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
-      CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
-      BACKUP_ENCRYPTION_KEY: ${{ secrets.BACKUP_ENCRYPTION_KEY }}
-      R2_BUCKET: ${{ inputs.environment == 'staging' && (vars.STAGING_R2_BACKUP_BUCKET || 'itlife-staging-backups') || (vars.R2_BACKUP_BUCKET || 'itlife-backups') }}
-      BACKUP_TO_DRIVE_ENABLED: ${{ vars.BACKUP_TO_DRIVE_ENABLED }}
-      GOOGLE_SA_CLIENT_EMAIL: ${{ secrets.GOOGLE_SA_CLIENT_EMAIL }}
-      GOOGLE_SA_PRIVATE_KEY: ${{ secrets.GOOGLE_SA_PRIVATE_KEY }}
-      GOOGLE_DRIVE_BACKUP_FOLDER_ID: ${{ secrets.GOOGLE_DRIVE_BACKUP_FOLDER_ID }}
-      GOOGLE_DRIVE_FOLDER_ID: ${{ secrets.GOOGLE_DRIVE_FOLDER_ID }}
-      TARGET_ENVIRONMENT: ${{ inputs.environment }}
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
-      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1
-        with:
-          node-version: '22'
           cache: npm
       - run: npm ci
-      - name: Verify backup configuration
-        shell: bash
-        run: |
-          missing=()
-          for name in SUPABASE_DB_URL SUPABASE_URL SUPABASE_SERVICE_ROLE_KEY \
-                      CLOUDFLARE_API_TOKEN CLOUDFLARE_ACCOUNT_ID R2_BUCKET BACKUP_ENCRYPTION_KEY; do
-            [ -n "${!name}" ] || missing+=("$name")
-          done
-
-          label() {
-            case "$1" in
-              R2_BUCKET)             echo "R2_BACKUP_BUCKET (Variable)";;
-              *)                     echo "$1 (Secret)";;
-            esac
-          }
-
-          # เปิดสำเนาลง Drive แล้วต้องตั้งค่าให้ครบ ไม่ใช่ข้ามเงียบ ๆ ตอนงานจริง
-          if [ "${BACKUP_TO_DRIVE_ENABLED:-false}" = "true" ]; then
-            for name in GOOGLE_SA_CLIENT_EMAIL GOOGLE_SA_PRIVATE_KEY GOOGLE_DRIVE_BACKUP_FOLDER_ID; do
-              [ -n "${!name}" ] || missing+=("$name")
-            done
-          fi
-
-          if [ ${#missing[@]} -gt 0 ]; then
-            names=""
-            for name in "${missing[@]}"; do names="$names, $(label "$name")"; done
-            names="${names#, }"
-            # ใช้ ::error:: เพื่อให้ชื่อที่ขาดโผล่บนหน้า run และอ่านผ่าน API ได้ ไม่ต้องเปิด log ทีละบรรทัด
-            echo "::error title=ยังตั้งค่า backup ไม่ครบ::ขาด $names — ตั้งที่ GitHub → Settings → Environments → ${TARGET_ENVIRONMENT}"
-            {
-              echo "### ❌ ยังตั้งค่าไม่ครบ"
-              echo ""
-              echo "ขาดค่าต่อไปนี้ใน Environment \`${TARGET_ENVIRONMENT}\`:"
-              for name in "${missing[@]}"; do echo "- \`$(label "$name")\`"; done
-              echo ""
-              echo "ตั้งที่ **Settings → Environments → ${TARGET_ENVIRONMENT}** แล้วกด Run workflow ใหม่"
-            } >> "$GITHUB_STEP_SUMMARY"
-            exit 1
-          fi
-          echo "ค่าตั้งต้นครบ (ไม่มีการพิมพ์ค่าความลับออกมา)"
-      - name: Dump database
-        shell: bash
-        run: |
-          set -euo pipefail
-          STAMP="$(date -u +%Y%m%dT%H%M%SZ)"
-          echo "STAMP=$STAMP" >> "$GITHUB_ENV"
-          mkdir -p "backup/$STAMP"
-
-          # Production Supabase reports PostgreSQL 17.x. pg_dump must use the
-          # same major version (or newer) or it aborts before producing a dump.
-          # ส่ง URL ผ่าน environment ไม่ใช่ argv เพื่อไม่ให้ความลับไปโผล่ใน process list
-          #
-          # ห้ามใส่ --no-privileges: migration มี GRANT ... TO authenticated อยู่ 188 บรรทัด ถ้าตัดออก
-          # ไฟล์สำรองจะกู้กลับมาได้ "ครบทุกแถวแต่เปิดใช้ไม่ได้" เพราะ PostgREST จะถูกปฏิเสธสิทธิ์ทั้งหมด
-          # ส่วน --no-owner ยังต้องมี เพราะ role เจ้าของในโปรเจกต์ปลายทางไม่จำเป็นต้องชื่อเดียวกัน
-          docker run --rm -e PGURL="$SUPABASE_DB_URL" postgres:17-alpine sh -c \
-            'pg_dump --dbname="$PGURL" --schema=public --no-owner --quote-all-identifiers' \
-            > "backup/$STAMP/db-public.sql"
-
-          # auth.identities ต้องมาด้วย ไม่ใช่แค่ auth.users — ขาดไปแล้ว GoTrue จะหาบัญชีจากอีเมลไม่เจอ
-          docker run --rm -e PGURL="$SUPABASE_DB_URL" postgres:17-alpine sh -c \
-            'pg_dump --dbname="$PGURL" --data-only --table=auth.users --table=auth.identities --no-owner --quote-all-identifiers' \
-            > "backup/$STAMP/db-auth.sql"
-
-          for file in db-public.sql db-auth.sql; do
-            size=$(stat -c%s "backup/$STAMP/$file")
-            [ "$size" -gt 1024 ] || { echo "$file มีขนาดเพียง $size ไบต์ — ถือว่าล้มเหลว" >&2; exit 1; }
-            echo "$file: $size ไบต์"
-          done
-      - name: Download storage files
-        env:
-          BACKUP_DIR: backup/${{ env.STAMP }}
-        run: node scripts/backup-storage.mjs
-      - name: Verify database files and every storage checksum
-        run: node scripts/verify-backup.mjs "backup/$STAMP"
-      - name: Package and verify encrypted backup
-        shell: bash
-        run: |
-          set -euo pipefail
-          PLAIN_ARCHIVE="itlife-backup-$TARGET_ENVIRONMENT-$STAMP.tar.gz"
-          ARCHIVE="$PLAIN_ARCHIVE.enc"
-          tar -czf "$PLAIN_ARCHIVE" -C "backup/$STAMP" .
-          echo "ARCHIVE=$ARCHIVE" >> "$GITHUB_ENV"
-          node scripts/backup-archive.mjs encrypt "$PLAIN_ARCHIVE" "$ARCHIVE"
-          node scripts/backup-archive.mjs decrypt "$ARCHIVE" verify.tar.gz
-          cmp "$PLAIN_ARCHIVE" verify.tar.gz
-          gzip -t verify.tar.gz
-          tar -tzf verify.tar.gz > verify-manifest.txt
-          grep -q 'db-public.sql' verify-manifest.txt
-          grep -q 'manifest.json' verify-manifest.txt
-      - name: Store encrypted recovery archive
+      - name: Validate staging project and create temporary test configuration
+        run: |-
+          node scripts/validate-staging-db-url.mjs
+          node scripts/prepare-staging-configuration.mjs
+      - name: Install hosted browser engine
+        run: npx playwright install --with-deps chromium
+      - name: Exercise hosted roles, browser login and ticket workflow
+        run: npm run test:e2e --workspace apps/web -- --config playwright.hosted-uat.config.ts
+      - name: Sanitize reports
+        if: always()
+        run: node scripts/sanitize-hosted-uat-results.mjs
+      - name: Verify all cases and fixture cleanup
+        run: |-
+          node scripts/verify-playwright-no-skips.mjs apps/web/test-results/hosted-uat/results.json
+          node scripts/verify-hosted-uat-results.mjs
+      - name: Upload hosted UAT evidence
+        if: always()
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
         with:
-          name: backup-${{ inputs.environment }}-${{ env.STAMP }}
-          path: ${{ env.ARCHIVE }}
-          if-no-files-found: error
-          retention-days: 90
-      - name: Upload to Cloudflare R2 when enabled
-        shell: bash
-        run: |
-          set -euo pipefail
-          if ! npx wrangler r2 bucket list > r2-status.txt 2> r2-error.txt; then
-            if grep -q '10042' r2-error.txt; then
-              echo '::warning::R2 is not enabled; the verified encrypted GitHub recovery archive is retained for 90 days.'
-              exit 0
-            fi
-            cat r2-error.txt
-            exit 1
-          fi
-          if ! npx wrangler r2 bucket info "$R2_BUCKET" --json >/dev/null 2>&1; then
-            npx wrangler r2 bucket create "$R2_BUCKET"
-          fi
-          npx wrangler r2 object put "$R2_BUCKET/$ARCHIVE" \
-            --file "$ARCHIVE" --content-type application/octet-stream --remote
-          echo 'R2_UPLOADED=true' >> "$GITHUB_ENV"
-      - name: Verify the uploaded archive can be read back
-        if: env.R2_UPLOADED == 'true'
-        shell: bash
-        run: |
-          set -euo pipefail
-          npx wrangler r2 object get "$R2_BUCKET/$ARCHIVE" --file r2-verify.tar.gz.enc --remote
-          cmp "$ARCHIVE" r2-verify.tar.gz.enc
-          node scripts/backup-archive.mjs decrypt r2-verify.tar.gz.enc r2-verify.tar.gz
-          gzip -t r2-verify.tar.gz
-          echo "ตรวจแล้ว: ไฟล์เข้ารหัสบน R2 ตรงกับต้นฉบับและถอดรหัสได้"
-      - name: Copy the archive to Google Drive
-        if: vars.BACKUP_TO_DRIVE_ENABLED == 'true'
-        env:
-          BACKUP_ARCHIVE: ${{ env.ARCHIVE }}
-        run: node scripts/backup-to-drive.mjs
-      - name: Summary
-        shell: bash
-        run: |
-          echo "- Encrypted recovery archive: GitHub Actions artifact, retained for 90 days" >> "$GITHUB_STEP_SUMMARY"
-          echo "- R2 uploaded: ${R2_UPLOADED:-false}" >> "$GITHUB_STEP_SUMMARY"
-          {
-            echo "### สำรองข้อมูลสำเร็จ"
-            echo ""
-            echo "- ไฟล์: \`$ARCHIVE\`"
-            echo "- ขนาด: $(du -h "$ARCHIVE" | cut -f1)"
-            echo "- การเก็บรักษา: bootstrap mode เก็บ archive ที่ตรวจสอบแล้วทุกชุด"
-            echo ""
-            echo "งานนี้ทำงานเมื่อกดสั่งเท่านั้น — ข้อมูลที่เกิดขึ้นหลังจากนี้จะยังไม่มีสำเนา"
-          } >> "$GITHUB_STEP_SUMMARY"
-    if: ${{ inputs.operation == 'backup' }}
-    concurrency:
-      group: backup-${{ inputs.environment }}
-      cancel-in-progress: false
+          name: hosted-staging-uat-evidence
+          path: apps/web/test-results/hosted-uat/
+          retention-days: 14
+          if-no-files-found: warn
