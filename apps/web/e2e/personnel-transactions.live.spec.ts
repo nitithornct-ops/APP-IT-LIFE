@@ -71,6 +71,7 @@ test('personnel-live: independent review revokes persisted role group override a
   const { registryId } = await accessSources(target.id);
   const targetDb = scopedClient(f, target.token);
   expect(checked(await targetDb.rpc('has_permission', { permission_key_input: 'asset.view' }))).toBe(true);
+  expect((await f.api('/assets/options', 'GET', undefined, target.token)).status).toBe(200);
   const review = await f.api<{ id: string }>(`/users/${target.id}/access-review`, 'POST', { reviewerId: f.reviewer.id });
   expect(review.status).toBe(201);
   const path = `/users/${target.id}/access-review/${review.data.id}`;
@@ -82,7 +83,7 @@ test('personnel-live: independent review revokes persisted role group override a
   expect(checked(await f.service.from('access_group_members').select('status').eq('user_id', target.id)).every((row) => row.status === 'inactive')).toBe(true);
   expect(checked(await f.service.from('user_permission_overrides').select('effect,status').eq('user_id', target.id)).every((row) => row.effect !== 'allow' || row.status === 'inactive')).toBe(true);
   expect(checked(await f.service.from('user_access_registry').select('status').eq('id', registryId).single()).status).toBe('revoked');
-  expect((await f.api('/tickets', 'GET', undefined, target.token)).status).toBe(403);
+  expect((await f.api('/assets/options', 'GET', undefined, target.token)).status).toBe(403);
   expect((await f.api(path, 'PATCH', { status: 'approved' }, f.reviewer.token)).status).toBe(409);
 });
 
