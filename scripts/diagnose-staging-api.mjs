@@ -33,14 +33,19 @@ export async function diagnoseStagingApi(env = process.env) {
   child.on('error', () => { spawnError = true; });
   const sleep = ms => new Promise(done => setTimeout(done, ms));
   try {
-    const deadline = Date.now() + 75000;
-    while (!/Connected to/i.test(output + stderr) && !spawnError && child.exitCode === null && Date.now() < deadline) await sleep(250);
-    if (!/Connected to/i.test(output + stderr)) { console.log('Staging diagnostic tail was unavailable; the final deployment health gate remains required.'); return; }
-    for (const path of ['/api/v1/health','/api/v1/public/knowledge']) {
-      const probe = await fetch(origin + path, { headers: { 'x-staging-probe': nonce }, signal: AbortSignal.timeout(10000) });
-      console.log(`Staging diagnostic ${path}: HTTP ${probe.status}.`);
+    // JSON mode intentionally omits Wrangler's human-readable connection notice.
+    // Repeat a bounded set of nonce-tagged probes while the CLI starts.
+    for (let attempt = 0; attempt < 3; attempt++) {
+      await sleep(10000);
+      if (spawnError || child.exitCode !== null) break;
+      for (const path of ['/api/v1/health','/api/v1/public/knowledge']) {
+        const probe = await fetch(origin + path, { headers: { 'x-staging-probe': nonce }, signal: AbortSignal.timeout(10000) });
+        console.log(`Staging diagnostic ${path}: HTTP ${probe.status}.`);
+      }
+      await sleep(3000);
+      if (output.includes('"logs"')) break;
     }
-    await sleep(5000);
+    for (const line of stderr.split(/\r?\n/).filter(line => /ERROR|Error|code:|permission|invalid/i.test(line)).slice(-3)) console.log(`Staging tail startup: ${redactDiagnostic(line, env)}`);
     for (const chunk of output.split(/\r?\n(?=\{)/)) {
       let event;
       try { event = JSON.parse(chunk.slice(chunk.indexOf('{'))); } catch { continue; }
