@@ -61,7 +61,7 @@ describe('Role Governance P1', () => {
 
   it('versions Permission Matrix changes atomically and blocks deletion while assigned', async () => {
     const permissionIds = await asServiceRole(db, async () => db.query<{ id: string; key: string }>(
-      `select id, key from public.permissions where key in ('change.create', 'change.approve') order by key`,
+      `select id, key from public.permissions where key in ('change.create', 'change.view') order by key`,
     ));
     const permissions = permissionIds.rows.map((permission) => ({ permissionId: permission.id, effect: 'allow' }));
     await asServiceRole(db, async () => db.query(
@@ -98,7 +98,7 @@ describe('Role Governance P1', () => {
        select $1, id, $1 from public.roles where key = 'super_admin'`, [ACTOR_ID],
     ));
     const beforeCount = await asServiceRole(db, async () => db.query<{ count: number }>(`select count(*)::int as count from public.role_permissions where role_id = $1`, [systemRole.rows[0].id]));
-    await asUser(db, ACTOR_ID, async () => db.query(`delete from public.role_permissions where role_id = $1`, [systemRole.rows[0].id]));
+    await expect(asUser(db, ACTOR_ID, async () => db.query(`delete from public.role_permissions where role_id = $1`, [systemRole.rows[0].id]))).rejects.toThrow(/permission denied/);
     const afterCount = await asServiceRole(db, async () => db.query<{ count: number }>(`select count(*)::int as count from public.role_permissions where role_id = $1`, [systemRole.rows[0].id]));
     expect(afterCount.rows[0].count).toBe(beforeCount.rows[0].count);
   });

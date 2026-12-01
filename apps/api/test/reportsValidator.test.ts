@@ -3,6 +3,11 @@ import { reportExportSchema, reportPdfExportSchema, reportRangeQuerySchema } fro
 import { csvCell, nextScheduleAt } from '../src/routes/reports';
 
 describe('report validators', () => {
+  it('uses the last day of short months and restores day 31 in a longer month', () => {
+    const schedule = { frequency: 'monthly' as const, dayOfMonth: 31, runHour: 8, timezone: 'Asia/Bangkok' };
+    expect(nextScheduleAt(schedule, new Date('2026-02-01T00:00:00Z'))).toBe('2026-02-28T01:00:00.000Z');
+    expect(nextScheduleAt(schedule, new Date('2026-02-28T02:00:00Z'))).toBe('2026-03-31T01:00:00.000Z');
+  });
   it('defaults the report range to 30 days', () => {
     expect(reportRangeQuerySchema.parse({}).rangeDays).toBe(30);
   });

@@ -24,7 +24,7 @@ Run **01 CI and Staging**. It checks configuration before any migration or deplo
 
 After verification, the pipeline discovers the Cloudflare account hostname, deploys API code and secrets together, builds the web app with staging public configuration, and deploys the staging Pages branch. It checks the web shell, API liveness, database readiness and web-origin CORS before writing the actual URLs and commit to `staging-release-evidence`.
 
-Staging uses Turnstile test credentials. LINE notifications, LINE Login, Google Drive integration and scheduled Worker jobs are disabled for this first deployment. No permanent UAT account credentials are required by the disposable fixture workflow.
+Staging uses Turnstile test credentials. The fixed public test secret is accepted only in `ENVIRONMENT=staging`, with Cloudflare's documented `example.com` response and no action. Production rejects that public key; real keys still require the expected action and configured hostname. LINE notifications, LINE Login, Google Drive integration and scheduled Worker jobs are disabled for this first deployment. No permanent UAT account credentials are required by the disposable fixture workflow.
 
 ## Production after staging
 

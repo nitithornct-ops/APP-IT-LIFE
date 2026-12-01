@@ -17,6 +17,8 @@ export async function verifyTurnstile(
 ): Promise<boolean> {
   const secret = env.TURNSTILE_SECRET_KEY?.trim();
   if (!secret || !token.trim()) return false;
+  const stagingTestKey = secret === '1x0000000000000000000000000000000AA';
+  if (stagingTestKey && env.ENVIRONMENT !== 'staging') return false;
 
   const body = new URLSearchParams({ secret, response: token });
   if (remoteIp && remoteIp !== 'unknown') body.set('remoteip', remoteIp);
@@ -29,7 +31,10 @@ export async function verifyTurnstile(
     });
     if (!response.ok) return false;
     const result = await response.json() as TurnstileVerifyResponse;
-    if (result.success !== true || result.action !== expectedAction) return false;
+    if (result.success !== true) return false;
+    // Cloudflare's public test key omits action and always returns example.com.
+    if (stagingTestKey) return result.hostname === 'example.com' && result.action === undefined;
+    if (result.action !== expectedAction) return false;
     const expectedHostname = env.TURNSTILE_EXPECTED_HOSTNAME?.trim();
     return !expectedHostname || result.hostname === expectedHostname;
   } catch {

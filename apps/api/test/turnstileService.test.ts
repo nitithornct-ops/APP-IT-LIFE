@@ -47,4 +47,21 @@ describe('verifyTurnstile', () => {
     await expect(verifyTurnstile(env, 'token', 'login', 'unknown')).resolves.toBe(false);
     expect(fetchMock).toHaveBeenCalledTimes(1);
   });
+
+  it('accepts the documented public test response only for the staging environment', async () => {
+    vi.spyOn(globalThis, 'fetch').mockResolvedValue(new Response(JSON.stringify({ success: true, hostname: 'example.com' }), { status: 200 }));
+    await expect(verifyTurnstile({ ...env, ENVIRONMENT: 'staging', TURNSTILE_SECRET_KEY: '1x0000000000000000000000000000000AA' }, 'XXXX.DUMMY.TOKEN.XXXX', 'login')).resolves.toBe(true);
+  });
+
+  it('rejects public test keys in production before contacting the provider', async () => {
+    const fetchMock = vi.spyOn(globalThis, 'fetch');
+    await expect(verifyTurnstile({ ...env, ENVIRONMENT: 'production', TURNSTILE_SECRET_KEY: '1x0000000000000000000000000000000AA' }, 'XXXX.DUMMY.TOKEN.XXXX', 'login')).resolves.toBe(false);
+    expect(fetchMock).not.toHaveBeenCalled();
+  });
+
+  it('keeps real keys action-bound and refuses unexpected test response hostnames', async () => {
+    vi.spyOn(globalThis, 'fetch').mockImplementation(async () => new Response(JSON.stringify({ success: true, hostname: 'other.example.test' }), { status: 200 }));
+    await expect(verifyTurnstile({ ...env, ENVIRONMENT: 'staging' }, 'widget-token', 'login')).resolves.toBe(false);
+    await expect(verifyTurnstile({ ...env, ENVIRONMENT: 'staging', TURNSTILE_SECRET_KEY: '1x0000000000000000000000000000000AA' }, 'XXXX.DUMMY.TOKEN.XXXX', 'login')).resolves.toBe(false);
+  });
 });
