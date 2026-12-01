@@ -145,7 +145,7 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-          PLAIN_ARCHIVE="itlife-backup-$STAMP.tar.gz"
+          PLAIN_ARCHIVE="itlife-backup-$TARGET_ENVIRONMENT-$STAMP.tar.gz"
           ARCHIVE="$PLAIN_ARCHIVE.enc"
           tar -czf "$PLAIN_ARCHIVE" -C "backup/$STAMP" .
           echo "ARCHIVE=$ARCHIVE" >> "$GITHUB_ENV"

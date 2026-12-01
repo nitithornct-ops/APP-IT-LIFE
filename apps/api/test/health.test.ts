@@ -41,7 +41,8 @@ describe('GET /api/v1/health', () => {
     vi.spyOn(globalThis, 'fetch').mockResolvedValue(new Response(null, { status: 200, headers: { 'content-range': '0-0/2' } }));
     const res = await app.request('/api/v1/health', {}, testEnv);
     expect(res.status).toBe(200);
-    expect((await res.json()).data.status).toBe('ok');
+    const body = await res.json() as { data: HealthResponse };
+    expect(body.data.status).toBe('ok');
   });
 
   it('keeps a dependency-free liveness endpoint for process monitoring', async () => {

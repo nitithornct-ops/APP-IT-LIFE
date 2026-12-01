@@ -18,8 +18,8 @@ test('production remains manual on master and requires matching staging evidence
   assert.ok(release.jobs.deploy.steps.some(step=>step.run?.includes('npm run staging:gate')));
 });
 test('staging deployments require configuration, all quality checks and complete live verification', () => {
-  assert.deepEqual(delivery.jobs['deploy-staging'].needs, ['checks','configuration','live-e2e']);
-  for (const job of ['configuration','live-e2e','deploy-staging']) {
+  assert.deepEqual(delivery.jobs['deploy-staging'].needs, ['checks','configuration','cloudflare','live-e2e']);
+  for (const job of ['configuration','cloudflare','live-e2e','deploy-staging']) {
     assert.equal(delivery.jobs[job].environment,'staging');
     assert.match(delivery.jobs[job].if, /github.event_name != 'pull_request'/);
   }

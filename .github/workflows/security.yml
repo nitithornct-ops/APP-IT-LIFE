@@ -28,3 +28,7 @@ jobs:
           queries: security-extended
       - name: Analyze
         uses: github/codeql-action/analyze@915412ff23e8b7659517e607487dbeae018f2934
+
+concurrency:
+  group: security-${{ github.ref }}
+  cancel-in-progress: true

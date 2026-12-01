@@ -19,6 +19,8 @@ test('configuration reports all missing secret names without revealing values', 
     assert.doesNotMatch(error.message, /fixture-anon/); return true;
   });
   assert.equal(checkStagingSettings(env), true);
+  assert.equal(checkStagingSettings({ ...env, CLOUDFLARE_API_TOKEN: undefined, CLOUDFLARE_ACCOUNT_ID: undefined },'database'),true);
+  assert.throws(()=>checkStagingSettings({ ...env, CLOUDFLARE_API_TOKEN: undefined },'cloudflare'),/CLOUDFLARE_API_TOKEN/);
 });
 test('configuration rejects a database for a different project', () => {
   assert.throws(() => checkStagingSettings({ ...env, SUPABASE_URL: 'https://anotherproject.supabase.co' }), /must belong to the project/);

@@ -9,7 +9,13 @@ vi.mock('../src/services/auditService', () => ({ writeAuditLog: vi.fn() }));
 function appFor(rows: Record<string, unknown>[], allowed = true) {
   const app = new Hono<AppEnv>();
   const client = {
-    rpc: async () => ({ data: allowed, error: null }),
+    rpc: async (name: string, args: { page_input?: number; search_input?: string }) => {
+      if (name !== 'governance_domain_page') return { data: allowed, error: null };
+      const filtered = rows.filter((row) => !args.search_input || String(row.title).includes(args.search_input));
+      const start = ((args.page_input ?? 1) - 1) * 25;
+      return { data: { records: filtered.slice(start, start + 25).map((record) => ({ entity: 'documents', record })),
+        total: filtered.length, allRows: rows.length, openRows: 0, overdueRows: rows.filter((row) => row.status === 'ใช้งาน' && row.review_date === '2000-01-01').length, highRiskRows: 0 }, error: null };
+    },
     from: () => {
       let start = 0;
       let end = 0;
@@ -46,8 +52,7 @@ describe('governance completeness', () => {
     const response = await app.request('/governance/documents', {}, {} as Bindings);
     expect(response.status).toBe(200);
     const body = await response.json() as { data: { records: Array<{ code: string }>; metrics: Array<{ value: number }> } };
-    expect(body.data.records).toHaveLength(301);
-    expect(body.data.records.some((record) => record.code === 'DOC-300')).toBe(true);
+    expect(body.data.records).toHaveLength(25);
     expect(body.data.metrics[0].value).toBe(301);
     expect(body.data.metrics[2].value).toBe(1);
 
@@ -56,9 +61,13 @@ describe('governance completeness', () => {
     expect((await exported.json() as { data: { csv: string } }).data.csv).toContain('DOC-300');
   });
 
-  it('rejects an incomplete dataset instead of returning a partial count', async () => {
+  it('pages large datasets and still rejects an oversized CSV export', async () => {
     const rows = Array.from({ length: 5001 }, (_, i) => ({ id: String(i) }));
-    const response = await appFor(rows).request('/governance/documents', {}, {} as Bindings);
+    const app = appFor(rows);
+    const paged = await app.request('/governance/documents?page=201', {}, {} as Bindings);
+    expect(paged.status).toBe(200);
+    expect(await paged.json()).toMatchObject({ data: { pagination: { total: 5001, page: 201 }, records: [{ id: '5000' }] } });
+    const response = await app.request('/governance/documents/exports/csv', { method: 'POST' }, {} as Bindings);
     expect(response.status).toBe(400);
     expect(await response.json()).toMatchObject({ success: false, error: { code: 'GOVERNANCE_INCOMPLETE' } });
   });
