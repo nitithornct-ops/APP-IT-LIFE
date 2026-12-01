@@ -1,7 +1,7 @@
 /**
  * ด่านนี้พิสูจน์ว่า commit ที่กำลังจะขึ้น Production ผ่าน Staging Live E2E มาแล้วจริง
  *
- *   verified (ค่าเริ่มต้น) — ต้องอ้างอิง run ของ staging-e2e.yml ที่ success บน master ด้วย SHA เดียวกัน
+ *   verified (ค่าเริ่มต้น) — ต้องอ้างอิง run ของ delivery.yml ที่ success บน master ด้วย SHA เดียวกัน
  *
  *   deferred — ใช้เมื่อ staging ยังตั้งค่าไม่เสร็จจน E2E รันไม่ได้เลย ตามแนวเดียวกับโหมด fresh-start
  *     ของ migration gate: ไม่ปิดประตูและไม่ปลอมหลักฐาน แต่เปลี่ยนเป็นบังคับให้มีคนพิมพ์คำประกาศ
@@ -74,8 +74,8 @@ const response = await fetch(`${apiUrl}/repos/${repository}/actions/runs/${runId
 if (!response.ok) fail(`GitHub API returned ${response.status} while reading run ${runId}.`);
 
 const run = await response.json();
-if (run.path !== '.github/workflows/staging-e2e.yml') {
-  fail(`run ${runId} belongs to ${run.path ?? 'an unknown workflow'}, not staging-e2e.yml.`);
+if (run.path !== '.github/workflows/delivery.yml') {
+  fail(`run ${runId} belongs to ${run.path ?? 'an unknown workflow'}, not delivery.yml.`);
 }
 if (run.status !== 'completed' || run.conclusion !== 'success') {
   fail(`run ${runId} is ${run.status}/${run.conclusion ?? 'no conclusion'}, not completed/success.`);
@@ -85,6 +85,20 @@ if (run.head_sha !== expectedSha) {
 }
 if (run.head_branch !== 'master') {
   fail(`run ${runId} tested branch ${run.head_branch ?? 'unknown'}, not master.`);
+}
+if (!['push', 'workflow_dispatch'].includes(run.event)) {
+  fail(`run ${runId} must be a complete delivery run, not a pull-request-only check.`);
+}
+const jobsResponse = await fetch(`${apiUrl}/repos/${repository}/actions/runs/${runId}/jobs?per_page=100`, {
+  headers: { accept: 'application/vnd.github+json', authorization: `Bearer ${token}`, 'x-github-api-version': '2022-11-28' },
+});
+if (!jobsResponse.ok) fail(`GitHub API returned ${jobsResponse.status} while reading delivery jobs.`);
+const jobs = (await jobsResponse.json()).jobs ?? [];
+for (const name of ['checks','live-e2e','deploy-staging']) {
+  const matches = jobs.filter((job) => job.name === name);
+  if (matches.length !== 1 || matches[0].status !== 'completed' || matches[0].conclusion !== 'success') {
+    fail(`run ${runId} must complete ${name} successfully; skipped or missing jobs are not release evidence.`);
+  }
 }
 
 const completedAt = Date.parse(run.updated_at);

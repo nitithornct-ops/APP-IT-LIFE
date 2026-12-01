@@ -36,7 +36,7 @@ healthRoute.get('/', async (c) => {
   const reqId = c.get('requestId');
   const startedAt = Date.now();
   const databaseOk = await checkDatabase(c.env);
-  const status = databaseOk ? ('ok' as const) : ('degraded' as const);
+  const status = databaseOk === 'ok' ? ('ok' as const) : ('degraded' as const);
 
   return c.json(
     ok(reqId, {

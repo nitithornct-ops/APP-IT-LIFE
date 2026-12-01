@@ -1,8 +1,22 @@
 import { createCipheriv, createDecipheriv, randomBytes } from 'node:crypto';
-import { readFile, writeFile } from 'node:fs/promises';
+import { open, readFile, writeFile } from 'node:fs/promises';
 import { pathToFileURL } from 'node:url';
 
 const MAGIC = Buffer.from('LIFEBK1');
+
+export async function assertEncryptedBackupFile(path) {
+  if (!path.endsWith('.enc')) throw new Error('Only encrypted .enc backup archives can be uploaded');
+  const file = await open(path, 'r');
+  try {
+    const header = Buffer.alloc(35);
+    const { bytesRead } = await file.read(header, 0, header.length, 0);
+    if (!(await file.stat()).isFile() || bytesRead < header.length || !header.subarray(0, MAGIC.length).equals(MAGIC)) {
+      throw new Error('Invalid encrypted backup header');
+    }
+  } finally {
+    await file.close();
+  }
+}
 
 export function backupKey(value) {
   const key = Buffer.from(value ?? '', 'base64');

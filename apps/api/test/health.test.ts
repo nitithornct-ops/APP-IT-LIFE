@@ -1,5 +1,5 @@
 import type { ApiResponse, HealthResponse } from '@itlife/shared';
-import { describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import app from '../src/index';
 import type { Bindings } from '../src/types';
 
@@ -10,20 +10,22 @@ const testEnv: Bindings = {
   ALLOWED_ORIGINS: 'http://localhost:5173',
   ENVIRONMENT: 'test',
 };
+afterEach(() => vi.restoreAllMocks());
 
 describe('GET /api/v1/health', () => {
   it('returns a safe public readiness envelope', async () => {
+    vi.spyOn(globalThis, 'fetch').mockRejectedValue(new Error('Database unavailable'));
     // testEnv ไม่ได้ชี้ไปยัง Supabase Project จริง — checkDatabase() จึงต้อง error ออกมาเป็น
     // 'error' เสมอ (ไม่ throw/ไม่ค้าง) และ readiness ต้องตอบ 503 เพื่อให้ deploy/load balancer
     // ไม่รับระบบที่ยังใช้ฐานข้อมูลไม่ได้
     const res = await app.request('/api/v1/health', {}, testEnv);
-    expect([200, 503]).toContain(res.status);
+    expect(res.status).toBe(503);
 
     const body = (await res.json()) as ApiResponse<HealthResponse>;
     expect(body.success).toBe(true);
     if (!body.success) throw new Error('expected a success response');
 
-    expect(['ok', 'degraded']).toContain(body.data.status);
+    expect(body.data.status).toBe('degraded');
     expect(body.data.service).toBe('itlife-api');
     expect(body.data.responseTimeMs).toEqual(expect.any(Number));
     expect(body.data).not.toHaveProperty('environment');
@@ -34,6 +36,13 @@ describe('GET /api/v1/health', () => {
     expect(res.headers.get('x-frame-options')).toBe('DENY');
     expect(res.headers.get('content-security-policy')).toContain("default-src 'none'");
   }, 10000);
+
+  it('reports ready only after the database count check succeeds', async () => {
+    vi.spyOn(globalThis, 'fetch').mockResolvedValue(new Response(null, { status: 200, headers: { 'content-range': '0-0/2' } }));
+    const res = await app.request('/api/v1/health', {}, testEnv);
+    expect(res.status).toBe(200);
+    expect((await res.json()).data.status).toBe('ok');
+  });
 
   it('keeps a dependency-free liveness endpoint for process monitoring', async () => {
     const res = await app.request('/api/v1/health/live', {}, testEnv);

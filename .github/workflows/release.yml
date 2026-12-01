@@ -1,6 +1,5 @@
-name: Deploy Production
-
-on:
+name: 02 Release Production
+'on':
   workflow_dispatch:
     inputs:
       confirmation:
@@ -18,25 +17,22 @@ on:
           - fresh-start
         default: fresh-start
       fresh_start_confirm:
-        description: "fresh-start เท่านั้น: พิมพ์ NO-LEGACY-DATA เพื่อประกาศว่ารุ่นนี้ไม่นำเข้าข้อมูลเดิม"
+        description: 'fresh-start เท่านั้น: พิมพ์ NO-LEGACY-DATA เพื่อประกาศว่ารุ่นนี้ไม่นำเข้าข้อมูลเดิม'
         required: false
         default: NO-LEGACY-DATA
       staging_e2e_run_ref:
-        description: "Successful Staging Live E2E run URL/ID for this exact master commit"
+        description: Successful 01 CI and Staging run URL/ID for this exact master commit
         required: true
       attachments_approved:
         description: All attachment migration exceptions were reviewed (ไม่มีผลในโหมด fresh-start)
         required: true
         type: boolean
-
 concurrency:
   group: production-deploy
   cancel-in-progress: false
-
 permissions:
   contents: read
   actions: read
-
 jobs:
   deploy:
     if: github.ref == 'refs/heads/master' && inputs.confirmation == 'DEPLOY'
@@ -82,10 +78,10 @@ jobs:
       GOOGLE_SA_PRIVATE_KEY: ${{ secrets.GOOGLE_SA_PRIVATE_KEY }}
       GOOGLE_DRIVE_FOLDER_ID: ${{ secrets.GOOGLE_DRIVE_FOLDER_ID }}
     steps:
-      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
-      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1
         with:
-          node-version: "22"
+          node-version: '22'
           cache: npm
       - run: npm ci
       - name: Verify Staging Live E2E evidence for this commit
@@ -109,34 +105,52 @@ jobs:
           npm run build
           npm run budget
       - name: Apply reviewed database migrations
-        run: |
-          npx supabase db push --db-url "$SUPABASE_DB_URL" --include-all --dry-run
-          npx supabase db push --db-url "$SUPABASE_DB_URL" --include-all
+        run: |-
+          npx --yes supabase@3.4.0 db push --db-url "$SUPABASE_DB_URL" --include-all --dry-run
+          npx --yes supabase@3.4.0 db push --db-url "$SUPABASE_DB_URL" --include-all --yes
       - name: Verify the database matches this release and Auth is locked down
         run: npm run runtime:gate
       - name: Synchronize Worker secrets
         shell: bash
-        run: |
+        run: >
           printf '%s' "$SUPABASE_URL" | npx wrangler secret put SUPABASE_URL --env production --cwd apps/api
+
           printf '%s' "$SUPABASE_ANON_KEY" | npx wrangler secret put SUPABASE_ANON_KEY --env production --cwd apps/api
-          printf '%s' "$SUPABASE_SERVICE_ROLE_KEY" | npx wrangler secret put SUPABASE_SERVICE_ROLE_KEY --env production --cwd apps/api
+
+          printf '%s' "$SUPABASE_SERVICE_ROLE_KEY" | npx wrangler secret put SUPABASE_SERVICE_ROLE_KEY --env production
+          --cwd apps/api
+
           printf '%s' "$ALLOWED_ORIGINS" | npx wrangler secret put ALLOWED_ORIGINS --env production --cwd apps/api
+
           printf '%s' "$PUBLIC_APP_URL" | npx wrangler secret put PUBLIC_APP_URL --env production --cwd apps/api
-          printf '%s' "$TURNSTILE_SECRET_KEY" | npx wrangler secret put TURNSTILE_SECRET_KEY --env production --cwd apps/api
-          printf '%s' "$TURNSTILE_EXPECTED_HOSTNAME" | npx wrangler secret put TURNSTILE_EXPECTED_HOSTNAME --env production --cwd apps/api
-          printf '%s' "${LINE_LOGIN_ENABLED:-false}" | npx wrangler secret put LINE_LOGIN_ENABLED --env production --cwd apps/api
-          printf '%s' "${NOTIFY_LINE_ENABLED:-false}" | npx wrangler secret put NOTIFY_LINE_ENABLED --env production --cwd apps/api
+
+          printf '%s' "$TURNSTILE_SECRET_KEY" | npx wrangler secret put TURNSTILE_SECRET_KEY --env production --cwd
+          apps/api
+
+          printf '%s' "$TURNSTILE_EXPECTED_HOSTNAME" | npx wrangler secret put TURNSTILE_EXPECTED_HOSTNAME --env
+          production --cwd apps/api
+
+          printf '%s' "${LINE_LOGIN_ENABLED:-false}" | npx wrangler secret put LINE_LOGIN_ENABLED --env production --cwd
+          apps/api
+
+          printf '%s' "${NOTIFY_LINE_ENABLED:-false}" | npx wrangler secret put NOTIFY_LINE_ENABLED --env production
+          --cwd apps/api
+
           if [ "${LINE_LOGIN_ENABLED:-false}" = "true" ]; then
             printf '%s' "$LINE_LOGIN_CHANNEL_ID" | npx wrangler secret put LINE_LOGIN_CHANNEL_ID --env production --cwd apps/api
             printf '%s' "$LINE_LOGIN_CHANNEL_SECRET" | npx wrangler secret put LINE_LOGIN_CHANNEL_SECRET --env production --cwd apps/api
             printf '%s' "$LINE_LOGIN_CALLBACK_URL" | npx wrangler secret put LINE_LOGIN_CALLBACK_URL --env production --cwd apps/api
             printf '%s' "$LINE_SESSION_SECRET" | npx wrangler secret put LINE_SESSION_SECRET --env production --cwd apps/api
           fi
+
           if [ "${NOTIFY_LINE_ENABLED:-false}" = "true" ]; then
             printf '%s' "$LINE_CHANNEL_ACCESS_TOKEN" | npx wrangler secret put LINE_CHANNEL_ACCESS_TOKEN --env production --cwd apps/api
             printf '%s' "$LINE_DEFAULT_TO" | npx wrangler secret put LINE_DEFAULT_TO --env production --cwd apps/api
           fi
-          printf '%s' "${GOOGLE_DRIVE_ENABLED:-false}" | npx wrangler secret put GOOGLE_DRIVE_ENABLED --env production --cwd apps/api
+
+          printf '%s' "${GOOGLE_DRIVE_ENABLED:-false}" | npx wrangler secret put GOOGLE_DRIVE_ENABLED --env production
+          --cwd apps/api
+
           if [ "${GOOGLE_DRIVE_ENABLED:-false}" = "true" ]; then
             printf '%s' "$GOOGLE_SA_CLIENT_EMAIL" | npx wrangler secret put GOOGLE_SA_CLIENT_EMAIL --env production --cwd apps/api
             printf '%s' "$GOOGLE_SA_PRIVATE_KEY" | npx wrangler secret put GOOGLE_SA_PRIVATE_KEY --env production --cwd apps/api

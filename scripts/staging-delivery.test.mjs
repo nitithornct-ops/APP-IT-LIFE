@@ -1,0 +1,56 @@
+import assert from 'node:assert/strict';
+import { test } from 'node:test';
+import { checkStagingSettings } from './check-staging-settings.mjs';
+import { stagingTestFiles } from './prepare-staging-configuration.mjs';
+import { discoverStagingDeployment, verifyStagingPagesProject } from './prepare-staging-deploy.mjs';
+
+const env = {
+  SUPABASE_URL: 'https://stagingfixture.supabase.co', SUPABASE_ANON_KEY: 'fixture-anon', SUPABASE_SERVICE_ROLE_KEY: 'fixture-service',
+  SUPABASE_DB_URL: 'postgresql://postgres.stagingfixture:fixture@aws-0-ap-south-1.pooler.supabase.com:5432/postgres',
+  CLOUDFLARE_API_TOKEN: 'fixture-token-not-real', CLOUDFLARE_ACCOUNT_ID: 'fixture-account',
+  TURNSTILE_SECRET_KEY: 'fixture-turnstile-secret', VITE_TURNSTILE_SITE_KEY: 'fixture-turnstile-site',
+};
+const project = { name: 'app-it-life-staging', production_branch: 'staging', subdomain: 'app-it-life-staging.pages.dev' };
+const json = (result) => new Response(JSON.stringify({ success: true, result }), { status: 200 });
+
+test('configuration reports all missing secret names without revealing values', () => {
+  assert.throws(() => checkStagingSettings({ SUPABASE_ANON_KEY: env.SUPABASE_ANON_KEY }), (error) => {
+    assert.match(error.message, /SUPABASE_URL/); assert.match(error.message, /CLOUDFLARE_API_TOKEN/);
+    assert.doesNotMatch(error.message, /fixture-anon/); return true;
+  });
+  assert.equal(checkStagingSettings(env), true);
+});
+test('configuration rejects a database for a different project', () => {
+  assert.throws(() => checkStagingSettings({ ...env, SUPABASE_URL: 'https://anotherproject.supabase.co' }), /must belong to the project/);
+});
+test('ephemeral configuration uses actual line endings and keeps server credentials out of the web bundle', () => {
+  const files = stagingTestFiles(env);
+  assert.ok(files.api.split('\n').includes('TURNSTILE_SECRET_KEY=fixture-turnstile-secret'));
+  assert.doesNotMatch(files.api, /\\n/);
+  assert.doesNotMatch(files.web, /fixture-service|fixture-turnstile-secret/);
+  assert.match(files.api, /NOTIFY_LINE_ENABLED=false\n/);
+  assert.throws(() => stagingTestFiles({ ...env, SUPABASE_ANON_KEY: 'bad\nvalue' }), /SUPABASE_ANON_KEY/);
+});
+test('existing staging projects are discovered without creating or changing resources', async () => {
+  let commands = 0;
+  const config = await discoverStagingDeployment(env, async (url) => url.endsWith('/workers/subdomain') ? json({ subdomain: 'fixture-account' }) : json(project), async () => { commands++; });
+  assert.equal(commands, 0); assert.equal(config.webOrigin, 'https://app-it-life-staging.pages.dev');
+  assert.equal(config.apiOrigin, 'https://itlife-api-staging.fixture-account.workers.dev');
+});
+test('a missing Pages project is created only for the staging branch', async () => {
+  let created = false;
+  const config = await discoverStagingDeployment(env, async (url) => {
+    if (url.endsWith('/workers/subdomain')) return json({ subdomain: 'fixture-account' });
+    return created ? json(project) : new Response('', { status: 404 });
+  }, async (args) => { assert.deepEqual(args, ['pages','project','create','app-it-life-staging','--production-branch','staging']); created = true; });
+  assert.equal(config.projectName, 'app-it-life-staging');
+});
+test('a production Pages branch or name cannot be selected for staging', async () => {
+  assert.throws(() => verifyStagingPagesProject({ ...project, production_branch: 'master' }, project.name), /must be the selected staging project/);
+  await assert.rejects(discoverStagingDeployment({ ...env, STAGING_PAGES_PROJECT: 'app-production' }, async () => { assert.fail('must reject before network'); }), /must end in -staging/);
+});
+test('Cloudflare errors do not expose the API token', async () => {
+  await assert.rejects(discoverStagingDeployment(env, async () => new Response('', { status: 403 })), (error) => {
+    assert.match(error.message, /HTTP 403/); assert.doesNotMatch(error.message, /fixture-token-not-real/); return true;
+  });
+});
