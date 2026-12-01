@@ -5,6 +5,7 @@ import { requireAuth } from '../middleware/auth';
 import { requireAnyPermission, requirePermission } from '../middleware/permission';
 import { loadAuditSnapshot, writeAuditLog } from '../services/auditService';
 import { sendNotification } from '../services/notificationService';
+import { personnelMutationFailure } from '../services/personnelService';
 import type { AppEnv } from '../types';
 import { dbFailJson } from '../utils/dbError';
 import { fail, ok } from '../utils/response';
@@ -290,16 +291,16 @@ rolesRoute.post(
     const staleChange = body.changes.some((change) => (currentEffectByPermissionId.get(change.permissionId) ?? 'none') !== change.from);
     if (staleChange) return c.json(fail(reqId, 'ROLE_PERMISSION_REQUEST_STALE', 'Role ถูกเปลี่ยนแปลงระหว่างที่เปิดหน้า กรุณาโหลดข้อมูลใหม่แล้วตรวจสอบอีกครั้ง'), 409);
 
-    const { data, error } = await admin.from('role_permission_change_requests').insert({
-      role_id: roleId,
-      base_version: role.version,
-      requested_by: actorId,
-      approver_id: body.approverId,
-      proposed_permissions: body.permissions.map((item) => ({ permission_id: item.permissionId, effect: item.effect })),
-      changes: body.changes.map((change) => ({ permission_id: change.permissionId, permission_key: change.permissionKey, from: change.from, to: change.to, is_privileged: change.isPrivileged })),
-      reason: body.reason,
-    }).select('*').single();
-    if (error) return dbFailJson(c, 'ROLE_PERMISSION_REQUEST_CREATE_FAILED', error);
+    const { data, error } = await admin.rpc('request_role_permission_change', {
+      role_id_input: roleId,
+      base_version_input: role.version,
+      actor_id_input: actorId,
+      approver_id_input: body.approverId,
+      permissions_input: body.permissions,
+      changes_input: body.changes.map((change) => ({ permission_id: change.permissionId, permission_key: change.permissionKey, from: change.from, to: change.to, is_privileged: change.isPrivileged })),
+      reason_input: body.reason,
+    });
+    if (error) return personnelMutationFailure(c, 'ROLE_PERMISSION_REQUEST_CREATE_FAILED', error);
 
     await writeAuditLog(c.env, {
       actorId,
@@ -418,7 +419,9 @@ rolesRoute.put(
       actor_id_input: actorId,
       change_summary_input: 'แก้ไข Permission Matrix',
     });
-    if (error) return roleMutationFailure(c, 'ROLE_PERMISSIONS_SAVE_FAILED', error);
+    if (error) return error.message?.includes('ROLE_PERMISSION_APPROVAL_REQUIRED')
+      ? personnelMutationFailure(c, 'ROLE_PERMISSIONS_SAVE_FAILED', error)
+      : roleMutationFailure(c, 'ROLE_PERMISSIONS_SAVE_FAILED', error);
 
     await writeAuditLog(c.env, {
       actorId,

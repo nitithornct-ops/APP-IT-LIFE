@@ -54,13 +54,27 @@ export const createAssetSchema = z.object({
 });
 export type CreateAssetInput = z.infer<typeof createAssetSchema>;
 
-export const updateAssetSchema = partialObject(createAssetSchema);
+export const updateAssetSchema = partialObject(createAssetSchema).extend({
+  categoryId: z.string().guid().nullable().optional(),
+  vendorId: z.union([z.string().guid(), z.literal(''), z.null()]).optional(),
+  contractId: z.union([z.string().guid(), z.literal(''), z.null()]).optional(),
+  assetModelCatalogId: z.union([z.string().guid(), z.literal(''), z.null()]).optional(),
+  parentAssetId: z.union([z.string().guid(), z.literal(''), z.null()]).optional(),
+  price: z.number().nonnegative().nullable().optional(),
+  usefulLifeYears: z.number().int().positive().max(50).nullable().optional(),
+  depreciationRate: z.number().nonnegative().max(100).nullable().optional(),
+  criticality: z.enum(ASSET_CRITICALITIES).nullable().optional(),
+});
 export type UpdateAssetInput = z.infer<typeof updateAssetSchema>;
 
 export const listAssetsQuerySchema = listQuerySchema.extend({
   search: z.string().trim().max(200).optional(),
   status: z.string().trim().max(60).optional(),
   categoryId: z.string().guid().optional(),
+  departmentId: z.string().guid().optional(),
+  ownerEmployeeId: z.union([z.string().guid(), z.literal('unassigned')]).optional(),
+  location: z.string().trim().max(120).optional(),
+  warranty: z.enum(['expiring', 'expired', 'none']).optional(),
 });
 export type ListAssetsQuery = z.infer<typeof listAssetsQuerySchema>;
 
@@ -96,9 +110,15 @@ export type AssetLoanCreateInput = z.infer<typeof assetLoanCreateSchema>;
 
 export const setAssetStatusSchema = z.object({
   status: z.enum(ASSET_STATUSES),
-  remark: z.string().trim().max(200).optional(),
+  remark: z.string().trim().max(500).optional(),
+}).superRefine((value, ctx) => {
+  if (['จำหน่าย/เลิกใช้', 'สูญหาย'].includes(value.status) && !value.remark) {
+    ctx.addIssue({ code: 'custom', path: ['remark'], message: 'กรุณาระบุเหตุผลการจำหน่ายหรือสูญหาย' });
+  }
 });
 export type SetAssetStatusInput = z.infer<typeof setAssetStatusSchema>;
+
+export const disposeAssetSchema = z.object({ notes: z.string().trim().min(1, 'กรุณาระบุเหตุผลการจำหน่าย').max(500) });
 
 export const updateAssetPatchSchema = z.object({
   patchStatus: z.string().trim().max(60),

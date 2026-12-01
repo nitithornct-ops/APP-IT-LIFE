@@ -1,4 +1,5 @@
 import { zValidator } from '@hono/zod-validator';
+import { toBangkokDateTimeInput } from '@itlife/shared';
 import { Hono } from 'hono';
 import { createAdminClient } from '../lib/supabase';
 import { requireAuth } from '../middleware/auth';
@@ -8,6 +9,7 @@ import type { AppEnv } from '../types';
 import { paginationRange, toPaginatedData } from '../utils/pagination';
 import { dbFailJson } from '../utils/dbError';
 import { fail, ok } from '../utils/response';
+import { textSearchFilter } from '../utils/searchFilter';
 import { zodValidationHook } from '../utils/validation';
 import { createServiceCatalogSchema, listServiceCatalogQuerySchema, updateServiceCatalogSchema } from '../validators/serviceCatalog';
 
@@ -22,24 +24,27 @@ serviceCatalogRoute.use('*', requireAuth);
 serviceCatalogRoute.get('/', zValidator('query', listServiceCatalogQuerySchema, zodValidationHook), async (c) => {
   const supabase = c.get('supabase');
   const reqId = c.get('requestId');
-  const { page, pageSize, status } = c.req.valid('query');
+  const { page, pageSize, status, available, search, category, sort } = c.req.valid('query');
 
   const { data: canManage } = await supabase.rpc('has_permission', { permission_key_input: 'service_catalog.manage' });
 
   let query = supabase
     .from('service_catalog')
     .select('*', { count: 'exact' })
-    .order('service_name', { ascending: true })
+    .order(sort === 'newest' ? 'created_at' : 'service_name', { ascending: sort !== 'newest' })
+    .order('id', { ascending: sort !== 'newest' })
     .range(...paginationRange(page, pageSize));
 
   // ผู้ใช้ทั่วไป (ไม่มี service_catalog.manage) เห็นเฉพาะบริการที่เปิดใช้งานจริงเสมอ ไม่ว่า query
   // จะขอ status อื่นมาหรือไม่ — RLS อนุญาตอ่านทุกแถว (จำเป็นสำหรับหน้าจัดการของแอดมิน) จุดนี้จึง
   // เป็นตัวกรองระดับ UX/ธุรกิจ ไม่ใช่ตัวกรองสิทธิ์
-  if (canManage === true) {
+  if (canManage === true && available !== 'true') {
     if (status) query = query.eq('status', status);
   } else {
-    query = query.eq('status', 'active').lte('effective_date', new Date().toISOString().slice(0, 10));
+    query = query.eq('status', 'active').lte('effective_date', toBangkokDateTimeInput(new Date()).slice(0, 10));
   }
+  if (category) query = query.eq('category', category);
+  if (search) query = query.or(textSearchFilter(['service_code', 'service_name', 'description', 'category'], search));
 
   const { data, count, error } = await query;
   if (error) {
@@ -68,6 +73,14 @@ serviceCatalogRoute.get('/', zValidator('query', listServiceCatalogQuerySchema, 
     return { ...item, suggested_knowledge: [...configured, ...linkedArticles.filter((entry) => !seen.has(`${entry.articleId}:${entry.title}`))] };
   });
   return c.json(ok(reqId, toPaginatedData(enriched, count, page, pageSize)));
+});
+
+serviceCatalogRoute.get('/categories', async (c) => {
+  const { data, error } = await c.get('supabase').rpc('service_catalog_categories', {
+    available_only: c.req.query('available') !== 'false',
+  });
+  if (error) return dbFailJson(c, 'SERVICE_CATALOG_CATEGORIES_FAILED', error);
+  return c.json(ok(c.get('requestId'), (data ?? []).map((row: { category: string }) => row.category)));
 });
 
 serviceCatalogRoute.get('/owners', requirePermission('service_catalog.manage'), async (c) => {

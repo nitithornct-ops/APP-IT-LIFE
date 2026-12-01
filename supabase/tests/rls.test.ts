@@ -2100,8 +2100,8 @@ describe('role management RLS', () => {
   it('blocks removing the last active super_admin (last-admin guard)', async () => {
     // ปิดใช้งาน super_admin คนที่ 2 ก่อน เพื่อให้ SUPER_ADMIN_ID เหลือเป็นคนสุดท้ายที่ Active
     await asServiceRole(db, async () => {
-      await db.query(`update public.profiles set status = 'inactive' where id = $1`, [SUPER_ADMIN_ID]);
       await db.query(`update public.profiles set status = 'active' where id = $1`, [SECOND_SUPER_ADMIN_ID]);
+      await db.query(`update public.profiles set status = 'inactive' where id = $1`, [SUPER_ADMIN_ID]);
       await db.query(`update public.profiles set status = 'active' where id = $1`, [SUPER_ADMIN_ID]);
       await db.query(`update public.profiles set status = 'inactive' where id = $1`, [SECOND_SUPER_ADMIN_ID]);
     });
@@ -2114,6 +2114,6 @@ describe('role management RLS', () => {
           [SUPER_ADMIN_ID],
         );
       }),
-    ).rejects.toThrow(/last-admin guard/);
+    ).rejects.toThrow(/LAST_SUPER_ADMIN/);
   });
 });

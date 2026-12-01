@@ -3,6 +3,7 @@ import type { Context } from 'hono';
 import { Hono } from 'hono';
 import { z } from 'zod';
 import { createAdminClient } from '../lib/supabase';
+import { dispatchAccountAuthSync, personnelMutationFailure } from '../services/personnelService';
 import { requireAuth } from '../middleware/auth';
 import { requireAnyPermission, requirePermission } from '../middleware/permission';
 import { writeAuditLog } from '../services/auditService';
@@ -141,7 +142,7 @@ accessRequestsRoute.get('/:id', async (c) => {
     .maybeSingle();
 
   if (error) {
-    return c.json(fail(reqId, 'ACCESS_REQUEST_LOAD_FAILED', 'ดึงข้อมูลคำขอสิทธิ์ไม่สำเร็จ'), 400);
+    return dbFailJson(c, 'ACCESS_REQUEST_LOAD_FAILED', error);
   }
   if (!data) {
     return c.json(fail(reqId, 'ACCESS_REQUEST_NOT_FOUND', 'ไม่พบคำขอสิทธิ์นี้ หรือท่านไม่มีสิทธิ์เข้าถึง'), 404);
@@ -368,127 +369,21 @@ accessRequestsRoute.post(
   requirePermission('access_request.process'),
   zValidator('json', processAccessRequestSchema, zodValidationHook),
   async (c) => {
-    const supabase = c.get('supabase');
     const reqId = c.get('requestId');
-    const actorId = c.get('userId');
-    const id = c.req.param('id');
     const body = c.req.valid('json');
-
-    const { data: current, error: currentError } = await supabase.from('access_requests').select('*').eq('id', id).maybeSingle();
-    if (currentError || !current) {
-      return c.json(fail(reqId, 'ACCESS_REQUEST_NOT_FOUND', 'ไม่พบคำขอสิทธิ์นี้ หรือท่านไม่มีสิทธิ์เข้าถึง'), 404);
-    }
-    if (current.status !== STATUS.PENDING_IT) {
-      return c.json(fail(reqId, 'ACCESS_REQUEST_NOT_PENDING_IT', 'คำขอนี้ยังไม่ผ่านการอนุมัติ'), 400);
-    }
-    const approvedBy = current.approved_by ?? current.approver_id;
-    if (approvedBy === actorId) {
-      return c.json(fail(reqId, 'PERMISSION_DENIED', 'ผู้อนุมัติไม่สามารถเป็นผู้ดำเนินการให้สิทธิ์รายการเดียวกันได้'), 403);
-    }
-
-    const subjectUserId = current.subject_user_id ?? current.requester_id;
-
-    if (body.success && current.request_type !== REQUEST_TYPE_REVOKE) {
-      let duplicateQuery = supabase
-        .from('user_access_registry')
-        .select('id', { count: 'exact', head: true })
-        .eq('user_id', subjectUserId)
-        .eq('status', 'active');
-      duplicateQuery = current.access_item_id
-        ? duplicateQuery.eq('access_item_id', current.access_item_id)
-        : duplicateQuery.eq('system_id', current.system_id).eq('access_level', current.access_level);
-      const { count: duplicateCount } = await duplicateQuery;
-      if ((duplicateCount ?? 0) > 0) {
-        return c.json(fail(reqId, 'ACCESS_ALREADY_GRANTED', 'ผู้ใช้นี้มีสิทธิ์ระดับเดียวกันในระบบงานนี้อยู่แล้ว'), 400);
-      }
-    }
-
-    const now = new Date().toISOString();
-    const { data: updated, error } = await supabase
-      .from('access_requests')
-      .update({
-        it_handler_id: actorId,
-        it_action_at: now,
-        it_success: body.success,
-        it_comment: body.comment ?? null,
-        evidence_after_grant: body.evidence ?? null,
-        status: body.success ? STATUS.DONE : STATUS.PENDING_IT,
-        review_due: body.success && current.request_type !== REQUEST_TYPE_REVOKE ? reviewDueIso(current.expires_at) : null,
-        updated_by: actorId,
-      })
-      .eq('id', id)
-      .select()
-      .single();
-
+    const { data, error } = await c.get('supabase').rpc('process_access_request_atomic', {
+      access_request_id_input: c.req.param('id'), success_input: body.success,
+      comment_input: body.comment ?? null, evidence_input: body.evidence ?? null, request_id_input: reqId,
+    });
     if (error) {
+      if (error.message === 'ACCESS_REQUEST_NOT_FOUND') return c.json(fail(reqId, 'ACCESS_REQUEST_NOT_FOUND', 'ไม่พบคำขอสิทธิ์นี้ หรือท่านไม่มีสิทธิ์เข้าถึง'), 404);
+      if (error.message === 'ACCESS_REQUEST_NOT_PENDING_IT') return c.json(fail(reqId, 'ACCESS_REQUEST_NOT_PENDING_IT', 'สถานะคำขอเปลี่ยนไปแล้ว กรุณาโหลดข้อมูลล่าสุด'), 409);
+      if (error.message === 'ACCESS_ALREADY_GRANTED') return c.json(fail(reqId, 'ACCESS_ALREADY_GRANTED', 'ผู้ใช้นี้มีสิทธิ์ระดับเดียวกันหรือมีสิทธิ์ที่กำหนดวันเริ่มไว้แล้ว'), 409);
+      if (error.message === 'ACCESS_REQUEST_SOD_APPROVER_OPERATOR') return c.json(fail(reqId, 'PERMISSION_DENIED', 'ผู้อนุมัติไม่สามารถเป็นผู้ดำเนินการให้สิทธิ์รายการเดียวกันได้'), 403);
       return dbFailJson(c, 'ACCESS_REQUEST_PROCESS_FAILED', error);
     }
-
-    if (body.success) {
-      if (current.request_type === REQUEST_TYPE_REVOKE) {
-        const revokeQuery = current.access_item_id
-          ? supabase
-            .from('user_access_registry')
-            .update({ status: 'revoked', notes: `เพิกถอนตามคำขอ ${id}`, updated_by: actorId })
-            .eq('user_id', subjectUserId)
-            .eq('access_item_id', current.access_item_id)
-            .eq('status', 'active')
-          : supabase
-            .from('user_access_registry')
-            .update({ status: 'revoked', notes: `เพิกถอนตามคำขอ ${id}`, updated_by: actorId })
-            .eq('user_id', subjectUserId)
-            .eq('system_id', current.system_id)
-            .eq('status', 'active');
-        const { error: revokeError } = await revokeQuery;
-        if (revokeError) return dbFailJson(c, 'ACCESS_REGISTRY_REVOKE_FAILED', revokeError);
-      } else {
-        const { error: grantError } = await supabase.from('user_access_registry').insert({
-          user_id: subjectUserId,
-          system_id: current.system_id,
-          access_item_id: current.access_item_id,
-          access_level: current.access_level,
-          permission_actions: current.requested_actions ?? [],
-          temporary_access: current.temporary_access,
-          start_at: current.start_at,
-          expires_at: current.expires_at,
-          data_classification: current.data_classification,
-          privileged_access: current.privileged_access,
-          business_reason: current.business_reason ?? current.reason,
-          system_owner_id: current.system_owner_id,
-          approved_by: approvedBy,
-          lifecycle_event: current.lifecycle_event,
-          evidence_after_grant: body.evidence ?? null,
-          granted_by: actorId,
-          grant_date: now,
-          last_review_date: now,
-          next_review_due: reviewDueIso(current.expires_at),
-          status: current.start_at && new Date(current.start_at) > new Date() ? 'scheduled' : 'active',
-          source_request_id: id,
-          created_by: actorId,
-        });
-        if (grantError) return dbFailJson(c, 'ACCESS_REGISTRY_GRANT_FAILED', grantError);
-      }
-    }
-
-    await writeAuditLog(c.env, {
-      actorId,
-      actorEmail: c.get('userEmail'),
-      action: 'IT_PROCESS',
-      module: 'access_request',
-      targetTable: 'access_requests',
-      targetId: id,
-      detail: body,
-      requestId: reqId,
-    });
-
-    await sendNotification(c.env, {
-      recipientId: current.requester_id,
-      type: body.success ? 'access_request_completed' : 'access_request_failed',
-      title: `คำขอสิทธิ์ ${body.success ? 'ดำเนินการเสร็จสิ้น' : 'ดำเนินการไม่สำเร็จ'}`,
-      link: `/access-requests/${id}`,
-    });
-
-    return c.json(ok(reqId, updated));
+    const result = data as { request: { requester_id: string }; replayed: boolean };
+    return c.json(ok(reqId, result.request));
   },
 );
 
@@ -648,6 +543,24 @@ accessRegistryRoute.get('/', requireAnyPermission(['access_request.view', 'acces
   return c.json(ok(reqId, (data ?? []).map((row) => ({ ...row, access_control_item: row.access_control_item ?? items.get(String(row.access_item_id)) ?? null }))));
 });
 
+accessRegistryRoute.get('/:id', requireAnyPermission(['access_request.view', 'access_registry.manage', 'access_registry.review', 'audit.view']), zValidator('param', z.object({ id: z.string().uuid() }), zodValidationHook), async (c) => {
+  const reqId = c.get('requestId');
+  const { id } = c.req.valid('param');
+  const { data, error } = await c.get('supabase').from('user_access_registry')
+    .select('id,user_id,system_id,access_level,access_item_id,permission_actions,temporary_access,start_at,expires_at,data_classification,privileged_access,business_reason,system_owner_id,approved_by,lifecycle_event,evidence_after_grant,grant_date,last_review_date,next_review_due,status,notes,access_systems(name),access_control_item:access_control_items!user_access_registry_access_item_id_fkey(kind,code,name),user:profiles!user_access_registry_user_id_fkey(full_name,email),system_owner:profiles!user_access_registry_system_owner_id_fkey(full_name,email),approver:profiles!user_access_registry_approved_by_fkey(full_name,email),operator:profiles!user_access_registry_granted_by_fkey(full_name,email)')
+    .eq('id', id).maybeSingle();
+  if (error) return dbFailJson(c, 'ACCESS_REGISTRY_DETAIL_FAILED', error, 'โหลดรายละเอียดสิทธิ์ไม่สำเร็จ');
+  if (!data) return c.json(fail(reqId, 'ACCESS_REGISTRY_NOT_FOUND', 'ไม่พบรายการสิทธิ์ที่ระบุหรือไม่มีสิทธิ์เข้าถึง'), 404);
+  let accessItem: { kind: string; code: string; name: string } | null = Array.isArray(data.access_control_item) ? data.access_control_item[0] ?? null : data.access_control_item ?? null;
+  if (!accessItem && data.access_item_id) {
+    // Same display-only fallback as the list, after the record has passed the user's RLS.
+    const item = await createAdminClient(c.env).from('access_control_items').select('kind,code,name').eq('id', data.access_item_id).maybeSingle();
+    if (item.error) return dbFailJson(c, 'ACCESS_REGISTRY_ITEMS_FAILED', item.error, 'โหลดรายการสิทธิ์ในทะเบียนไม่สำเร็จ');
+    accessItem = item.data;
+  }
+  return c.json(ok(reqId, { ...data, access_control_item: accessItem }));
+});
+
 accessRegistryRoute.post('/:id/review', requirePermission('access_registry.manage'), async (c) => {
   const supabase = c.get('supabase');
   const reqId = c.get('requestId');
@@ -738,9 +651,8 @@ accessRegistryRoute.post(
     const body = c.req.valid('json');
     const admin = createAdminClient(c.env);
 
-    const { error: authStatusError } = await admin.auth.admin.updateUserById(body.userId, { ban_duration: '876000h' });
-    if (authStatusError) {
-      return c.json(fail(reqId, 'EMPLOYEE_AUTH_DEACTIVATE_FAILED', 'ระงับบัญชีเข้าสู่ระบบไม่สำเร็จ'), 502);
+    if (body.userId === actorId) {
+      return c.json(fail(reqId, 'USER_SELF_DEACTIVATE_FORBIDDEN', 'ไม่สามารถระงับบัญชีที่กำลังใช้งานอยู่ได้'), 409);
     }
 
     const { data: deactivationResult, error: deactivationError } = await admin.rpc('deactivate_user_access', {
@@ -751,11 +663,15 @@ accessRegistryRoute.post(
       request_id_input: reqId,
     });
     if (deactivationError) {
-      const rollback = await admin.auth.admin.updateUserById(body.userId, { ban_duration: 'none' });
-      if (rollback.error) {
-        console.error(JSON.stringify({ requestId: reqId, code: 'EMPLOYEE_AUTH_DEACTIVATE_ROLLBACK_FAILED', targetId: body.userId }));
-      }
-      return dbFailJson(c, 'EMPLOYEE_DEACTIVATE_FAILED', deactivationError);
+      return personnelMutationFailure(c, 'EMPLOYEE_DEACTIVATE_FAILED', deactivationError);
+    }
+
+    let authSyncPending = false;
+    try {
+      const sync = await dispatchAccountAuthSync(c.env, body.userId);
+      authSyncPending = sync.failed > 0;
+    } catch {
+      authSyncPending = true;
     }
 
     const suspendedCount = Number(
@@ -767,6 +683,6 @@ accessRegistryRoute.post(
       title: `ระงับสิทธิ์ผู้พ้นสภาพ (${suspendedCount} รายการ)`,
     });
 
-    return c.json(ok(reqId, { deactivated: true, suspendedCount }));
+    return c.json(ok(reqId, { deactivated: true, suspendedCount, authSyncPending }));
   },
 );

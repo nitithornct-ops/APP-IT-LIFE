@@ -129,9 +129,16 @@ test('live API covers all active Governance surfaces, workflows and RBAC', async
   const evidenceExport = await api<{ csv: string }>(auditorToken, '/governance/evidence/exports/csv', { method: 'POST' });
   expect(evidenceExport.csv).toContain('CTL-LEGAL-01');
 
-  const operations = await api<{ records: Array<{ id: string; entity: string }> }>(adminToken, '/governance/operations');
-  const retentionEntry = operations.records.find((record) => record.entity === 'retention-runs');
-  const healthEntry = operations.records.find((record) => record.entity === 'operational-checks');
+  type OperationsPage = { records: Array<{ id: string; entity: string }>; pagination: { total: number; pageSize: number } };
+  const operations = await api<OperationsPage>(adminToken, '/governance/operations?page=1');
+  let retentionEntry = operations.records.find((record) => record.entity === 'retention-runs');
+  let healthEntry = operations.records.find((record) => record.entity === 'operational-checks');
+  const pageCount = Math.ceil(operations.pagination.total / operations.pagination.pageSize);
+  for (let pageNumber = 2; pageNumber <= pageCount && (!retentionEntry || !healthEntry); pageNumber++) {
+    const next = await api<OperationsPage>(adminToken, `/governance/operations?page=${pageNumber}`);
+    retentionEntry ??= next.records.find((record) => record.entity === 'retention-runs');
+    healthEntry ??= next.records.find((record) => record.entity === 'operational-checks');
+  }
   expect(retentionEntry && healthEntry).toBeTruthy();
   await api(adminToken, `/governance/operations/retention-runs/${retentionEntry!.id}/actions/retention-preview`, { method: 'POST', body: '{}' });
   await api(adminToken, `/governance/operations/operational-checks/${healthEntry!.id}/actions/health-check`, { method: 'POST', body: '{}' });

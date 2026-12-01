@@ -1,32 +1,24 @@
-# Production Deployment Runbook
+# Deployment Runbook
 
-> Current release choice: `fresh-start`. This release does not import legacy data; the production workflow starts with empty application data and still requires a real `migration_approval_ref` plus the protected `production` environment approval. Do not create a rehearsal report unless a real legacy import is planned.
+Current workflow entry points and staging setup: [workflows.md](workflows.md).
+
+> The current migration mode is `fresh-start`: it skips legacy import and does not reset or delete an existing database. Production remains a separate manual deployment after successful CI and staging evidence.
 
 เอกสารนี้เป็น gate สำหรับ Production ของ LIFE IT Smart Service Center การ deploy จริงทำผ่าน
-GitHub Actions workflow `Deploy Production` จาก branch `master` เท่านั้น และต้องใช้ GitHub
+GitHub Actions workflow `02 Release Production` จาก branch `master` เท่านั้น และต้องใช้ GitHub
 Environment ชื่อ `production` ที่กำหนด required reviewers ไว้แล้ว
 
 ## 1. สิ่งที่ต้องผ่านก่อนเริ่ม
 
-- PR Checks บน commit เดียวกับที่จะ deploy ต้องผ่านทั้งหมด: typecheck, lint, unit tests, build,
+- CI checks บน commit เดียวกับที่จะ deploy ต้องผ่านทั้งหมด: typecheck, lint, unit tests, build,
   production dependency audit, browser smoke test และ migration dry-run
-- Workflow `Staging Live E2E` ต้องผ่านครบทุก live suite บน Supabase staging และต้องเก็บ URL/run ID
-  ไว้เป็น `staging_e2e_run_ref` โดย run ต้องเป็น workflow `.github/workflows/staging-e2e.yml`, สำเร็จบน
+- Workflow `01 CI and Staging` ต้องผ่านครบทุก live suite บน Supabase staging และต้องเก็บ URL/run ID
+  ไว้เป็น `staging_e2e_run_ref` โดย run ต้องเป็น workflow `.github/workflows/delivery.yml`, สำเร็จบน
   `master` commit SHA เดียวกับที่จะ deploy และอายุไม่เกิน 72 ชั่วโมง ระบบจะตรวจผ่าน GitHub API ก่อน deploy
 
-### 1.0 เลือก `staging_e2e_mode`
+### 1.0 Staging evidence
 
-**`verified`** (ค่าเริ่มต้น) — ตามเงื่อนไขข้างบนทุกข้อ ใช้กับทุกรุ่นตามปกติ
-
-**`deferred`** — ใช้ได้เฉพาะเมื่อ environment `staging` ยังตั้งค่าไม่ครบจน Staging Live E2E รันไม่ได้เลย
-
-- ต้องกรอก `staging_e2e_defer_confirm` เป็น `NO-STAGING-EVIDENCE` และยังบังคับ `migration_approval_ref`
-  เหมือนเดิม เพื่อให้ย้อนตรวจได้ว่าใครสั่งเลื่อนและอ้างอิงเอกสารใด
-- ปล่อย `staging_e2e_run_ref` ว่างไว้ — ด่าน `npm run predeploy` รับคำประกาศแทนเลข run ในโหมดนี้
-- ด่านจะพิมพ์ `::warning` ติดไว้ในหน้า run ว่า commit นี้ขึ้น Production โดยไม่มีหลักฐาน E2E
-- **สิ่งที่แลกไป:** ไม่มีอะไรยืนยันว่า flow จริง (login/MFA, ticket, vendor portal, report) ยังทำงาน
-  บนข้อมูลจริง — regression จะถูกพบที่ Production เท่านั้น ต้องเฝ้า smoke test ในข้อ 4 ให้ครบ
-- เมื่อตั้งค่า staging ครบแล้วให้กลับไปใช้ `verified` ทันที โหมดนี้ไม่ใช่ค่าปกติของโครงการ
+The production workflow uses verified delivery evidence. CI, all live tests, and the hosted staging deployment must pass for the exact master commit. Missing or skipped jobs are rejected.
 
 ### 1.1 เลือก `migration_mode` ให้ตรงกับรุ่นที่ปล่อย
 
@@ -69,10 +61,7 @@ Environment ชื่อ `production` ที่กำหนด required reviewer
   บัญชี LINE สถานะ `Active`; เหตุการณ์ Ticket ที่มี Flex Message เฉพาะทางจะกันการส่งซ้ำไว้แล้ว
   ข้อความตอบกลับของผู้ใช้ยังเข้าสู่ LINE OA Manager ตามการตั้งค่า Chat เดิม
 
-Environment `staging` ต้องมี Supabase keys, อีเมล UAT ของ Requester/Technician/Approver/Manager/Admin,
-TOTP secret ของ Technician/Approver/Manager/Admin และ `UAT_VENDOR_CODE`, `UAT_VENDOR_EMAIL`,
-`UAT_VENDOR_PASSWORD` ให้ครบ ส่วนข้อมูล Ticket สำหรับทดสอบจะถูกสร้างและล้างในแต่ละรอบ หากขาด
-credential/secret ใด หรือมี test ถูก skip แม้แต่รายการเดียว Staging Live E2E จะ fail แทนการแสดงผลเขียว
+Environment `staging` uses the six secrets listed in [workflows.md](workflows.md). Live suites provision and clean disposable accounts; permanent UAT credentials are not required.
 
 Supabase Auth ต้องปิด public sign-up, ตั้ง Site URL/redirect URL เป็น Production, ตั้ง SMTP และสร้าง
 ผู้ดูแลระบบคนแรกด้วย `scripts/bootstrap-admin.mjs` ผ่านช่องทางที่ควบคุมสิทธิ์
@@ -145,9 +134,9 @@ R2 ยังเป็นที่เก็บสำเนาหลัก ขั�
 
 ## 3. ลำดับ deploy
 
-รวมงาน `Verify Production Config` เข้า `Deploy Production` แล้ว: workflow จะตรวจ Cloudflare access,
+รวมงาน `Verify Production Config` เข้า `02 Release Production` แล้ว: workflow จะตรวจ Cloudflare access,
 Pages project, production branch และ hostname ก่อนเปลี่ยนฐานข้อมูลหรือ Worker ทุกครั้ง
-จึงไม่ต้องรัน workflow ตรวจ config แยกอีก ส่วน PR Checks, Staging Live E2E, CodeQL,
+จึงไม่ต้องรัน workflow ตรวจ config แยกอีก ส่วน CI checks, 01 CI and Staging, CodeQL,
 Backup และ Production Health Monitor ยังใช้งานและเก็บไว้
 
 Backup เก็บ archive ที่เข้ารหัส AES-256-GCM เป็น GitHub Actions artifact อายุ 90 วัน
@@ -161,10 +150,10 @@ workflow จะเก็บสำเนาเข้ารหัสใน GitHub 
 โดยส่งคีย์ผ่าน environment `BACKUP_ENCRYPTION_KEY` ห้ามส่งค่าใน command arguments
 จากนั้นตรวจ `gzip -t` และใช้ขั้นตอน restore ใน `docs/rollback.md`
 
-1. เปิด Actions → `Staging Live E2E` และเก็บหลักฐานผลผ่าน
-2. สร้าง backup และบันทึก backup ID/timestamp ลง change ticket — รัน Actions → `Backup` แล้วเก็บชื่อไฟล์
+1. เปิด Actions → `01 CI and Staging` และเก็บหลักฐานผลผ่าน
+2. สร้าง backup และบันทึก backup ID/timestamp ลง change ticket — รัน Actions → `04 Maintenance` → `backup` แล้วเก็บชื่อไฟล์
    `itlife-backup-<เวลา UTC>.tar.gz` ที่ workflow รายงานไว้
-3. เปิด Actions → `Deploy Production` จาก `master`
+3. เปิด Actions → `02 Release Production` จาก `master`
 4. ใส่ `DEPLOY`, migration approval reference, เลือก `migration_mode` (พร้อม `fresh_start_confirm`
    เมื่อเลือก `fresh-start`), Staging E2E reference และยืนยัน attachment review
 5. GitHub Environment reviewer ตรวจ commit SHA, backup และหลักฐานก่อน approve

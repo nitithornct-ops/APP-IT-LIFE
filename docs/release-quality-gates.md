@@ -8,9 +8,9 @@ The repository enforces the following checks before a production release:
 - `npm run test:e2e` runs the local browser regression suite.
 - `npm run audit:prod` rejects known production dependency vulnerabilities.
 
-The Staging Live E2E workflow provisions disposable accounts for requester, technician, approver, manager, administrator, and vendor journeys. It cleans those records up after the serial test suite, so permanent UAT credentials are not required. The workflow still requires the staging Supabase URL, anonymous key, service-role key, and Turnstile test configuration.
+The 01 CI and Staging workflow provisions disposable accounts for requester, technician, approver, manager, administrator, and vendor journeys. It cleans those records up after the serial test suite, so permanent UAT credentials are not required. The workflow still requires the staging Supabase URL, anonymous key, service-role key, and Turnstile test configuration.
 
-The Production Health Monitor runs every 15 minutes and can also be started manually. It verifies the web shell, API liveness, database readiness, and response-time objectives. A failed run opens or updates a GitHub issue titled `[monitor] Production health check failed`; the next successful run closes that issue. The monitor reads repository variables instead of the `production` environment, because that environment requires a reviewer and every scheduled run would otherwise wait for a manual approval.
+The 04 Maintenance workflow runs health checks manually against the selected environment, defaulting to staging. It reports failures in the run without creating or commenting on issues. See [workflows.md](workflows.md).
 
 Required variables:
 
@@ -28,4 +28,4 @@ Optional overrides:
 
 Run the same production probe locally with `npm run health:production` after setting the two required URLs.
 
-Backup and restore workflows are outside these release-quality changes and retain their existing behavior.
+The manual backup operation retains storage/database integrity verification and encrypted recovery archives. Production release evidence is accepted only from delivery.yml after successful CI, all live tests and hosted staging deployment for the exact master SHA.

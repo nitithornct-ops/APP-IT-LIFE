@@ -10,7 +10,7 @@ export const myWorkSnoozeSchema = z.object({
 
 export const myWorkSavedViewSchema = z.object({
   name: z.string().trim().min(1).max(80),
-  scope: z.enum(['all', 'approval', 'assigned', 'personal', 'overdue']).default('all'),
+  scope: z.enum(['all', 'approval', 'assigned', 'personal', 'overdue', 'today']).default('all'),
   sourceKind: z.string().trim().max(60).nullable().optional(),
   sortBy: z.enum(['risk_sla_due', 'due_date']).default('risk_sla_due'),
 });

@@ -1,4 +1,4 @@
-export type FormFieldType = 'text' | 'textarea' | 'number' | 'date' | 'select' | 'checkbox' | 'acknowledgement' | 'signature';
+export type FormFieldType = 'text' | 'textarea' | 'number' | 'date' | 'select' | 'checkbox' | 'acknowledgement' | 'signature' | 'table' | 'image';
 
 export interface FormFieldDefinition {
   key: string;
@@ -38,6 +38,7 @@ export function missingRequiredFields(schema: unknown, values: Record<string, un
     if (!isFieldVisible(field as FormFieldDefinition, values)) return false;
     const value = values[field.key];
     if (field.type === 'checkbox') return value !== true;
+    if (field.type === 'table') return !Array.isArray(value) || !value.some((row) => Array.isArray(row) && row.some((cell) => textValue(cell).trim()));
     return textValue(value).trim().length === 0;
   });
 }

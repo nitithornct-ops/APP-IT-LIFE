@@ -1,0 +1,242 @@
+name: 01 CI and Staging
+'on':
+  pull_request:
+    branches:
+      - master
+  push:
+    branches:
+      - master
+      - codex/workflow-reset-*
+  workflow_dispatch: {}
+permissions:
+  contents: read
+jobs:
+  configuration:
+    if: ${{ github.event_name != 'pull_request' }}
+    runs-on: ubuntu-latest
+    environment: staging
+    timeout-minutes: 5
+    env:
+      SUPABASE_URL: ${{ secrets.SUPABASE_URL }}
+      SUPABASE_ANON_KEY: ${{ secrets.SUPABASE_ANON_KEY }}
+      SUPABASE_SERVICE_ROLE_KEY: ${{ secrets.SUPABASE_SERVICE_ROLE_KEY }}
+      SUPABASE_DB_URL: ${{ secrets.SUPABASE_DB_URL }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1
+        with:
+          node-version: '22'
+          cache: npm
+      - name: Check staging configuration without exposing values
+        run: node scripts/check-staging-settings.mjs --database-only
+  checks:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+      - name: Setup Node.js
+        uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1
+        with:
+          node-version: '22'
+          cache: npm
+      - name: Install dependencies
+        run: npm ci
+      - name: Check for committed secrets/env files
+        run: |
+          if git ls-files | grep -E '(^|/)\.env($|\.[^.]+$)|(^|/)\.dev\.vars$' | grep -v '\.example$'; then
+            echo "::error::พบไฟล์ .env/.dev.vars ถูก commit เข้ามาใน repository ห้าม commit ไฟล์ที่มีค่าจริง"
+            exit 1
+          fi
+          echo "ไม่พบไฟล์ secret ที่ไม่ควร commit"
+      - name: Verify GitHub Actions are SHA-pinned
+        run: npm run actions:gate
+      - name: Typecheck
+        run: npm run typecheck
+      - name: Lint
+        run: npm run lint
+      - name: Test with coverage gates
+        run: npm run test:coverage
+      - name: Build
+        env:
+          VITE_SUPABASE_URL: http://localhost:54321
+          VITE_SUPABASE_ANON_KEY: ci-anon-key-not-a-real-credential
+          VITE_API_BASE_URL: http://localhost:8787
+          VITE_TURNSTILE_SITE_KEY: 1x00000000000000000000AA
+        run: npm run build
+      - name: Enforce build performance budgets
+        run: npm run budget
+      - name: Production dependency audit
+        run: npm run audit:prod
+      - name: Install Chromium and WebKit
+        run: npx playwright install --with-deps chromium webkit
+      - name: Browser smoke test
+        run: npm run test:e2e
+      - name: Upload failed browser evidence
+        if: failure()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        with:
+          name: browser-failure-evidence
+          path: apps/web/test-results/
+          retention-days: 7
+      - name: Migration dry-run gate
+        run: npm run dry-run --workspace=packages/migration
+    name: checks
+    timeout-minutes: 60
+    concurrency:
+      group: ci-${{ github.ref }}
+      cancel-in-progress: true
+  live-e2e:
+    runs-on: ubuntu-latest
+    environment: staging
+    timeout-minutes: 45
+    env:
+      SUPABASE_URL: ${{ secrets.SUPABASE_URL }}
+      SUPABASE_ANON_KEY: ${{ secrets.SUPABASE_ANON_KEY }}
+      SUPABASE_SERVICE_ROLE_KEY: ${{ secrets.SUPABASE_SERVICE_ROLE_KEY }}
+      SUPABASE_DB_URL: ${{ secrets.SUPABASE_DB_URL }}
+      VITE_TURNSTILE_SITE_KEY: 1x00000000000000000000AA
+      TURNSTILE_SECRET_KEY: 1x0000000000000000000000000000000AA
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1
+        with:
+          node-version: '22'
+          cache: npm
+      - run: npm ci
+      - name: Validate staging database target and apply migrations
+        run: |-
+          node scripts/validate-staging-db-url.mjs
+          npx --yes supabase@3.4.0 db push --db-url "$SUPABASE_DB_URL" --include-all --dry-run
+          npx --yes supabase@3.4.0 db push --db-url "$SUPABASE_DB_URL" --include-all --yes
+      - name: Install stable local Worker runtime
+        run: npm install --prefix .e2e-tools --no-save --package-lock=false wrangler@4.113.0
+      - name: Install browser engines
+        run: npx playwright install --with-deps chromium webkit
+      - name: Create temporary staging test configuration
+        run: node scripts/prepare-staging-configuration.mjs
+      - name: Run all live browser and API flows
+        env:
+          LIVE_E2E: '1'
+          LIVE_DASHBOARD_E2E: '1'
+          LIVE_PUBLIC_TRACKING_E2E: '1'
+          LIVE_REPORT_E2E: '1'
+          LIVE_SETTINGS_E2E: '1'
+          LIVE_TASKS_E2E: '1'
+          LIVE_TICKET_ACTIONS_E2E: '1'
+          LIVE_TICKET_FORM_E2E: '1'
+          LIVE_EXTERNAL_UAT_E2E: '1'
+          LIVE_PERSONNEL_E2E: '1'
+          PERSONNEL_TARGET_ENV: staging
+        run: npm run test:e2e --workspace apps/web -- --workers=1
+      - name: Reject skipped browser tests
+        run: node scripts/verify-playwright-no-skips.mjs apps/web/test-results/results.json
+      - name: Verify personnel transaction evidence
+        run: >-
+          node scripts/verify-personnel-e2e.mjs apps/web/test-results/results.json
+          apps/web/test-results/personnel/evidence.json
+      - name: Upload staging verification evidence
+        if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        with:
+          name: staging-e2e-evidence
+          path: |-
+            apps/web/test-results/
+            apps/web/playwright-report/
+          if-no-files-found: warn
+          retention-days: 14
+          overwrite: true
+    name: live-e2e
+    needs:
+      - checks
+      - configuration
+    if: ${{ github.event_name != 'pull_request' }}
+    concurrency:
+      group: staging-live-e2e
+      cancel-in-progress: false
+  deploy-staging:
+    name: deploy-staging
+    needs:
+      - checks
+      - configuration
+      - cloudflare
+      - live-e2e
+    if: ${{ github.event_name != 'pull_request' }}
+    runs-on: ubuntu-latest
+    environment: staging
+    timeout-minutes: 20
+    concurrency:
+      group: staging-hosted-deploy
+      cancel-in-progress: false
+    env:
+      SUPABASE_URL: ${{ secrets.SUPABASE_URL }}
+      SUPABASE_ANON_KEY: ${{ secrets.SUPABASE_ANON_KEY }}
+      SUPABASE_SERVICE_ROLE_KEY: ${{ secrets.SUPABASE_SERVICE_ROLE_KEY }}
+      SUPABASE_DB_URL: ${{ secrets.SUPABASE_DB_URL }}
+      CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+      CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+      VITE_TURNSTILE_SITE_KEY: 1x00000000000000000000AA
+      TURNSTILE_SECRET_KEY: 1x0000000000000000000000000000000AA
+      STAGING_PAGES_PROJECT: ${{ vars.STAGING_PAGES_PROJECT || 'app-it-life-staging' }}
+      VITE_SUPABASE_URL: ${{ secrets.SUPABASE_URL }}
+      VITE_SUPABASE_ANON_KEY: ${{ secrets.SUPABASE_ANON_KEY }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1
+        with:
+          node-version: '22'
+          cache: npm
+      - run: npm ci
+      - name: Prepare the isolated Cloudflare staging project
+        run: node scripts/prepare-staging-deploy.mjs
+      - name: Deploy staging API with its secrets
+        run: >-
+          npx wrangler deploy --env staging --cwd apps/api --secrets-file "$RUNNER_TEMP/staging-worker-secrets.json"
+          --tag "$GITHUB_SHA" --message "Staging $GITHUB_SHA"
+      - name: Build staging web
+        env:
+          VITE_API_BASE_URL: ${{ env.STAGING_API_URL }}
+        run: npm run build --workspace=apps/web
+      - name: Deploy staging web
+        run: >-
+          npx wrangler pages deploy apps/web/dist --project-name "$STAGING_PAGES_PROJECT" --branch staging --commit-hash
+          "$GITHUB_SHA" --commit-message "Staging deployment" --commit-dirty=false
+      - name: Verify hosted staging health and record release evidence
+        run: node scripts/check-staging-deployment.mjs
+      - name: Upload hosted release evidence
+        if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        with:
+          name: staging-release-evidence
+          path: staging-release.json
+          if-no-files-found: warn
+          retention-days: 14
+          overwrite: true
+      - name: Remove temporary Worker secrets file
+        if: always()
+        run: >-
+          node -e
+          "require('fs').rmSync(require('path').join(process.env.RUNNER_TEMP,'staging-worker-secrets.json'),{force:true})"
+  cloudflare:
+    if: ${{ github.event_name != 'pull_request' }}
+    runs-on: ubuntu-latest
+    environment: staging
+    timeout-minutes: 5
+    env:
+      CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+      CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1
+        with:
+          node-version: '22'
+          cache: npm
+      - name: Check Cloudflare staging credentials
+        run: node scripts/check-staging-settings.mjs --cloudflare-only

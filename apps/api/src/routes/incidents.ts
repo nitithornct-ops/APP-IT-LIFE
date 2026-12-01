@@ -433,7 +433,8 @@ incidentsRoute.get('/:id', async (c) => {
   const reqId = c.get('requestId');
   const id = c.req.param('id')!;
   const { data: incident, error } = await loadIncident(c.get('supabase'), id);
-  if (error || !incident) return c.json(fail(reqId, 'INCIDENT_NOT_FOUND', 'ไม่พบ Incident นี้ หรือท่านไม่มีสิทธิ์เข้าถึง'), 404);
+  if (error) return dbFailJson(c, 'INCIDENT_DETAIL_LOAD_FAILED', error);
+  if (!incident) return c.json(fail(reqId, 'INCIDENT_NOT_FOUND', 'ไม่พบ Incident นี้ หรือท่านไม่มีสิทธิ์เข้าถึง'), 404);
   const [notificationsResult, filesResult, context] = await Promise.all([
     c.get('supabase').from('regulatory_notifications').select('*').eq('incident_id', id).order('created_at', { ascending: false }),
     c.get('supabase').from('file_attachments').select('id, original_filename, mime_type, size_bytes, created_at').eq('module', 'incident').eq('target_table', 'incidents').eq('target_id', id),

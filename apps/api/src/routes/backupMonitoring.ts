@@ -1,8 +1,9 @@
 import { zValidator } from '@hono/zod-validator';
 import { Hono } from 'hono';
+import { z } from 'zod';
 import { createAdminClient } from '../lib/supabase';
 import { requireAuth } from '../middleware/auth';
-import { requireAnyPermission, requirePermission } from '../middleware/permission';
+import { hasPermission, requireAnyPermission, requirePermission } from '../middleware/permission';
 import { loadAuditSnapshot, writeAuditLog } from '../services/auditService';
 import { sendNotification } from '../services/notificationService';
 import type { AppEnv } from '../types';
@@ -78,6 +79,23 @@ async function adminRecipientIds(admin: ReturnType<typeof createAdminClient>): P
 backupMonitoringRoute.get('/', requireAnyPermission(['backup.view', 'monitoring.view']), async (c) => {
   const reqId = c.get('requestId');
   const client = c.get('supabase');
+  const record = c.req.query('record');
+  if (record !== undefined) {
+    const selection = z.object({ record: z.string().uuid(), tab: z.enum(['backups', 'recoveries', 'systems', 'reviews']) }).safeParse({ record, tab: c.req.query('tab') });
+    if (!selection.success) return c.json(fail(reqId, 'BACKUP_RECORD_INVALID', 'รายการหรือหมวดที่ระบุไม่ถูกต้อง'), 400);
+    const source = {
+      backups: { table: 'backup_logs', select: BACKUP_SELECT, permission: 'backup.view' },
+      recoveries: { table: 'recovery_tests', select: RECOVERY_SELECT, permission: 'backup.view' },
+      systems: { table: 'logging_systems', select: LOG_SYSTEM_SELECT, permission: 'monitoring.view' },
+      reviews: { table: 'log_reviews', select: LOG_REVIEW_SELECT, permission: 'monitoring.view' },
+    }[selection.data.tab];
+    if (!(await hasPermission(c, source.permission))) return c.json(fail(reqId, 'PERMISSION_DENIED', 'ไม่มีสิทธิ์ดูรายการนี้'), 403);
+    const { data, error } = await client.from(source.table).select(source.select).eq('id', selection.data.record).is('archived_at', null).maybeSingle();
+    if (error) return dbFailJson(c, 'BACKUP_RECORD_LOAD_FAILED', error, 'โหลดรายละเอียดรายการไม่สำเร็จ');
+    if (!data) return c.json(fail(reqId, 'BACKUP_RECORD_NOT_FOUND', 'ไม่พบรายการที่ระบุหรือไม่มีสิทธิ์เข้าถึง'), 404);
+    const { dashboard } = buildBackupMonitoringDashboard({ policies: [], backups: [], recoveries: [], bcpPlans: [] });
+    return c.json(ok(reqId, { backups: selection.data.tab === 'backups' ? [data] : [], loggingSystems: selection.data.tab === 'systems' ? [data] : [], recoveries: selection.data.tab === 'recoveries' ? [data] : [], bcpPlans: [], logReviews: selection.data.tab === 'reviews' ? [data] : [], policies: [], alerts: [], evidenceSnapshots: [], backupDashboard: dashboard }));
+  }
   const [backups, recoveries, bcpPlans, loggingSystems, logReviews, policies, alerts, evidenceSnapshots] = await Promise.all([
     client.from('backup_logs').select(BACKUP_SELECT).is('archived_at', null).order('backup_date', { ascending: false }).limit(500),
     client.from('recovery_tests').select(RECOVERY_SELECT).is('archived_at', null).order('test_date', { ascending: false }).limit(500),

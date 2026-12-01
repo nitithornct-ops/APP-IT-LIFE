@@ -6,7 +6,7 @@ import type { Bindings } from '../types';
  * (ตามสเปก "API ทั่วไปควรส่ง JWT ของผู้ใช้ไปยัง Supabase เพื่อให้ RLS ทำงาน")
  */
 export function createUserScopedClient(env: Bindings, accessToken: string): SupabaseClient {
-  return createClient(env.SUPABASE_URL, env.SUPABASE_ANON_KEY, {
+  return createClient(env.SUPABASE_URL.trim(), env.SUPABASE_ANON_KEY.trim(), {
     global: { headers: { Authorization: `Bearer ${accessToken}` } },
     auth: { persistSession: false, autoRefreshToken: false },
   });
@@ -15,7 +15,7 @@ export function createUserScopedClient(env: Bindings, accessToken: string): Supa
 /** Public Auth client used by the server-side login broker. It never persists a
  * session and never receives the service-role key. */
 export function createPublicAuthClient(env: Bindings): SupabaseClient {
-  return createClient(env.SUPABASE_URL, env.SUPABASE_ANON_KEY, {
+  return createClient(env.SUPABASE_URL.trim(), env.SUPABASE_ANON_KEY.trim(), {
     auth: { persistSession: false, autoRefreshToken: false },
   });
 }
@@ -26,7 +26,7 @@ export function createPublicAuthClient(env: Bindings): SupabaseClient {
  * ห้ามส่ง client นี้ออกไปให้ route handler ทั่วไปใช้พร่ำเพรื่อ — ต้องผ่าน requirePermission ก่อนเสมอ
  */
 export function createAdminClient(env: Bindings): SupabaseClient {
-  return createClient(env.SUPABASE_URL, env.SUPABASE_SERVICE_ROLE_KEY, {
+  return createClient(env.SUPABASE_URL.trim(), env.SUPABASE_SERVICE_ROLE_KEY.trim(), {
     auth: { persistSession: false, autoRefreshToken: false },
   });
 }

@@ -6,6 +6,7 @@ import { requireAuth } from '../middleware/auth';
 import { requireAnyPermission, requirePermission } from '../middleware/permission';
 import { loadAuditSnapshot, writeAuditLog } from '../services/auditService';
 import { sendNotification } from '../services/notificationService';
+import { dispatchAccountAuthSync, personnelMutationFailure } from '../services/personnelService';
 import type { AppEnv } from '../types';
 import { paginationRange, toPaginatedData } from '../utils/pagination';
 import { applySort } from '../utils/sort';
@@ -378,32 +379,33 @@ usersRoute.patch('/:id', requirePermission('user.manage'), zValidator('json', up
     return c.json(fail(reqId, 'USER_NOT_FOUND', 'ไม่พบผู้ใช้ที่ระบุ'), 404);
   }
 
-  if (body.status !== undefined && body.status !== auditBefore.status) {
-    const { error: authStatusError } = await supabase.auth.admin.updateUserById(targetId, {
-      // Supabase ใช้ "none" สำหรับยกเลิกการ ban; 100 ปีใช้แทนการระงับแบบไม่มีกำหนด
-      ban_duration: body.status === 'inactive' ? '876000h' : 'none',
-    });
-    if (authStatusError) {
-      return c.json(fail(reqId, 'USER_AUTH_STATUS_UPDATE_FAILED', 'ปรับสถานะบัญชีเข้าสู่ระบบไม่สำเร็จ'), 502);
-    }
+  if (targetId === actorId && (body.status === 'inactive' || body.employmentStatus === 'terminated' || body.employmentStatus === 'retired')) {
+    return c.json(fail(reqId, 'USER_SELF_DEACTIVATE_FORBIDDEN', 'ไม่สามารถระงับบัญชีที่กำลังใช้งานอยู่ได้'), 409);
   }
 
   const { error } = await supabase.from('profiles').update(patch).eq('id', targetId);
 
   if (error) {
-    if (body.status !== undefined && body.status !== auditBefore.status) {
-      // คืนสถานะ Auth แบบ best effort หาก profile update ล้ม เพื่อไม่ให้สองระบบค้างคนละสถานะ
-      const rollback = await supabase.auth.admin.updateUserById(targetId, {
-        ban_duration: auditBefore.status === 'inactive' ? '876000h' : 'none',
-      });
-      if (rollback.error) {
-        console.error(JSON.stringify({ requestId: reqId, code: 'USER_AUTH_STATUS_ROLLBACK_FAILED', targetId }));
-      }
-    }
     if (error.code === '23505') {
       return c.json(fail(reqId, 'USERNAME_TAKEN', 'ชื่อผู้ใช้นี้มีอยู่ในระบบแล้ว กรุณาใช้ชื่ออื่น'), 409);
     }
-    return c.json(fail(reqId, 'USER_UPDATE_FAILED', 'บันทึกข้อมูลผู้ใช้ไม่สำเร็จ'), 400);
+    return personnelMutationFailure(c, 'USER_UPDATE_FAILED', error);
+  }
+
+  // A failed last-admin check has already rolled back before any Auth operation.
+  // Failed external synchronization stays in the database outbox for the cron.
+  let authSyncPending = false;
+  if (body.status !== undefined || body.employmentStatus === 'terminated' || body.employmentStatus === 'retired') {
+    try {
+      if (body.status !== undefined && body.status === auditBefore.status) {
+        const queued = await supabase.rpc('queue_account_auth_sync', { user_id_input: targetId });
+        if (queued.error) throw queued.error;
+      }
+      const sync = await dispatchAccountAuthSync(c.env, targetId);
+      authSyncPending = sync.failed > 0;
+    } catch {
+      authSyncPending = true;
+    }
   }
 
   const { data } = await supabase
@@ -425,7 +427,7 @@ usersRoute.patch('/:id', requirePermission('user.manage'), zValidator('json', up
     after: data,
   });
 
-  return c.json(ok(reqId, data));
+  return c.json(ok(reqId, { ...data, authSyncPending }));
 });
 
 /**
@@ -638,7 +640,6 @@ usersRoute.post(
   requirePermission('role.manage'),
   zValidator('json', userAccessReviewCreateSchema, zodValidationHook),
   async (c) => {
-    const supabase = c.get('supabase');
     const reqId = c.get('requestId');
     const actorId = c.get('userId');
     const targetId = c.req.param('id');
@@ -647,21 +648,13 @@ usersRoute.post(
       return c.json(fail(reqId, 'USER_ACCESS_REVIEW_SELF_REVIEW_FORBIDDEN', 'ผู้ถูกทบทวนและผู้ทบทวนต้องเป็นคนละคนกัน'), 400);
     }
 
-    const { data: snapshot, error: snapshotError } = await supabase.rpc('effective_permissions_for_user', { target_user_id: targetId });
-    if (snapshotError) return c.json(fail(reqId, 'USER_ACCESS_REVIEW_SNAPSHOT_FAILED', 'สร้าง snapshot สิทธิ์สำหรับ Review ไม่สำเร็จ'), 400);
-
-    const { data, error } = await supabase
-      .from('user_access_reviews')
-      .insert({
-        user_id: targetId,
-        reviewer_id: body.reviewerId ?? null,
-        due_at: body.dueAt ?? new Date(Date.now() + 90 * 24 * 60 * 60 * 1000).toISOString(),
-        snapshot: snapshot ?? [],
-        requested_by: actorId,
-      })
-      .select('*')
-      .single();
-    if (error) return dbFailJson(c, 'USER_ACCESS_REVIEW_CREATE_FAILED', error);
+    const { data, error } = await createAdminClient(c.env).rpc('create_user_access_review', {
+      target_user_id: targetId,
+      reviewer_id_input: body.reviewerId ?? null,
+      due_at_input: body.dueAt ?? null,
+      actor_id_input: actorId,
+    });
+    if (error) return personnelMutationFailure(c, 'USER_ACCESS_REVIEW_CREATE_FAILED', error);
     await writeAuditLog(c.env, {
       actorId,
       actorEmail: c.get('userEmail'),
@@ -699,25 +692,14 @@ usersRoute.patch(
     }
     if (current.status !== 'pending') return c.json(fail(reqId, 'USER_ACCESS_REVIEW_ALREADY_DECIDED', 'Review นี้ถูกตัดสินไปแล้ว'), 409);
 
-    const { data, error } = await supabase
-      .from('user_access_reviews')
-      .update({ status: body.status, decision_note: body.decisionNote ?? null, decided_at: new Date().toISOString() })
-      .eq('id', reviewId)
-      .select('*')
-      .single();
-    if (error) return dbFailJson(c, 'USER_ACCESS_REVIEW_DECISION_FAILED', error);
-    await writeAuditLog(c.env, {
-      actorId,
-      actorEmail: c.get('userEmail'),
-      action: 'DECIDE_ACCESS_REVIEW',
-      module: 'user_access_review',
-      targetTable: 'user_access_reviews',
-      targetId: reviewId,
-      detail: body,
-      requestId: reqId,
-      before: current,
-      after: data,
+    const { data, error } = await createAdminClient(c.env).rpc('decide_user_access_review', {
+      review_id_input: reviewId,
+      target_user_id: targetId,
+      actor_id_input: actorId,
+      status_input: body.status,
+      note_input: body.decisionNote ?? null,
     });
+    if (error) return personnelMutationFailure(c, 'USER_ACCESS_REVIEW_DECISION_FAILED', error);
     return c.json(ok(reqId, data));
   },
 );

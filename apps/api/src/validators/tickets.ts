@@ -1,4 +1,4 @@
-import { listQuerySchema, ticketRatingDetailsSchema } from '@itlife/shared';
+import { listQuerySchema, normalizeBangkokDateTime, ticketRatingDetailsSchema } from '@itlife/shared';
 import { z } from 'zod';
 
 const ticketPriorityEnum = z.enum(['ต่ำ', 'ปานกลาง', 'สูง', 'วิกฤต']);
@@ -96,7 +96,12 @@ export const updateTicketSchema = z.object({
   outsourceIssueNo: z.string().trim().max(120).optional(),
   waitingReason: z.string().trim().max(1000).optional(),
   waitingOwnerId: z.string().guid().optional(),
-  waitingFollowUpAt: z.string().trim().refine((value) => !Number.isNaN(new Date(value).getTime()), 'วันติดตามไม่ถูกต้อง').optional(),
+  waitingFollowUpAt: z.string().trim().transform((value, context) => {
+    const normalized = normalizeBangkokDateTime(value);
+    if (normalized) return normalized;
+    context.addIssue({ code: 'custom', message: 'วันติดตามไม่ถูกต้อง' });
+    return z.NEVER;
+  }).optional(),
 });
 
 export const requesterReopenTicketSchema = z.object({

@@ -176,10 +176,9 @@ export function buildIntegrationCenter(input: IntegrationCenterInput) {
     return {
       ...channel,
       status,
-      // Keep the action visible for every configured channel. Channels without a
-      // runtime adapter return UNAVAILABLE from the test endpoint instead of
-      // hiding the operational state from administrators.
-      testable: true,
+      // Delivery channels without an adapter return UNAVAILABLE from the test
+      // endpoint. LINE Login uses OAuth and has no connection-test endpoint.
+      testable: channel.id !== 'line-login',
       secretReference: config?.secret_reference ?? null,
       webhookSigningEnabled: config?.webhook_signing_enabled ?? false,
       idempotencyEnabled: config?.idempotency_enabled ?? true,

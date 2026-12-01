@@ -1,8 +1,18 @@
 import { describe, expect, it } from 'vitest';
-import { addTicketConversationSchema, bulkUpdateTicketsSchema, createTicketSchema, linkTicketMaintenancePlanSchema, listTicketsQuerySchema, requesterReopenTicketSchema, submitTicketFeedbackSchema, ticketFormContentSchema } from '../src/validators/tickets';
+import { addTicketConversationSchema, bulkUpdateTicketsSchema, createTicketSchema, linkTicketMaintenancePlanSchema, listTicketsQuerySchema, requesterReopenTicketSchema, submitTicketFeedbackSchema, ticketFormContentSchema, updateTicketSchema } from '../src/validators/tickets';
 import { ratingsMatchCriteria } from '../src/routes/tickets';
 
 const CATEGORY_ID = '11111111-1111-4111-8111-111111111111';
+
+describe('Ticket follow-up timezone contract', () => {
+  it('normalizes both legacy Thai inputs and explicitly zoned values before persistence', () => {
+    for (const value of ['2026-11-26T09:00', '2026-11-26T09:00:00+07:00', '2026-11-26T02:00:00.000Z']) {
+      expect(updateTicketSchema.parse({ waitingFollowUpAt: value }).waitingFollowUpAt).toBe('2026-11-26T02:00:00.000Z');
+    }
+    expect(updateTicketSchema.safeParse({ waitingFollowUpAt: '2026-02-30T09:00' }).success).toBe(false);
+    expect(updateTicketSchema.parse({ assigneeId: null }).assigneeId).toBeNull();
+  });
+});
 
 describe('ticket list filters', () => {
   it('accepts the Help Desk search, category, priority and paging filters', () => {

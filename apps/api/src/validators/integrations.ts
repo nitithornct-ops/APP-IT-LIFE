@@ -10,7 +10,7 @@ export const quietHoursSchema = z.object({
   enabled: z.boolean(),
   start: z.string().regex(/^([01]\d|2[0-3]):[0-5]\d$/),
   end: z.string().regex(/^([01]\d|2[0-3]):[0-5]\d$/),
-  timezone: z.string().trim().min(1).max(80),
+  timezone: z.string().trim().min(1).max(80).refine((value) => { try { new Intl.DateTimeFormat('en-US', { timeZone: value }); return true; } catch { return false; } }, 'Timezone is not supported'),
 }).strict();
 
 export const retryPolicySchema = z.object({

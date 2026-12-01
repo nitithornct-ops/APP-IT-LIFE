@@ -1,4 +1,3 @@
-import type { BrowserWorker } from '@cloudflare/playwright';
 import type { SupabaseClient } from '@supabase/supabase-js';
 
 /** ตัวแปรที่ Cloudflare Workers ได้รับจาก wrangler.toml [vars] และ `wrangler secret` */
@@ -21,7 +20,7 @@ export interface Bindings {
   LINE_CHANNEL_ACCESS_TOKEN?: string;
   LINE_DEFAULT_TO?: string;
   /** Cloudflare Browser Rendering — declared in wrangler.toml's [browser] block, not a secret. Used for PDF report exports (R-13). */
-  MYBROWSER?: BrowserWorker;
+  MYBROWSER?: Fetcher;
   /** Cloudflare edge rate limiter for the remaining unauthenticated endpoints (LINE portal, public KB, vendor forms). Local tests may omit it. */
   PUBLIC_RATE_LIMITER?: RateLimit;
   /**

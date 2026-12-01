@@ -31,7 +31,7 @@ export const taskRecurrenceRuleSchema = z.object({
   monthOfYear: z.coerce.number().int().min(1).max(12).optional(),
 });
 
-export const createTaskSchema = z
+const taskInputSchema = z
   .object({
     title: z.string().trim().min(1, 'กรุณาระบุชื่องาน').max(300),
     description: z.string().trim().max(2000).optional(),
@@ -67,7 +67,20 @@ export const createTaskSchema = z
 
 export type CreateTaskInput = z.infer<typeof createTaskSchema>;
 
-export const updateTaskSchema = createTaskSchema;
+export const createTaskSchema = taskInputSchema.safeExtend({
+  requestId: z.string().uuid().optional(),
+  checklist: z.array(z.string().trim().min(1).max(300)).max(50).optional(),
+  reminder: z.object({
+    remindAt: z.string().datetime({ offset: true }),
+    preset: z.enum(TASK_REMINDER_PRESETS),
+  }).nullable().optional(),
+}).superRefine((data, ctx) => {
+  if (data.reminder && (!data.dueDate || ['เสร็จแล้ว', 'ยกเลิก'].includes(data.status ?? '') || data.progress === 100)) {
+    ctx.addIssue({ code: 'custom', message: 'ตั้งเตือนได้เฉพาะงานที่ยังไม่จบและมีวันครบกำหนด', path: ['reminder'] });
+  }
+});
+
+export const updateTaskSchema = taskInputSchema;
 export type UpdateTaskInput = z.infer<typeof updateTaskSchema>;
 
 export const listTasksQuerySchema = z.object({
@@ -80,6 +93,21 @@ export const listTasksQuerySchema = z.object({
   dueTo: dateOrEmpty,
 });
 export type ListTasksQuery = z.infer<typeof listTasksQuerySchema>;
+
+export const listTasksPageQuerySchema = listTasksQuerySchema.extend({
+  page: z.coerce.number().int().min(1).max(1000000).default(1),
+  pageSize: z.coerce.number().int().min(1).max(100).default(25),
+  scope: z.enum(['focus', 'today', 'todayOnly', 'all', 'inProgress', 'calendar', 'recurring', 'completed', 'overdue', 'dueSoon', 'next7']).default('focus'),
+  calendarFrom: dateOrEmpty,
+  calendarTo: dateOrEmpty,
+}).superRefine((data, ctx) => {
+  if (data.dueFrom && data.dueTo && data.dueTo < data.dueFrom) {
+    ctx.addIssue({ code: 'custom', message: 'ช่วงวันที่ไม่ถูกต้อง', path: ['dueTo'] });
+  }
+  if (data.calendarFrom && data.calendarTo && data.calendarTo < data.calendarFrom) {
+    ctx.addIssue({ code: 'custom', message: 'ช่วงปฏิทินไม่ถูกต้อง', path: ['calendarTo'] });
+  }
+});
 
 export const setTaskStatusSchema = z.object({
   status: z.enum(TASK_STATUSES),

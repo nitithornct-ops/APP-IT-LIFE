@@ -4,6 +4,10 @@ minify = true
 compatibility_date = "2026-08-18"
 compatibility_flags = ["nodejs_compat"]
 
+[alias]
+"bwip-js" = "../../packages/shared/src/qrBarcodeSvgEngine.ts"
+"brotli/decompress.js" = "./src/lib/fontBrotli.ts"
+
 # ค่าที่ไม่ใช่ความลับ ตั้งไว้ตรงนี้ได้ (ไม่ commit ค่าจริงที่เป็นความลับลงไฟล์นี้)
 [vars]
 ENVIRONMENT = "development"
@@ -47,6 +51,31 @@ head_sampling_rate = 0.05
 
 [env.production.vars]
 ENVIRONMENT = "production"
+
+[env.staging]
+name = "itlife-api-staging"
+workers_dev = true
+preview_urls = false
+
+[env.staging.vars]
+ENVIRONMENT = "staging"
+
+[env.staging.triggers]
+crons = []
+
+[env.staging.browser]
+binding = "MYBROWSER"
+
+[env.staging.observability]
+enabled = true
+
+[[env.staging.ratelimits]]
+name = "PUBLIC_RATE_LIMITER"
+namespace_id = "810003"
+
+[env.staging.ratelimits.simple]
+limit = 10
+period = 60
 
 [[env.production.ratelimits]]
 name = "PUBLIC_RATE_LIMITER"

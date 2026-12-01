@@ -1,38 +1,49 @@
-name: Backup
-
-# Supabase free tier ไม่มีระบบสำรองข้อมูลให้เลย ข้อมูลหายแล้วหายถาวร — งานนี้จึงเป็นสำเนาชุดเดียว
-# ที่ระบบมี ทำงานเมื่อกดสั่งเท่านั้น (ผู้ดูแลระบบเลือกไว้ 2026-08-14 ว่าต้องการควบคุมเองมากกว่า
-# ให้รันตามเวลา) ถ้าวันหนึ่งอยากให้รันเองทุกคืน เพิ่ม schedule กลับเข้าไปใน on: ได้ทันที
-#
-# ⚠ ผลของการกดเอง: ข้อมูลที่เกิดขึ้นหลังการกดครั้งล่าสุดจะไม่มีสำเนา ควรกดหลังงานสำคัญทุกครั้ง
-#   เช่น หลังนำเข้าข้อมูลจำนวนมาก ก่อน deploy และตามรอบที่หน่วยงานกำหนด
-#
-# หนึ่งรอบได้ไฟล์เดียว itlife-backup-<เวลา UTC>.tar.gz ประกอบด้วย
-#   db-public.sql       โครงสร้าง + ข้อมูล + RLS policy + GRANT ของทั้ง 108 ตาราง
-#   db-auth.sql         บัญชีผู้ใช้ (ไม่มีไฟล์นี้ = กู้ข้อมูลกลับมาได้แต่ไม่มีใครล็อกอินได้)
-#   attachments/        ไฟล์แนบใน Ticket
-#   branding/           โลโก้หน่วยงาน
-#   manifest.json       รายชื่อไฟล์ + SHA-256 ไว้พิสูจน์ตอนกู้คืน
-#
-# ⚠ ไฟล์นี้มีข้อมูลส่วนบุคคลและ hash รหัสผ่าน — bucket ต้องเป็น private เสมอ และ R2 API token
-#   ต้องจำกัดสิทธิ์ไว้เฉพาะ bucket นี้ bucket เดียว
-
-on:
+name: 04 Maintenance
+'on':
   workflow_dispatch:
-
-concurrency:
-  group: backup
-  cancel-in-progress: false
-
+    inputs:
+      operation:
+        description: Operation to run
+        required: true
+        type: choice
+        options:
+          - health
+          - backup
+        default: health
+      environment:
+        description: Target environment
+        required: true
+        type: choice
+        options:
+          - staging
+          - production
+        default: staging
 permissions:
   contents: read
-
 jobs:
+  health:
+    if: ${{ inputs.operation == 'health' }}
+    runs-on: ubuntu-latest
+    environment: ${{ inputs.environment }}
+    timeout-minutes: 5
+    env:
+      TARGET_ENVIRONMENT: ${{ inputs.environment }}
+      STAGING_WEB_URL: ${{ vars.STAGING_WEB_URL }}
+      STAGING_API_URL: ${{ vars.STAGING_API_URL }}
+      PRODUCTION_WEB_URL: ${{ vars.PRODUCTION_WEB_URL }}
+      PRODUCTION_API_URL: ${{ vars.PRODUCTION_API_URL }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1
+        with:
+          node-version: '22'
+      - name: Check selected deployment health
+        run: node scripts/check-environment-health.mjs
   backup:
     runs-on: ubuntu-latest
-    # Reuse the protected production environment so the backup operates on the
-    # same Supabase project and Cloudflare account as the pending deployment.
-    environment: production
+    environment: ${{ inputs.environment }}
     timeout-minutes: 45
     env:
       SUPABASE_DB_URL: ${{ secrets.SUPABASE_DB_URL }}
@@ -41,23 +52,20 @@ jobs:
       CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
       CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
       BACKUP_ENCRYPTION_KEY: ${{ secrets.BACKUP_ENCRYPTION_KEY }}
-      R2_BUCKET: ${{ vars.R2_BACKUP_BUCKET || 'itlife-backups' }}
-      # สำเนาที่สองนอก R2 (ไม่บังคับ) — ดู scripts/backup-to-drive.mjs และ docs/deployment.md §2.1
+      R2_BUCKET: ${{ inputs.environment == 'staging' && (vars.STAGING_R2_BACKUP_BUCKET || 'itlife-staging-backups') || (vars.R2_BACKUP_BUCKET || 'itlife-backups') }}
       BACKUP_TO_DRIVE_ENABLED: ${{ vars.BACKUP_TO_DRIVE_ENABLED }}
       GOOGLE_SA_CLIENT_EMAIL: ${{ secrets.GOOGLE_SA_CLIENT_EMAIL }}
       GOOGLE_SA_PRIVATE_KEY: ${{ secrets.GOOGLE_SA_PRIVATE_KEY }}
       GOOGLE_DRIVE_BACKUP_FOLDER_ID: ${{ secrets.GOOGLE_DRIVE_BACKUP_FOLDER_ID }}
-      # ส่งมาเพื่อให้สคริปต์ปฏิเสธเมื่อโฟลเดอร์สำรองข้อมูลถูกตั้งซ้ำกับโฟลเดอร์ส่งออกรายงาน
       GOOGLE_DRIVE_FOLDER_ID: ${{ secrets.GOOGLE_DRIVE_FOLDER_ID }}
+      TARGET_ENVIRONMENT: ${{ inputs.environment }}
     steps:
-      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
-      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1
         with:
-          node-version: "22"
+          node-version: '22'
           cache: npm
       - run: npm ci
-
-      # ตรวจค่าตั้งต้นก่อนเริ่ม เพื่อให้ล้มพร้อมข้อความที่อ่านรู้เรื่อง
       - name: Verify backup configuration
         shell: bash
         run: |
@@ -86,19 +94,18 @@ jobs:
             for name in "${missing[@]}"; do names="$names, $(label "$name")"; done
             names="${names#, }"
             # ใช้ ::error:: เพื่อให้ชื่อที่ขาดโผล่บนหน้า run และอ่านผ่าน API ได้ ไม่ต้องเปิด log ทีละบรรทัด
-            echo "::error title=ยังตั้งค่า backup ไม่ครบ::ขาด $names — ตั้งที่ GitHub → Settings → Environments → production"
+            echo "::error title=ยังตั้งค่า backup ไม่ครบ::ขาด $names — ตั้งที่ GitHub → Settings → Environments → ${TARGET_ENVIRONMENT}"
             {
               echo "### ❌ ยังตั้งค่าไม่ครบ"
               echo ""
-              echo "ขาดค่าต่อไปนี้ใน Environment \`production\`:"
+              echo "ขาดค่าต่อไปนี้ใน Environment \`${TARGET_ENVIRONMENT}\`:"
               for name in "${missing[@]}"; do echo "- \`$(label "$name")\`"; done
               echo ""
-              echo "ตั้งที่ **Settings → Environments → production** แล้วกด Run workflow ใหม่"
+              echo "ตั้งที่ **Settings → Environments → ${TARGET_ENVIRONMENT}** แล้วกด Run workflow ใหม่"
             } >> "$GITHUB_STEP_SUMMARY"
             exit 1
           fi
           echo "ค่าตั้งต้นครบ (ไม่มีการพิมพ์ค่าความลับออกมา)"
-
       - name: Dump database
         shell: bash
         run: |
@@ -128,36 +135,34 @@ jobs:
             [ "$size" -gt 1024 ] || { echo "$file มีขนาดเพียง $size ไบต์ — ถือว่าล้มเหลว" >&2; exit 1; }
             echo "$file: $size ไบต์"
           done
-
       - name: Download storage files
         env:
           BACKUP_DIR: backup/${{ env.STAMP }}
         run: node scripts/backup-storage.mjs
-
+      - name: Verify database files and every storage checksum
+        run: node scripts/verify-backup.mjs "backup/$STAMP"
       - name: Package and verify encrypted backup
         shell: bash
         run: |
           set -euo pipefail
-          ARCHIVE="itlife-backup-$STAMP.tar.gz"
-          tar -czf "$ARCHIVE" -C "backup/$STAMP" .
+          PLAIN_ARCHIVE="itlife-backup-$TARGET_ENVIRONMENT-$STAMP.tar.gz"
+          ARCHIVE="$PLAIN_ARCHIVE.enc"
+          tar -czf "$PLAIN_ARCHIVE" -C "backup/$STAMP" .
           echo "ARCHIVE=$ARCHIVE" >> "$GITHUB_ENV"
-          ls -lh "$ARCHIVE"
-          node scripts/backup-archive.mjs encrypt "$ARCHIVE" "$ARCHIVE.enc"
-          node scripts/backup-archive.mjs decrypt "$ARCHIVE.enc" verify.tar.gz
-          cmp "$ARCHIVE" verify.tar.gz
+          node scripts/backup-archive.mjs encrypt "$PLAIN_ARCHIVE" "$ARCHIVE"
+          node scripts/backup-archive.mjs decrypt "$ARCHIVE" verify.tar.gz
+          cmp "$PLAIN_ARCHIVE" verify.tar.gz
           gzip -t verify.tar.gz
           tar -tzf verify.tar.gz > verify-manifest.txt
           grep -q 'db-public.sql' verify-manifest.txt
           grep -q 'manifest.json' verify-manifest.txt
-
       - name: Store encrypted recovery archive
-        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
         with:
-          name: production-backup-${{ env.STAMP }}
-          path: ${{ env.ARCHIVE }}.enc
+          name: backup-${{ inputs.environment }}-${{ env.STAMP }}
+          path: ${{ env.ARCHIVE }}
           if-no-files-found: error
           retention-days: 90
-
       - name: Upload to Cloudflare R2 when enabled
         shell: bash
         run: |
@@ -174,27 +179,23 @@ jobs:
             npx wrangler r2 bucket create "$R2_BUCKET"
           fi
           npx wrangler r2 object put "$R2_BUCKET/$ARCHIVE" \
-            --file "$ARCHIVE" --content-type application/gzip --remote
+            --file "$ARCHIVE" --content-type application/octet-stream --remote
           echo 'R2_UPLOADED=true' >> "$GITHUB_ENV"
-
-      # สำเนาที่ไม่เคยลองเปิดกลับมาดู ไม่นับว่าเป็นสำเนา — ดึงกลับมาตรวจว่าไฟล์ไม่เสียจริง
       - name: Verify the uploaded archive can be read back
         if: env.R2_UPLOADED == 'true'
         shell: bash
         run: |
           set -euo pipefail
-          npx wrangler r2 object get "$R2_BUCKET/$ARCHIVE" --file r2-verify.tar.gz --remote
-          cmp "$ARCHIVE" r2-verify.tar.gz
+          npx wrangler r2 object get "$R2_BUCKET/$ARCHIVE" --file r2-verify.tar.gz.enc --remote
+          cmp "$ARCHIVE" r2-verify.tar.gz.enc
+          node scripts/backup-archive.mjs decrypt r2-verify.tar.gz.enc r2-verify.tar.gz
           gzip -t r2-verify.tar.gz
-          echo "ตรวจแล้ว: ไฟล์สำรองบน R2 เปิดอ่านได้และมีข้อมูลฐานข้อมูลครบ"
-
-      # สำเนาที่สองไว้คนละผู้ให้บริการ — ปิดอยู่จนกว่าจะตั้ง Variable BACKUP_TO_DRIVE_ENABLED = true
+          echo "ตรวจแล้ว: ไฟล์เข้ารหัสบน R2 ตรงกับต้นฉบับและถอดรหัสได้"
       - name: Copy the archive to Google Drive
         if: vars.BACKUP_TO_DRIVE_ENABLED == 'true'
         env:
           BACKUP_ARCHIVE: ${{ env.ARCHIVE }}
         run: node scripts/backup-to-drive.mjs
-
       - name: Summary
         shell: bash
         run: |
@@ -209,3 +210,7 @@ jobs:
             echo ""
             echo "งานนี้ทำงานเมื่อกดสั่งเท่านั้น — ข้อมูลที่เกิดขึ้นหลังจากนี้จะยังไม่มีสำเนา"
           } >> "$GITHUB_STEP_SUMMARY"
+    if: ${{ inputs.operation == 'backup' }}
+    concurrency:
+      group: backup-${{ inputs.environment }}
+      cancel-in-progress: false

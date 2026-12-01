@@ -10,6 +10,8 @@ import { clientIp, edgeRateLimit, rateLimit } from '../middleware/rateLimit';
 import { loadAuditSnapshot, writeAuditLog } from '../services/auditService';
 import { FORM_MODULES } from '../services/formModuleService';
 import { missingRequiredFields, sha256Hex } from '../services/formSchema';
+import { issuedPdfmeValues, publishedPdfmeLayout, renderPdfmeDocument } from '../services/pdfmeDocumentService';
+import { loadFormSourceValues, replaceFormSourceValues } from '../services/formSourceValues';
 import { fetchGoogleDocHtml, googleDocsConfig } from '../services/googleDriveService';
 import type { AppEnv } from '../types';
 import { sanitizeFormHtml } from '../utils/formHtml';
@@ -112,7 +114,7 @@ formsRoute.get('/templates/:id/compare', zValidator('query', compareFormTemplate
   const reqId = c.get('requestId');
   const { from, to } = c.req.valid('query');
   const { data, error } = await c.get('supabase').from('form_template_versions')
-    .select('version, name, description, content_html, field_schema, acknowledgement_config, approval_signature_config, document_number_rule, change_note, created_at')
+    .select('version, name, description, content_html, field_schema, acknowledgement_config, approval_signature_config, document_number_rule, page_settings, change_note, created_at')
     .eq('template_id', c.req.param('id')!)
     .in('version', [from, to]);
   if (error) return dbFailJson(c, 'FORM_TEMPLATE_COMPARE_FAILED', error, 'เปรียบเทียบเวอร์ชันแบบฟอร์มไม่สำเร็จ');
@@ -124,6 +126,7 @@ formsRoute.get('/templates/:id/compare', zValidator('query', compareFormTemplate
     to: right,
     changed: {
       contentHtml: left.content_html !== right.content_html,
+      pageSettings: JSON.stringify(left.page_settings) !== JSON.stringify(right.page_settings),
       fieldSchema: JSON.stringify(left.field_schema) !== JSON.stringify(right.field_schema),
       acknowledgement: JSON.stringify(left.acknowledgement_config) !== JSON.stringify(right.acknowledgement_config),
       approvalSignature: JSON.stringify(left.approval_signature_config) !== JSON.stringify(right.approval_signature_config),
@@ -309,16 +312,17 @@ formsRoute.post('/templates/:id/publish', requirePermission('form.manage'), zVal
 
 formsRoute.get('/references', async (c) => {
   const reqId = c.get('requestId');
-  const admin = createAdminClient(c.env);
+  // Reference pickers must use the same record visibility as the source modules.
+  const supabase = c.get('supabase');
   const [vendors, tickets, incidents, changes, contracts, audits, risks, serviceRequests] = await Promise.all([
-    admin.from('vendors').select('id, vendor_code, name, email, contact_person, status').eq('status', 'Active').order('name').limit(2000),
-    admin.from('tickets').select('id, ticket_no, title, status').order('created_at', { ascending: false }).limit(500),
-    admin.from('incidents').select('id, incident_number, title, status').order('updated_at', { ascending: false }).limit(500),
-    admin.from('change_requests').select('id, change_number, title, status').order('updated_at', { ascending: false }).limit(500),
-    admin.from('contracts').select('id, contract_number, name, status').order('updated_at', { ascending: false }).limit(500),
-    admin.from('audit_engagements').select('id, audit_code, title, status').order('updated_at', { ascending: false }).limit(500),
-    admin.from('governance_risks').select('id, risk_code, title, status').order('updated_at', { ascending: false }).limit(500),
-    admin.from('service_requests').select('id, service_code, service_name, summary, status').order('updated_at', { ascending: false }).limit(500),
+    supabase.from('vendors').select('id, vendor_code, name, email, contact_person, status').eq('status', 'Active').order('name').limit(2000),
+    supabase.from('tickets').select('id, ticket_no, title, status').order('created_at', { ascending: false }).limit(500),
+    supabase.from('incidents').select('id, incident_number, title, status').order('updated_at', { ascending: false }).limit(500),
+    supabase.from('change_requests').select('id, change_number, title, status').order('updated_at', { ascending: false }).limit(500),
+    supabase.from('contracts').select('id, contract_number, name, status').order('updated_at', { ascending: false }).limit(500),
+    supabase.from('audit_engagements').select('id, audit_code, title, status').order('updated_at', { ascending: false }).limit(500),
+    supabase.from('governance_risks').select('id, risk_code, title, status').order('updated_at', { ascending: false }).limit(500),
+    supabase.from('service_requests').select('id, service_code, service_name, summary, status').order('updated_at', { ascending: false }).limit(500),
   ]);
   const error = vendors.error ?? tickets.error ?? incidents.error ?? changes.error ?? contracts.error ?? audits.error ?? risks.error ?? serviceRequests.error;
   if (error) return c.json(fail(reqId, 'FORM_REFERENCES_FAILED', 'ดึงข้อมูล Ticket/Vendor ไม่สำเร็จ'), 400);
@@ -357,13 +361,21 @@ formsRoute.post('/issues', requirePermission('form.manage'), zValidator('json', 
   const admin = createAdminClient(c.env);
   const { data: template } = await admin.from('form_templates').select('*').eq('id', body.templateId).neq('status', 'Archived').maybeSingle();
   if (!template) return c.json(fail(reqId, 'FORM_TEMPLATE_NOT_FOUND', 'ไม่พบ Template ที่พร้อมใช้งาน'), 404);
+  const version = await admin.from('form_template_versions').select('*').eq('template_id', template.id).eq('version', template.current_version).maybeSingle();
+  if (version.error) return dbFailJson(c, 'FORM_TEMPLATE_VERSION_LOAD_FAILED', version.error);
+  if (template.page_settings?.pdfmeTemplate && !version.data?.page_settings?.pdfmeTemplate) return c.json(fail(reqId, 'FORM_TEMPLATE_PUBLISH_REQUIRED', 'กรุณาเผยแพร่เวอร์ชันของแม่แบบ PDF ก่อนสร้างเอกสารงาน'), 409);
+  const definition = version.data?.page_settings?.pdfmeTemplate ? version.data : template;
+  let sourceValues: Record<string, unknown>;
+  try { sourceValues = await loadFormSourceValues(c.get('supabase'), body.sourceModule ?? (body.ticketId ? 'ticket' : 'custom'), body.sourceRecordId ?? body.ticketId); }
+  catch { return c.json(fail(reqId, 'FORM_SOURCE_NOT_FOUND', 'ไม่พบรายการต้นทาง หรือคุณไม่มีสิทธิ์อ่านข้อมูล'), 422); }
   const { data, error } = await admin.from('issue_forms').insert({
     title: body.title, template_id: template.id, template_version: template.current_version,
     ticket_id: body.ticketId ?? null,
     source_module: body.sourceModule ?? (body.ticketId ? 'ticket' : 'custom'),
     source_record_id: body.sourceRecordId ?? body.ticketId ?? null,
-    field_schema: template.field_schema ?? [],
-    content_html: template.content_html,
+    field_schema: definition.field_schema ?? [],
+    content_html: definition.content_html,
+    form_data: sourceValues,
     created_by: actorId, updated_by: actorId,
   }).select(ISSUE_SELECT).single();
   if (error || !data) return dbFailJson(c, 'ISSUE_FORM_CREATE_FAILED', error, 'สร้างแบบฟอร์มงานไม่สำเร็จ');
@@ -385,8 +397,17 @@ formsRoute.patch('/issues/:id', requirePermission('form.manage'), zValidator('js
   if (body.sourceRecordId !== undefined) patch.source_record_id = body.sourceRecordId;
   if (body.formData !== undefined) patch.form_data = body.formData;
   if (body.status !== undefined) patch.status = body.status;
-  const currentIssue = await createAdminClient(c.env).from('issue_forms').select('field_schema, form_data, issued_at').eq('id', c.req.param('id')!).maybeSingle();
+  const currentIssue = await createAdminClient(c.env).from('issue_forms').select('field_schema, form_data, issued_at, source_module, source_record_id').eq('id', c.req.param('id')!).maybeSingle();
   if (currentIssue.error) return dbFailJson(c, 'ISSUE_FORM_LOAD_FAILED', currentIssue.error);
+  if (!currentIssue.data) return c.json(fail(reqId, 'ISSUE_FORM_NOT_FOUND', 'ไม่พบแบบฟอร์มงานนี้'), 404);
+  const sourceChanged = (body.sourceModule !== undefined && body.sourceModule !== currentIssue.data.source_module) || (body.sourceRecordId !== undefined && body.sourceRecordId !== currentIssue.data.source_record_id);
+  if (sourceChanged) {
+    if (currentIssue.data.issued_at) return c.json(fail(reqId, 'FORM_DOCUMENT_LOCKED', 'เอกสารที่ออกแล้วเปลี่ยนรายการต้นทางไม่ได้'), 409);
+    try {
+      const source = await loadFormSourceValues(c.get('supabase'), body.sourceModule ?? currentIssue.data.source_module, body.sourceRecordId === undefined ? currentIssue.data.source_record_id : body.sourceRecordId);
+      patch.form_data = replaceFormSourceValues(body.formData ?? currentIssue.data.form_data ?? {}, source);
+    } catch { return c.json(fail(reqId, 'FORM_SOURCE_NOT_FOUND', 'ไม่พบรายการต้นทาง หรือคุณไม่มีสิทธิ์อ่านข้อมูล'), 422); }
+  }
   if (body.status && body.status !== 'Draft') {
     const missing = missingRequiredFields(body.fieldSchema ?? currentIssue.data?.field_schema, body.formData ?? currentIssue.data?.form_data ?? {});
     if (missing.length) return c.json(fail(reqId, 'FORM_REQUIRED_FIELDS_MISSING', `กรุณากรอกข้อมูลที่จำเป็น: ${missing.map((field) => field.label).join(', ')}`), 422);
@@ -447,13 +468,16 @@ async function issueSnapshot(env: AppEnv['Bindings'], issueId: string, actorId: 
   const [{ data: acks, error: ackError }, { data: signatures, error: signatureError }, { data: template, error: templateError }] = await Promise.all([
     admin.from('issue_form_acknowledgements').select('*').eq('issue_form_id', issueId).order('acknowledged_at'),
     admin.from('issue_form_signatures').select('*').eq('issue_form_id', issueId).order('signed_at'),
-    admin.from('form_templates').select('acknowledgement_config, approval_signature_config').eq('id', issue.template_id).maybeSingle(),
+    admin.from('form_template_versions').select('acknowledgement_config, approval_signature_config, page_settings').eq('template_id', issue.template_id).eq('version', issue.template_version).maybeSingle(),
   ]);
   if (ackError || signatureError || templateError) return { error: ackError ?? signatureError ?? templateError };
   if (issue.issued_at) {
     const existing = await admin.from('issue_form_snapshots').select('*').eq('issue_form_id', issueId).maybeSingle();
     return { snapshot: existing.data, error: existing.error };
   }
+  if (!template) return { validationError: 'ไม่พบแม่แบบเวอร์ชันที่เอกสารนี้อ้างอิง กรุณาตรวจแม่แบบก่อนออกเอกสาร' };
+  const missingFields = missingRequiredFields(issue.field_schema, issue.form_data ?? {});
+  if (missingFields.length) return { validationError: `กรุณากรอกข้อมูลที่จำเป็น: ${missingFields.map((field) => field.label).join(', ')}` };
   const acknowledgementConfig = (template?.acknowledgement_config ?? {}) as { enabled?: boolean };
   if (acknowledgementConfig.enabled && (!acks || acks.length === 0)) {
     return { validationError: 'Digital acknowledgement ต้องถูกบันทึกก่อนออกเอกสาร' };
@@ -466,6 +490,12 @@ async function issueSnapshot(env: AppEnv['Bindings'], issueId: string, actorId: 
   const missingRoles = requiredRoles.filter((role) => !signedRoles.has(role));
   if (missingRoles.length) {
     return { validationError: `ต้องมี Approval Signature Evidence สำหรับบทบาท: ${missingRoles.join(', ')}` };
+  }
+  try {
+    const layout = publishedPdfmeLayout(template);
+    if (layout) await renderPdfmeDocument(layout, issuedPdfmeValues({ ...issue, document_number: issue.document_number ?? issue.form_no, signature_evidence: signatures ?? [] }));
+  } catch {
+    return { validationError: 'ยังสร้าง PDF จากข้อมูลนี้ไม่ได้ กรุณาตรวจรูปภาพ ตาราง และช่องข้อมูลก่อนออกเอกสาร' };
   }
   const snapshot = {
     issue_form_id: issue.id, form_no: issue.form_no, document_number: issue.document_number ?? issue.form_no,
@@ -500,10 +530,12 @@ formsRoute.post('/issues/:id/issue', requirePermission('form.manage'), async (c)
 
 formsRoute.post('/issues/:id/exports/pdf', requirePermission('form.export'), async (c) => {
   const reqId = c.get('requestId');
-  if (!c.env.MYBROWSER) return c.json(fail(reqId, 'PDF_EXPORT_NOT_CONFIGURED', 'ยังไม่ได้ตั้งค่า Browser Rendering สำหรับสร้าง PDF'), 503);
   const { data: snapshot, error } = await createAdminClient(c.env).from('issue_form_snapshots').select('*').eq('issue_form_id', c.req.param('id')!).maybeSingle();
   if (error) return dbFailJson(c, 'FORM_SNAPSHOT_LOAD_FAILED', error);
   if (!snapshot) return c.json(fail(reqId, 'FORM_SNAPSHOT_REQUIRED', 'กรุณาออกเอกสารเพื่อสร้าง Immutable Snapshot ก่อนส่งออก PDF'), 409);
+  const { data: version, error: versionError } = await createAdminClient(c.env).from('form_template_versions').select('page_settings').eq('template_id', snapshot.template_id).eq('version', snapshot.template_version).maybeSingle();
+  if (versionError) return dbFailJson(c, 'FORM_TEMPLATE_VERSION_LOAD_FAILED', versionError);
+  if (!version) return c.json(fail(reqId, 'FORM_TEMPLATE_VERSION_NOT_FOUND', 'ไม่พบแม่แบบเวอร์ชันของเอกสารนี้'), 409);
   const html = formDocumentHtml(sanitizeFormHtml(snapshot.content_html), snapshot.document_number, {
     documentNumber: snapshot.document_number,
     sourceModule: snapshot.source_module,
@@ -513,7 +545,9 @@ formsRoute.post('/issues/:id/exports/pdf', requirePermission('form.export'), asy
   });
   let pdfBytes: Uint8Array;
   try {
-    pdfBytes = await renderHtmlToPdf(c.env.MYBROWSER, html);
+    const layout = publishedPdfmeLayout(version);
+    if (!layout && !c.env.MYBROWSER) return c.json(fail(reqId, 'PDF_EXPORT_NOT_CONFIGURED', 'แม่แบบนี้ยังเป็น HTML กรุณาออกแบบและเผยแพร่แม่แบบ PDF ก่อนใช้งานบน local'), 503);
+    pdfBytes = layout ? await renderPdfmeDocument(layout, issuedPdfmeValues(snapshot)) : await renderHtmlToPdf(c.env.MYBROWSER!, html);
   } catch (renderError) {
     console.error(JSON.stringify({ requestId: reqId, code: 'FORM_PDF_RENDER_FAILED', message: renderError instanceof Error ? renderError.message : String(renderError) }));
     return c.json(fail(reqId, 'PDF_RENDER_FAILED', 'สร้าง PDF ไม่สำเร็จ กรุณาลองใหม่อีกครั้ง'), 502);
@@ -521,6 +555,32 @@ formsRoute.post('/issues/:id/exports/pdf', requirePermission('form.export'), asy
   const filename = `${snapshot.document_number}.pdf`;
   await writeAuditLog(c.env, { actorId: c.get('userId'), actorEmail: c.get('userEmail'), action: 'FORM_EXPORT_PDF', module: 'form', targetTable: 'issue_form_snapshots', targetId: snapshot.id, detail: { filename, bytes: pdfBytes.byteLength, snapshotHash: snapshot.snapshot_hash }, requestId: reqId });
   return c.json(ok(reqId, { filename, pdfBase64: Buffer.from(pdfBytes).toString('base64'), snapshotHash: snapshot.snapshot_hash }));
+});
+
+formsRoute.post('/issues/:id/preview/pdf', requirePermission('form.export'), async (c) => {
+  const reqId = c.get('requestId');
+  const admin = createAdminClient(c.env);
+  const { data: issue, error } = await c.get('supabase').from('issue_forms').select('*').eq('id', c.req.param('id')!).maybeSingle();
+  if (error) return dbFailJson(c, 'ISSUE_FORM_LOAD_FAILED', error);
+  if (!issue) return c.json(fail(reqId, 'ISSUE_FORM_NOT_FOUND', 'ไม่พบแบบฟอร์มงานนี้'), 404);
+  // Issued documents always preview the same immutable data used by Export PDF.
+  const snapshotResult = issue.issued_at ? await admin.from('issue_form_snapshots').select('*').eq('issue_form_id', issue.id).maybeSingle() : { data: null, error: null };
+  if (snapshotResult.error) return dbFailJson(c, 'FORM_SNAPSHOT_LOAD_FAILED', snapshotResult.error);
+  if (issue.issued_at && !snapshotResult.data) return c.json(fail(reqId, 'FORM_SNAPSHOT_REQUIRED', 'ไม่พบข้อมูลเอกสารที่ออกแล้ว'), 409);
+  const signatureResult = !issue.issued_at ? await admin.from('issue_form_signatures').select('*').eq('issue_form_id', issue.id).order('signed_at') : { data: [], error: null };
+  if (signatureResult.error) return dbFailJson(c, 'FORM_SIGNATURE_LOAD_FAILED', signatureResult.error);
+  const source = snapshotResult.data ?? { ...issue, document_number: issue.document_number ?? issue.form_no, signature_evidence: signatureResult.data ?? [] };
+  const version = await admin.from('form_template_versions').select('page_settings').eq('template_id', source.template_id).eq('version', source.template_version).maybeSingle();
+  if (version.error) return dbFailJson(c, 'FORM_TEMPLATE_VERSION_LOAD_FAILED', version.error);
+  if (!version.data) return c.json(fail(reqId, 'FORM_TEMPLATE_VERSION_NOT_FOUND', 'ไม่พบแม่แบบเวอร์ชันของเอกสาร'), 409);
+  try {
+    const layout = publishedPdfmeLayout(version.data);
+    if (!layout) return c.json(fail(reqId, 'FORM_PDF_LAYOUT_REQUIRED', 'แม่แบบเวอร์ชันนี้ยังไม่มีรูปแบบ PDF กรุณาเผยแพร่แม่แบบ PDF แล้วสร้างเอกสารใหม่'), 409);
+    const pdf = await renderPdfmeDocument(layout, issuedPdfmeValues(source));
+    return c.json(ok(reqId, { filename: `${source.document_number}.pdf`, pdfBase64: Buffer.from(pdf).toString('base64'), snapshotHash: source.snapshot_hash ?? null, issued: Boolean(issue.issued_at) }));
+  } catch {
+    return c.json(fail(reqId, 'PDF_RENDER_FAILED', 'สร้างตัวอย่าง PDF ไม่สำเร็จ กรุณาตรวจช่องข้อมูลและแม่แบบ'), 422);
+  }
 });
 
 formsRoute.post('/issues/:id/send-vendor', requirePermission('form.vendor_send'), zValidator('json', sendIssueFormToVendorSchema, zodValidationHook), async (c) => {

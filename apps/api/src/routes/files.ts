@@ -30,6 +30,7 @@ const MAX_UPLOAD_REQUEST_BYTES = MAX_FILE_SIZE_BYTES + 1024 * 1024;
 type AttachmentMeta =
   | { module: 'ticket'; targetTable: 'tickets'; targetId: string }
   | { module: 'service_request'; targetTable: 'service_requests'; targetId: string }
+  | { module: 'change'; targetTable: 'change_requests'; targetId: string }
   | { module: 'asset'; targetTable: 'assets'; targetId: string }
   | { module: 'asset_verification'; targetTable: 'asset_verifications'; targetId: string }
   | { module: 'contract'; targetTable: 'contracts'; targetId: string }
@@ -53,6 +54,9 @@ function attachmentMetaFromRow(row: {
   }
   if (row.module === 'service_request' && row.target_table === 'service_requests') {
     return { module: 'service_request', targetTable: 'service_requests', targetId: row.target_id };
+  }
+  if (row.module === 'change' && row.target_table === 'change_requests') {
+    return { module: 'change', targetTable: 'change_requests', targetId: row.target_id };
   }
   if (row.module === 'asset' && row.target_table === 'assets') {
     return { module: 'asset', targetTable: 'assets', targetId: row.target_id };
@@ -80,6 +84,11 @@ async function canAccessTarget(
   meta: AttachmentMeta,
   action: 'view' | 'write',
 ): Promise<boolean> {
+  if (meta.module === 'change') {
+    if (action !== 'view' || !(await hasPermission(userScoped, 'change.view'))) return false;
+    const { data, error } = await userScoped.from('change_requests').select('id').eq('id', meta.targetId).is('archived_at', null).maybeSingle();
+    return !error && Boolean(data);
+  }
   if (meta.module === 'ticket' && meta.targetTable === 'tickets') {
     const { data } = await admin.from('tickets').select('requester_id, assignee_id').eq('id', meta.targetId).maybeSingle();
     if (!data) return false;
@@ -260,10 +269,10 @@ filesRoute.get('/:id/signed-url', zValidator('query', signedUrlQuerySchema, zodV
   const reqId = c.get('requestId');
   const userId = c.get('userId');
   const id = c.req.param('id');
-  const { expiresIn } = c.req.valid('query');
+  const { expiresIn, download } = c.req.valid('query');
 
   const { data, error } = await admin.from('file_attachments')
-    .select('storage_path, uploaded_by, module, target_table, target_id, asset_loan_stage').eq('id', id).maybeSingle();
+    .select('storage_path, original_filename, uploaded_by, module, target_table, target_id, asset_loan_stage').eq('id', id).maybeSingle();
   if (error || !data) {
     return c.json(fail(reqId, 'FILE_NOT_FOUND', 'ไม่พบไฟล์นี้ หรือท่านไม่มีสิทธิ์เข้าถึง'), 404);
   }
@@ -271,11 +280,11 @@ filesRoute.get('/:id/signed-url', zValidator('query', signedUrlQuerySchema, zodV
   const ownsFile = data.uploaded_by === userId;
   const targetMeta = attachmentMetaFromRow(data);
   const targetAllowed = targetMeta ? await canAccessTarget(admin, userScoped, userId, targetMeta, 'view') : false;
-  if (!ownsFile && !targetAllowed) {
+  if (targetMeta?.module === 'change' ? !targetAllowed : !ownsFile && !targetAllowed) {
     return c.json(fail(reqId, 'FILE_NOT_FOUND', 'ไม่พบไฟล์นี้ หรือท่านไม่มีสิทธิ์เข้าถึง'), 404);
   }
 
-  const signed = await createSignedUrl(admin, data.storage_path, expiresIn);
+  const signed = await createSignedUrl(admin, data.storage_path, expiresIn, download === 'true' ? data.original_filename : undefined);
   if ('error' in signed) {
     return c.json(fail(reqId, 'SIGNED_URL_FAILED', signed.error), 400);
   }

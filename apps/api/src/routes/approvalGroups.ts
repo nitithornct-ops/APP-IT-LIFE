@@ -1,5 +1,6 @@
 import { zValidator } from '@hono/zod-validator';
 import { Hono } from 'hono';
+import { createAdminClient } from '../lib/supabase';
 import { requireAuth } from '../middleware/auth';
 import { requirePermission } from '../middleware/permission';
 import { loadAuditSnapshot, writeAuditLog } from '../services/auditService';
@@ -7,6 +8,9 @@ import type { AppEnv } from '../types';
 import { dbFailJson } from '../utils/dbError';
 import { fail, ok } from '../utils/response';
 import { zodValidationHook } from '../utils/validation';
+import { paginationRange, toPaginatedData } from '../utils/pagination';
+import { cleanSearch } from '../utils/search';
+import { listUsersQuerySchema } from '../validators/users';
 import {
   createApprovalGroupMemberSchema,
   createApprovalGroupSchema,
@@ -20,6 +24,21 @@ import {
  */
 export const approvalGroupsRoute = new Hono<AppEnv>();
 approvalGroupsRoute.use('*', requireAuth);
+
+// Purpose-specific projection: group managers do not need user.manage or private
+// profile fields to select a member. Search and paging cover the whole directory.
+approvalGroupsRoute.get('/user-options', requirePermission('approval_group.manage'), zValidator('query', listUsersQuerySchema, zodValidationHook), async (c) => {
+  const { page, pageSize, search } = c.req.valid('query');
+  let query = createAdminClient(c.env).from('profiles')
+    .select('id,full_name,username,employee_code', { count: 'exact' })
+    .eq('status', 'active').is('account_deleted_at', null).not('employment_status', 'in', '(terminated,retired)')
+    .order('full_name').order('id').range(...paginationRange(page, pageSize));
+  const term = cleanSearch(search ?? '');
+  if (term) query = query.or(`full_name.ilike.%${term}%,username.ilike.%${term}%,employee_code.ilike.%${term}%`);
+  const { data, count, error } = await query;
+  if (error) return dbFailJson(c, 'APPROVAL_GROUP_USER_OPTIONS_FAILED', error, 'โหลดรายชื่อสำหรับกลุ่มอนุมัติไม่สำเร็จ');
+  return c.json(ok(c.get('requestId'), toPaginatedData(data, count, page, pageSize)));
+});
 
 approvalGroupsRoute.get('/', async (c) => {
   const supabase = c.get('supabase');

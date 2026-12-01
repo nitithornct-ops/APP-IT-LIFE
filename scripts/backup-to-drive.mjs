@@ -2,6 +2,7 @@ import { createSign } from 'node:crypto';
 import { createReadStream } from 'node:fs';
 import { stat } from 'node:fs/promises';
 import { basename, resolve } from 'node:path';
+import { assertEncryptedBackupFile } from './backup-archive.mjs';
 
 /**
  * คัดลอกไฟล์สำรองหนึ่งชุดขึ้น Google Drive เป็นสำเนานอกที่เก็บหลัก
@@ -81,7 +82,7 @@ async function uploadResumable(token, filePath, folderId) {
     headers: {
       Authorization: `Bearer ${token}`,
       'Content-Type': 'application/json; charset=UTF-8',
-      'X-Upload-Content-Type': 'application/gzip',
+      'X-Upload-Content-Type': 'application/octet-stream',
       'X-Upload-Content-Length': String(size),
     },
     body: JSON.stringify({ name, parents: [folderId] }),
@@ -94,7 +95,7 @@ async function uploadResumable(token, filePath, folderId) {
 
   const response = await fetch(sessionUrl, {
     method: 'PUT',
-    headers: { 'Content-Type': 'application/gzip', 'Content-Length': String(size) },
+    headers: { 'Content-Type': 'application/octet-stream', 'Content-Length': String(size) },
     body: createReadStream(filePath),
     duplex: 'half',
   });
@@ -121,6 +122,8 @@ async function verifyUploadedSize(token, fileId, expectedSize) {
 
 async function main() {
   const archivePath = resolve(requireEnv('BACKUP_ARCHIVE'));
+  // Reject a plaintext archive before requesting credentials or contacting Drive.
+  await assertEncryptedBackupFile(archivePath);
   const clientEmail = requireEnv('GOOGLE_SA_CLIENT_EMAIL');
   const privateKey = requireEnv('GOOGLE_SA_PRIVATE_KEY');
   const folderId = requireEnv('GOOGLE_DRIVE_BACKUP_FOLDER_ID');
