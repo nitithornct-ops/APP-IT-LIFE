@@ -42,11 +42,14 @@ if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) 
   const config = await discoverStagingDeployment();
   for (const key of ['RUNNER_TEMP','GITHUB_ENV','SUPABASE_URL','SUPABASE_ANON_KEY','SUPABASE_SERVICE_ROLE_KEY','TURNSTILE_SECRET_KEY']) if (!process.env[key]) throw new Error(`${key} is required.`);
   const secrets = {
-    SUPABASE_URL: process.env.SUPABASE_URL, SUPABASE_ANON_KEY: process.env.SUPABASE_ANON_KEY, SUPABASE_SERVICE_ROLE_KEY: process.env.SUPABASE_SERVICE_ROLE_KEY,
-    ALLOWED_ORIGINS: config.webOrigin, PUBLIC_APP_URL: config.webOrigin, TURNSTILE_SECRET_KEY: process.env.TURNSTILE_SECRET_KEY,
+    SUPABASE_URL: process.env.SUPABASE_URL.trim(), SUPABASE_ANON_KEY: process.env.SUPABASE_ANON_KEY.trim(), SUPABASE_SERVICE_ROLE_KEY: process.env.SUPABASE_SERVICE_ROLE_KEY.trim(),
+    ALLOWED_ORIGINS: config.webOrigin, PUBLIC_APP_URL: config.webOrigin, TURNSTILE_SECRET_KEY: process.env.TURNSTILE_SECRET_KEY.trim(),
     LINE_LOGIN_ENABLED: 'false', NOTIFY_LINE_ENABLED: 'false', GOOGLE_DRIVE_ENABLED: 'false',
   };
+  for (const key of ['SUPABASE_ANON_KEY','SUPABASE_SERVICE_ROLE_KEY','TURNSTILE_SECRET_KEY']) {
+    console.log(`::add-mask::${secrets[key].replaceAll('%', '%25').replaceAll('\r', '%0D').replaceAll('\n', '%0A')}`);
+  }
   await writeFile(resolve(process.env.RUNNER_TEMP,'staging-worker-secrets.json'), JSON.stringify(secrets), { mode: 0o600 });
-  await appendFile(process.env.GITHUB_ENV, `STAGING_API_URL=${config.apiOrigin}\nSTAGING_WEB_URL=${config.webOrigin}\nSTAGING_PAGES_PROJECT=${config.projectName}\n`);
+  await appendFile(process.env.GITHUB_ENV, `VITE_SUPABASE_URL=${process.env.SUPABASE_URL.trim()}\nVITE_SUPABASE_ANON_KEY=${process.env.SUPABASE_ANON_KEY.trim()}\nSTAGING_API_URL=${config.apiOrigin}\nSTAGING_WEB_URL=${config.webOrigin}\nSTAGING_PAGES_PROJECT=${config.projectName}\n`);
   console.log('Verified the isolated Cloudflare staging target and prepared its secret file.');
 }

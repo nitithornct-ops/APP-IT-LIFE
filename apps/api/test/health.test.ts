@@ -53,6 +53,15 @@ describe('GET /api/v1/health', () => {
     expect(body.data.status).toBe('ok');
     expect(body.data.service).toBe('itlife-api');
   });
+
+  it('normalizes copied credentials before building HTTP authentication headers', async () => {
+    const fetchMock = vi.spyOn(globalThis, 'fetch').mockResolvedValue(new Response(null, { status: 200, headers: { 'content-range': '0-0/2' } }));
+    const response = await app.request('/api/v1/health', {}, { ...testEnv, SUPABASE_URL: `\uFEFF ${testEnv.SUPABASE_URL} `, SUPABASE_SERVICE_ROLE_KEY: '\uFEFF test-service-role-key ' });
+    expect(response.status).toBe(200);
+    const headers = new Headers(fetchMock.mock.calls[0][1]?.headers);
+    expect(headers.get('apikey')).toBe('test-service-role-key');
+    expect(headers.get('authorization')).toBe('Bearer test-service-role-key');
+  });
 });
 
 describe('public edge rate limiting', () => {

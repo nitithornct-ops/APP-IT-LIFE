@@ -33,6 +33,11 @@ test('ephemeral configuration uses actual line endings and keeps server credenti
   assert.match(files.api, /NOTIFY_LINE_ENABLED=false\n/);
   assert.throws(() => stagingTestFiles({ ...env, SUPABASE_ANON_KEY: 'bad\nvalue' }), /SUPABASE_ANON_KEY/);
 });
+test('copied BOM and surrounding whitespace do not enter temporary credentials', () => {
+  const copied = { ...env, SUPABASE_URL: `\uFEFF ${env.SUPABASE_URL} `, SUPABASE_ANON_KEY: `\uFEFF${env.SUPABASE_ANON_KEY} `, SUPABASE_SERVICE_ROLE_KEY: `\uFEFF${env.SUPABASE_SERVICE_ROLE_KEY} ` };
+  assert.deepEqual(stagingTestFiles(copied), stagingTestFiles(env));
+});
+
 test('existing staging projects are discovered without creating or changing resources', async () => {
   let commands = 0;
   const config = await discoverStagingDeployment(env, async (url) => url.endsWith('/workers/subdomain') ? json({ subdomain: 'fixture-account' }) : json(project), async () => { commands++; });

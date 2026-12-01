@@ -9,4 +9,5 @@ test('runtime diagnostics redact environment credentials, Supabase secrets and J
   assert.equal(output.includes('eyJabcdef'), false);
   assert.equal(output.includes('private-project'), false);
   assert.match(output, /Invalid key/);
+  assert.equal(redactDiagnostic('Invalid header (raw bytes: "\\xef\\xbb\\xbf\\x61")').includes('\\xef'), false);
 });

@@ -6,7 +6,7 @@ export function redactDiagnostic(value, env = process.env) {
   for (const name of ['SUPABASE_URL','SUPABASE_ANON_KEY','SUPABASE_SERVICE_ROLE_KEY','SUPABASE_DB_URL','CLOUDFLARE_API_TOKEN','CLOUDFLARE_ACCOUNT_ID']) {
     if (env[name]) text = text.replaceAll(env[name], '[redacted]');
   }
-  return text.replace(/sb_(?:secret|publishable)_[A-Za-z0-9_-]+/g, '[redacted]')
+  return text.replace(/\(raw bytes:[^)]*\)/gi, '(raw bytes: [redacted])').replace(/sb_(?:secret|publishable)_[A-Za-z0-9_-]+/g, '[redacted]')
     .replace(/eyJ[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+/g, '[redacted]')
     .replace(/[A-Za-z0-9_-]{32,}/g, '[redacted]').replace(/[\r\n]/g, ' ').slice(0, 240);
 }

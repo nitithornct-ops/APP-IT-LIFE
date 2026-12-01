@@ -3,6 +3,7 @@ import { resolve } from 'node:path';
 import { pathToFileURL } from 'node:url';
 
 export function stagingTestFiles(env = process.env) {
+  env = Object.fromEntries(Object.entries(env).map(([key, value]) => [key, typeof value === "string" ? value.trim() : value]));
   const names = ['SUPABASE_URL','SUPABASE_ANON_KEY','SUPABASE_SERVICE_ROLE_KEY','TURNSTILE_SECRET_KEY','VITE_TURNSTILE_SITE_KEY'];
   for (const name of names) if (!env[name] || /[\r\n]/.test(env[name])) throw new Error(`${name} is missing or is not a single-line value.`);
   const api = {
