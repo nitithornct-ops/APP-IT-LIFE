@@ -20,7 +20,7 @@ export function checked<T>(result: DbResult<T>): NonNullable<T> {
   return result.data;
 }
 
-async function startWorker(proxyUrl: string, config: ReturnType<typeof liveSupabaseConfig>) {
+export async function startWorker(proxyUrl: string, config: ReturnType<typeof liveSupabaseConfig>) {
   const scratchRoot = resolve(root, '.e2e-tools');
   await mkdir(scratchRoot, { recursive: true });
   const scratch = await mkdtemp(resolve(scratchRoot, 'personnel-'));
@@ -45,7 +45,8 @@ async function startWorker(proxyUrl: string, config: ReturnType<typeof liveSupab
     ENVIRONMENT: 'staging', PUBLIC_APP_URL: 'http://localhost:5173', ALLOWED_ORIGINS: 'http://localhost:5173', NOTIFY_LINE_ENABLED: 'false',
   }).map(([name, value]) => `${name}=${JSON.stringify(value)}`).join('\n'));
   const child = spawn(process.execPath, [cli, 'dev', '--config', resolve(scratch, 'wrangler.toml'), '--local', '--ip', '127.0.0.1', '--port', String(port), '--show-interactive-dev-session=false'], {
-    cwd: root, stdio: ['ignore', 'pipe', 'pipe'], windowsHide: true, detached: process.platform !== 'win32',
+    // Keep Wrangler's config normalization and esbuild's project root aligned.
+    cwd: scratch, stdio: ['ignore', 'pipe', 'pipe'], windowsHide: true, detached: process.platform !== 'win32',
     env: { ...process.env, WRANGLER_SEND_METRICS: 'false' },
   });
   // Retain bounded startup diagnostics; secrets must never reach test artifacts.
@@ -75,7 +76,7 @@ async function startWorker(proxyUrl: string, config: ReturnType<typeof liveSupab
   try {
     const deadline = Date.now() + 60_000;
     while (Date.now() < deadline && child.exitCode === null) {
-      try { if ((await fetch(`${apiBaseUrl}/api/v1/health`, { signal: AbortSignal.timeout(1000) })).ok) return { apiBaseUrl, stop }; } catch { /* startup */ }
+      try { if ((await fetch(`${apiBaseUrl}/api/v1/health/live`, { signal: AbortSignal.timeout(1000) })).ok) return { apiBaseUrl, stop }; } catch { /* startup */ }
       await new Promise((done) => setTimeout(done, 250));
     }
     throw new Error(`PERSONNEL_FIXTURE_WORKER_START_FAILED: ${diagnostics}`);
