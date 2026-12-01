@@ -1,3 +1,4 @@
+import { TablePagination } from '../../components/table/DataTable';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { Activity, CalendarDays, ChevronLeft, ChevronRight, Download, FileCheck2, Loader2, Plus, RefreshCw, Search, ShieldCheck, X } from 'lucide-react';
 import { useEffect, useMemo, useState } from 'react';
@@ -12,7 +13,7 @@ import { ApiError, apiFetch } from '../../services/apiClient';
 import { useAuth } from '../../stores/authContext';
 import type { GovernanceDomain, GovernanceDomainData, GovernanceRecord, GovernanceReferences } from '../../types/governance';
 import { formatThaiDate } from '../../utils/date';
-import { GOVERNANCE_DOMAINS, governanceSearchText, type GovernanceDomainConfig, type GovernanceField, type GovernanceForm } from './governanceConfig';
+import { GOVERNANCE_DOMAINS, type GovernanceDomainConfig, type GovernanceField, type GovernanceForm } from './governanceConfig';
 
 const fieldClass = 'mt-1 w-full rounded-lg border border-slate-300 px-3 py-2 text-sm dark:border-slate-600 dark:bg-slate-900';
 const actionLabels: Record<string, string> = {
@@ -107,8 +108,7 @@ function GovernanceChain({ available, active, onSelect }: { available: Governanc
   return <div className="flex flex-wrap items-center gap-1.5 rounded-xl border border-primary-100 bg-primary-50/60 p-3 dark:border-primary-900/60 dark:bg-primary-950/20" aria-label="Governance relationship chain"><span className="mr-1 text-xs font-bold text-primary-800 dark:text-primary-200">Evidence chain</span>{CHAIN.map((item, index) => <div key={item.key} className="flex items-center gap-1.5">{item.href ? <a href={item.href} className="rounded-full border border-primary-200 bg-white px-3 py-1.5 text-xs font-semibold text-primary-700 hover:bg-primary-100 dark:border-primary-800 dark:bg-slate-900 dark:text-primary-200">{item.key}</a> : item.domain && available.some((domain) => domain.domain === item.domain) ? <button type="button" onClick={() => onSelect(item.domain!)} className={`rounded-full border px-3 py-1.5 text-xs font-semibold ${active === item.domain ? 'border-primary-700 bg-primary-700 text-white' : 'border-primary-200 bg-white text-primary-700 hover:bg-primary-100 dark:border-primary-800 dark:bg-slate-900 dark:text-primary-200'}`}>{item.key}</button> : null}{index < CHAIN.length - 1 && <span className="text-primary-300" aria-hidden="true">→</span>}</div>)}</div>;
 }
 
-function GovernanceCalendar({ records }: { records: GovernanceRecord[] }) {
-  const [month, setMonth] = useState(() => new Date(new Date().getFullYear(), new Date().getMonth(), 1));
+function GovernanceCalendar({ records, month, setMonth }: { records: GovernanceRecord[]; month: Date; setMonth: (month: Date) => void }) {
   const year = month.getFullYear();
   const monthIndex = month.getMonth();
   const firstDay = new Date(year, monthIndex, 1).getDay();
@@ -130,10 +130,16 @@ export function GovernancePage() {
   const [domain, setDomain] = useState<GovernanceDomain>(() => available[0]?.domain ?? 'data-classification');
   const [search, setSearch] = useState(''); const [form, setForm] = useState<GovernanceForm>(); const [operationsView, setOperationsView] = useState<'list' | 'calendar'>('list');
   useEffect(() => { if (!available.some((item) => item.domain === domain) && available[0]) setDomain(available[0].domain); }, [available, domain]);
+  const [page, setPage] = useState(1);
+  const [month, setMonth] = useState(() => new Date(new Date().getFullYear(), new Date().getMonth(), 1));
+  const calendarMonth = domain === 'operations' && operationsView === 'calendar' ? `${month.getFullYear()}-${String(month.getMonth() + 1).padStart(2, '0')}` : '';
+  const [debouncedSearch, setDebouncedSearch] = useState('');
+  useEffect(() => { if (search.trim() === debouncedSearch) return; const timer = window.setTimeout(() => { setDebouncedSearch(search.trim()); setPage(1); }, 250); return () => window.clearTimeout(timer); }, [search, debouncedSearch]);
+  useEffect(() => { setPage(1); }, [domain, calendarMonth]);
   const config = GOVERNANCE_DOMAINS.find((item) => item.domain === domain) ?? GOVERNANCE_DOMAINS[0];
-  const query = useQuery({ queryKey: ['governance', domain], queryFn: () => apiFetch<GovernanceDomainData>(`/api/v1/governance/${domain}`), enabled: available.length > 0 });
+  const query = useQuery({ queryKey: ['governance', domain, page, debouncedSearch, calendarMonth], queryFn: () => apiFetch<GovernanceDomainData>(`/api/v1/governance/${domain}?page=${page}&search=${encodeURIComponent(debouncedSearch)}${calendarMonth ? `&calendarMonth=${calendarMonth}` : ''}`), enabled: available.length > 0 });
   const referencesQuery = useQuery({ queryKey: ['governance', 'references'], queryFn: () => apiFetch<GovernanceReferences>('/api/v1/governance/references'), enabled: Boolean(form) });
-  const records = useMemo(() => (query.data?.records ?? []).filter((record) => !search.trim() || governanceSearchText(record).includes(search.trim().toLocaleLowerCase('th'))), [query.data?.records, search]);
+  const records = query.data?.records ?? [];
   const exportMutation = useMutation({ mutationFn: () => apiFetch<{ filename: string; csv: string }>(`/api/v1/governance/${domain}/exports/csv`, { method: 'POST' }), onSuccess: ({ filename, csv }) => { const url = URL.createObjectURL(new Blob([`\uFEFF${csv}`], { type: 'text/csv;charset=utf-8' })); const link = document.createElement('a'); link.href = url; link.download = filename; link.click(); URL.revokeObjectURL(url); } });
   if (!available.length) return <EmptyState icon={<ShieldCheck className="h-10 w-10" />} title="ไม่มีสิทธิ์เข้าถึง Governance Center" />;
   return <div className="space-y-5" data-testid="governance-page">
@@ -145,6 +151,6 @@ export function GovernancePage() {
     {form && <FormModal title={form.label} description={config.label} size="xl" onClose={() => setForm(undefined)}>{referencesQuery.isLoading ? <div className="flex justify-center p-8"><Loader2 className="h-6 w-6 animate-spin text-primary-600" /></div> : referencesQuery.data ? <CreateRecordForm key={`${domain}-${form.entity}`} domain={domain} form={form} references={referencesQuery.data} onClose={() => setForm(undefined)} /> : <p className="p-5 text-sm text-red-600">โหลดทะเบียนกลางสำหรับ Picker ไม่สำเร็จ กรุณาปิดแล้วลองใหม่</p>}</FormModal>}
     {query.isLoading && <div className="flex justify-center py-20"><Loader2 className="h-7 w-7 animate-spin text-primary-600" /></div>}
     {query.isError && <EmptyState icon={<Activity className="h-10 w-10" />} title="โหลดข้อมูล Governance ไม่สำเร็จ" message={errorText(query.error, 'กรุณาลองใหม่')} />}
-    {query.data && <><div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-4">{query.data.metrics.map((metric) => <StatCard key={metric.label} icon={<ShieldCheck className="h-5 w-5" />} label={metric.label} value={metric.value} tone={metric.tone ?? 'gray'} />)}</div><Card><CardBody className="flex items-center gap-2"><Search className="h-4 w-4 text-slate-400" /><input type="search" value={search} onChange={(event) => setSearch(event.target.value)} placeholder="ค้นหารหัส ชื่อ สถานะ หรือรายละเอียด..." className="w-full bg-transparent text-sm outline-none" /><span className="whitespace-nowrap text-xs text-slate-400">{records.length} รายการ</span></CardBody></Card>{operationsView === 'calendar' && domain === 'operations' ? <GovernanceCalendar records={records} /> : records.length ? <div className="grid gap-3 md:grid-cols-2 xl:grid-cols-3">{records.map((record) => <GovernanceRecordCard key={`${record.entity}-${record.id}`} domain={domain} record={record} />)}</div> : <EmptyState icon={<Search className="h-10 w-10" />} title="ยังไม่มีรายการในส่วนนี้" />}</>}
+    {query.data && <><div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-4">{query.data.metrics.map((metric) => <StatCard key={metric.label} icon={<ShieldCheck className="h-5 w-5" />} label={metric.label} value={metric.value} tone={metric.tone ?? 'gray'} />)}</div><Card><CardBody className="flex items-center gap-2"><Search className="h-4 w-4 text-slate-400" /><input type="search" value={search} onChange={(event) => setSearch(event.target.value)} placeholder="ค้นหารหัส ชื่อ สถานะ หรือรายละเอียด..." className="w-full bg-transparent text-sm outline-none" /><span className="whitespace-nowrap text-xs text-slate-400">{records.length} รายการ</span></CardBody></Card>{operationsView === 'calendar' && domain === 'operations' ? <GovernanceCalendar records={records} month={month} setMonth={setMonth} /> : records.length ? <div className="grid gap-3 md:grid-cols-2 xl:grid-cols-3">{records.map((record) => <GovernanceRecordCard key={`${record.entity}-${record.id}`} domain={domain} record={record} />)}</div> : <EmptyState icon={<Search className="h-10 w-10" />} title="ยังไม่มีรายการในส่วนนี้" />}{query.data.pagination && <TablePagination page={page} pageSize={query.data.pagination.pageSize} totalItems={query.data.pagination.total} onPageChange={setPage} />}</>}
   </div>;
 }

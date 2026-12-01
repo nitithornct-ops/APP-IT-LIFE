@@ -25,6 +25,7 @@ export interface GovernanceRecord {
 }
 
 export interface GovernanceDomainData {
+  pagination?: { page: number; pageSize: number; total: number };
   domain: GovernanceDomain;
   metrics: GovernanceMetric[];
   records: GovernanceRecord[];

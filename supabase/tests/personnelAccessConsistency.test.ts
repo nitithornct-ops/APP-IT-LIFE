@@ -193,6 +193,23 @@ describe('Personnel access invariants', () => {
     await expect(asUser(db, operator, () => db.query("update public.user_access_reviews set status='approved' where id=$1", [review.id]))).rejects.toThrow(/permission denied/);
   });
 
+  it('cancels scheduled registry grants so the expiry worker cannot reactivate revoked access', async () => {
+    const userId = await account(managerRole);
+    const grantId = await service(async () => {
+      const system = (await db.query<{ id: string }>("insert into public.access_systems(name) values('Synthetic scheduled grant') returning id")).rows[0].id;
+      return (await db.query<{ id: string }>("insert into public.user_access_registry(user_id,system_id,access_level,status,start_at,granted_by,approved_by) values($1,$2,'Standard','scheduled',now()+interval '1 day',$3,$4) returning id", [userId, system, operator, reviewer])).rows[0].id;
+    });
+    const review = (await service(() => db.query<{ review: { id: string } }>('select public.create_user_access_review($1,$2,null,$3) as review', [userId, reviewer, operator]))).rows[0].review;
+    const decision = await service(() => db.query<{ result: { revocation: { registryRevoked: number } } }>("select public.decide_user_access_review($1,$2,$3,'revoked',null) as result", [review.id, userId, reviewer]));
+    expect(decision.rows[0].result.revocation.registryRevoked).toBe(1);
+    await service(async () => {
+      await db.query("update public.user_access_registry set start_at=now()-interval '1 second' where id=$1", [grantId]);
+      await db.query('select public.expire_temporary_access()');
+    });
+    expect((await service(() => db.query<{ status: string }>('select status from public.user_access_registry where id=$1', [grantId]))).rows[0].status).toBe('revoked');
+    expect(await allowed(userId)).toBe(false);
+  });
+
   it('protects the final active administrator across account, role, review and employee paths', async () => {
     const adminRole = (await service(() => db.query<{ id: string }>("select id from public.roles where key='super_admin'"))).rows[0].id;
     const first = await account(adminRole);
