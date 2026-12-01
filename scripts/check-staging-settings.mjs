@@ -15,6 +15,9 @@ export function checkStagingSettings(env = process.env, scope = 'all') {
 }
 if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
   const scope = process.argv.includes('--database-only') ? 'database' : process.argv.includes('--cloudflare-only') ? 'cloudflare' : 'all';
-  try { checkStagingSettings(process.env,scope); console.log(`Staging ${scope} configuration verified.`); }
+  try {
+    checkStagingSettings(process.env,scope); console.log(`Staging ${scope} configuration verified.`);
+    if (scope === 'cloudflare') await (await import('./diagnose-staging-api.mjs')).diagnoseStagingApi();
+  }
   catch (error) { console.error(`::error::${error.message}`); process.exitCode = 1; }
 }
