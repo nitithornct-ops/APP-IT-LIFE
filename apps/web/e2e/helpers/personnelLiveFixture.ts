@@ -36,7 +36,7 @@ async function startWorker(proxyUrl: string, config: ReturnType<typeof liveSupab
   await writeFile(resolve(scratch, 'wrangler.toml'), [
     'name = "personnel-live-e2e"', `main = ${quoted(resolve(root, 'apps/api/src/worker.ts'))}`,
     'compatibility_date = "2026-07-28"', 'compatibility_flags = ["nodejs_compat"]',
-    `tsconfig = ${quoted(resolve(root, 'apps/api/tsconfig.json'))}`,
+    `tsconfig = ${quoted(relative(scratch, resolve(root, 'apps/api/tsconfig.json')))}`,
     '[alias]', `"bwip-js" = ${quoted(resolve(root, 'packages/shared/src/qrBarcodeSvgEngine.ts'))}`,
     `"brotli/decompress.js" = ${quoted(resolve(root, 'apps/api/src/lib/fontBrotli.ts'))}`,
   ].join('\n'));
