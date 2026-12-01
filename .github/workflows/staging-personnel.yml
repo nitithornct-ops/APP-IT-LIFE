@@ -47,7 +47,7 @@ jobs:
         run: |
           node scripts/validate-staging-db-url.mjs
           npx --yes supabase@3.4.0 db push --db-url "$SUPABASE_DB_URL" --include-all --dry-run
-          npx --yes supabase@3.4.0 db push --db-url "$SUPABASE_DB_URL" --include-all
+          npx --yes supabase@3.4.0 db push --db-url "$SUPABASE_DB_URL" --include-all --yes
       - name: Prepare isolated local Worker
         run: |
           npm install --prefix .e2e-tools --no-save --package-lock=false wrangler@4.113.0

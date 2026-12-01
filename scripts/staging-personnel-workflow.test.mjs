@@ -29,6 +29,15 @@ test('executes and verifies all critical journeys in the workspace where the rep
   assert.equal(job.env.LIVE_PERSONNEL_E2E, '1');
 });
 
+test('previews migrations before confirming the authorized staging update without a terminal', () => {
+  const commands = step('Apply candidate migrations to staging').run.split('\n').filter((line) => line.includes(' db push '));
+  assert.equal(commands.length, 2);
+  assert.match(commands[0], /--dry-run/);
+  // npx --yes confirms package installation; Supabase needs its own --yes after db push.
+  assert.match(commands[1], /db push .*--include-all --yes$/);
+  assert.doesNotMatch(commands[1], /--dry-run/);
+});
+
 test('the standard staging release workflow enables the same live scenarios and verifies their evidence', async () => {
   const standard = load(await readFile(new URL('../.github/workflows/staging-e2e.yml', import.meta.url), 'utf8'));
   const steps = standard.jobs['live-e2e'].steps;
