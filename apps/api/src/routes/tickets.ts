@@ -1141,6 +1141,9 @@ ticketsRoute.patch('/bulk', zValidator('json', bulkUpdateTicketsSchema, zodValid
     const toStatus = status ?? fromStatus;
 
     if (toStatus !== fromStatus) {
+      if (toStatus === TICKET_STATUS.ACK && !canTriage) {
+        throw new BulkItemError('PERMISSION_DENIED', 'ท่านไม่มีสิทธิ์รับเรื่องและคัดแยก Ticket');
+      }
       const isLegacyTriage = fromStatus === TICKET_STATUS.NEW && toStatus === TICKET_STATUS.ACK && canTriage;
       if (!canUpdate && !isLegacyTriage) {
         throw new BulkItemError('PERMISSION_DENIED', 'ท่านไม่มีสิทธิ์เปลี่ยนสถานะใบนี้');
@@ -1235,6 +1238,9 @@ ticketsRoute.patch('/:id', zValidator('json', updateTicketSchema, zodValidationH
 
   const fromStatus = String(current.status);
   const toStatus = body.status ?? fromStatus;
+  if (toStatus !== fromStatus && toStatus === TICKET_STATUS.ACK && !canTriage) {
+    return c.json(fail(reqId, 'PERMISSION_DENIED', 'ท่านไม่มีสิทธิ์รับเรื่องและคัดแยก Ticket'), 403);
+  }
   // การยกระดับต้องสร้าง Incident + ความสัมพันธ์ 1:1 + worklog พร้อมกันผ่าน endpoint
   // /incidents/from-ticket/:ticketId เท่านั้น ห้ามเปลี่ยนสถานะเปล่า ๆ จน provenance ขาด
   if (toStatus === TICKET_STATUS.ESCALATED && toStatus !== fromStatus) {

@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { checkStagingSettings } from './check-staging-settings.mjs';
 import { stagingTestFiles } from './prepare-staging-configuration.mjs';
-import { discoverStagingDeployment, verifyStagingPagesProject } from './prepare-staging-deploy.mjs';
+import { discoverStagingDeployment, verifyStagingPagesProject, stagingTurnstileConfiguration } from './prepare-staging-deploy.mjs';
 
 const env = {
   SUPABASE_URL: 'https://stagingfixture.supabase.co', SUPABASE_ANON_KEY: 'fixture-anon', SUPABASE_SERVICE_ROLE_KEY: 'fixture-service',
@@ -12,6 +12,19 @@ const env = {
 };
 const project = { name: 'app-it-life-staging', production_branch: 'staging', subdomain: 'app-it-life-staging.pages.dev' };
 const json = (result) => new Response(JSON.stringify({ success: true, result }), { status: 200 });
+
+test('hosted staging uses real Turnstile keys and pins verification to its Pages hostname', () => {
+  assert.deepEqual(stagingTurnstileConfiguration({ ...env, VITE_TURNSTILE_SITE_KEY: `\uFEFF ${env.VITE_TURNSTILE_SITE_KEY} ` }, 'https://app-it-life-staging.pages.dev'), {
+    siteKey: env.VITE_TURNSTILE_SITE_KEY, secretKey: env.TURNSTILE_SECRET_KEY, expectedHostname: 'app-it-life-staging.pages.dev',
+  });
+  for (const name of ['VITE_TURNSTILE_SITE_KEY','TURNSTILE_SECRET_KEY']) {
+    for (const value of ['', '1x00000000000000000000AA', '2x00000000000000000000AB', '3x00000000000000000000FF', 'bad\nvalue']) {
+      assert.throws(() => stagingTurnstileConfiguration({ ...env, [name]: value }, 'https://app-it-life-staging.pages.dev'), error => {
+        assert.match(error.message, new RegExp(name)); assert.ok(!value || !error.message.includes(value)); return true;
+      });
+    }
+  }
+});
 
 test('configuration reports all missing secret names without revealing values', () => {
   assert.throws(() => checkStagingSettings({ SUPABASE_ANON_KEY: env.SUPABASE_ANON_KEY }), (error) => {

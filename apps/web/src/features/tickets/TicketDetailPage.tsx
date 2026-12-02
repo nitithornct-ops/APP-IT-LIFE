@@ -107,7 +107,7 @@ function validateTicketWorkUpdateRequirements(
   return null;
 }
 
-export function UpdateWorkPanel({ ticket, staff, vendors, focusOnLoad = false, canRecommend = false }: { ticket: TicketDetail; staff: AssignableStaff[]; vendors: ContractVendorRef[]; focusOnLoad?: boolean; canRecommend?: boolean }) {
+export function UpdateWorkPanel({ ticket, staff, vendors, focusOnLoad = false, canRecommend = false, canTriage = false }: { ticket: TicketDetail; staff: AssignableStaff[]; vendors: ContractVendorRef[]; focusOnLoad?: boolean; canRecommend?: boolean; canTriage?: boolean }) {
   const queryClient = useQueryClient();
   const [serverError, setServerError] = useState<string | null>(null);
   const {
@@ -122,6 +122,7 @@ export function UpdateWorkPanel({ ticket, staff, vendors, focusOnLoad = false, c
     defaultValues: ticketWorkDefaults(ticket),
   });
   const selectedStatus = watch('status');
+  const workStatuses = ticketWorkStatuses(ticket.status).filter(status => status === ticket.status || status !== 'รับเรื่องแล้ว' || canTriage);
   const selectedAssigneeId = watch('assigneeId');
   const lastServerDefaults = useRef('');
 
@@ -179,7 +180,7 @@ export function UpdateWorkPanel({ ticket, staff, vendors, focusOnLoad = false, c
               setServerError(requirementError);
               return;
             }
-            if (!ticketWorkStatuses(ticket.status).includes(values.status as TicketStatus)) {
+            if (!workStatuses.includes(values.status as TicketStatus)) {
               setServerError('สถานะงานเปลี่ยนแล้ว กรุณาเลือกการดำเนินการอีกครั้ง');
               return;
             }
@@ -197,14 +198,14 @@ export function UpdateWorkPanel({ ticket, staff, vendors, focusOnLoad = false, c
               className="w-full rounded-lg border border-slate-300 px-3 py-1.5 text-sm dark:border-slate-600 dark:bg-slate-900"
               {...register('status')}
             >
-              {ticketWorkStatuses(ticket.status).map((s) => (
+              {workStatuses.map((s) => (
                 <option key={s} value={s}>
                   {ticketStatusLabel[s]}
                 </option>
               ))}
             </select>
             <div className="mt-2 flex flex-wrap gap-2" aria-label="ขั้นตอนที่ทำได้">
-              {ticketWorkStatuses(ticket.status).filter((status) => status !== ticket.status && status !== 'ยกเลิก').map((status) => <Button key={status} type="button" size="sm" variant={selectedStatus === status ? 'primary' : 'outline'} disabled={mutation.isPending} onClick={() => setValue('status', status, { shouldDirty: true })}>{ticketWorkAction[status]}</Button>)}
+              {workStatuses.filter((status) => status !== ticket.status && status !== 'ยกเลิก').map((status) => <Button key={status} type="button" size="sm" variant={selectedStatus === status ? 'primary' : 'outline'} disabled={mutation.isPending} onClick={() => setValue('status', status, { shouldDirty: true })}>{ticketWorkAction[status]}</Button>)}
             </div>
             {selectedStatus === 'เสร็จสิ้น' && (
               <p className="mt-1 text-xs text-amber-700 dark:text-amber-300">ซ่อมเสร็จแล้ว — ระบบจะแจ้งให้ผู้แจ้งประเมิน ตรวจรับ และลงลายเซ็นเพื่อปิดงาน</p>
@@ -596,7 +597,7 @@ export function TicketDetailPage() {
       <DetailLayout
         asideFirstOnMobile={canUpdateWork}
         aside={<>
-          {canUpdateWork && <UpdateWorkPanel ticket={ticket} staff={staffQuery.data ?? []} vendors={vendorOptionsQuery.data ?? []} focusOnLoad={focusOnWork} canRecommend={canRecommendTechnician} />}
+          {canUpdateWork && <UpdateWorkPanel ticket={ticket} staff={staffQuery.data ?? []} vendors={vendorOptionsQuery.data ?? []} focusOnLoad={focusOnWork} canRecommend={canRecommendTechnician} canTriage={hasPermission('ticket.triage')} />}
           {/* ทางลัดไปจอมือถือหน้างาน — บันทึกผล ตัดอะไหล่ และแนบรูปในหน้าเดียวโดยไม่ต้องสลับหลายหน้า */}
           {canUpdateWork && (
             <Link
