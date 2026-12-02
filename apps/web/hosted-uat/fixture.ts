@@ -103,6 +103,8 @@ export async function hostedFixture() {
   } catch (error) { await cleanup(); throw error; }
 }
 
-export async function requestAs(path: string, account: Account) {
-  return fetch(apiOrigin + path, { headers: { authorization: `Bearer ${account.session.access_token}` }, signal: AbortSignal.timeout(15000) });
+export async function requestAs(path: string, account: Account, init: RequestInit = {}) {
+  const headers = new Headers(init.headers);
+  headers.set('authorization', `Bearer ${account.session.access_token}`);
+  return fetch(apiOrigin + path, { ...init, headers, signal: AbortSignal.timeout(15000) });
 }

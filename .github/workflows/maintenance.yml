@@ -22,7 +22,7 @@ jobs:
       SUPABASE_DB_URL: ${{ secrets.SUPABASE_DB_URL }}
       HOSTED_UAT_WEB_URL: https://app-it-life-staging.pages.dev
       HOSTED_UAT_API_URL: https://itlife-api-staging.nitithornct.workers.dev
-      HOSTED_UAT_DEPLOYED_COMMIT: 5e5aff4804ff765a926d55eb5c84d47864af82d8
+      HOSTED_UAT_DEPLOYED_COMMIT: 2120588ac24d1b3880fc06111bee3f9816e6eb9d
       VITE_TURNSTILE_SITE_KEY: 1x00000000000000000000AA
       TURNSTILE_SECRET_KEY: 1x0000000000000000000000000000000AA
     steps:
@@ -66,30 +66,3 @@ jobs:
           path: apps/web/test-results/hosted-uat/
           retention-days: 14
           if-no-files-found: warn
-  cleanup:
-    if: contains(github.event.head_commit.message, '[repo-cleanup]')
-    name: Remove completed merged UAT fix branch
-    runs-on: ubuntu-latest
-    timeout-minutes: 10
-    permissions:
-      contents: write
-      pull-requests: read
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
-        with:
-          fetch-depth: 0
-      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1
-        with:
-          node-version: '22'
-      - name: Delete only the unchanged fully merged fix branch
-        env:
-          GITHUB_TOKEN: ${{ github.token }}
-        run: node scripts/cleanup-merged-branches.mjs
-      - name: Retain branch cleanup evidence
-        if: always()
-        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
-        with:
-          name: merged-uat-fix-branch-cleanup
-          path: cleanup-evidence/
-          retention-days: 90
-          if-no-files-found: error

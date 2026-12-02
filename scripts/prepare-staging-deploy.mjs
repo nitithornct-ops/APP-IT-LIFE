@@ -17,7 +17,7 @@ export function verifyStagingPagesProject(project, name) {
   if (!/^[a-z0-9][a-z0-9-]*-staging$/.test(name)) throw new Error('STAGING_PAGES_PROJECT must end in -staging.');
   if (project?.name !== name || project.production_branch !== 'staging') throw new Error('The Pages project must be the selected staging project and use the staging branch.');
   const hostname = project.subdomain;
-  if (typeof hostname !== 'string' || !/^[a-z0-9-]+\.pages\.dev$/.test(hostname)) throw new Error('Cloudflare did not return a valid staging Pages hostname.');
+  if (typeof hostname !== 'string' || /[\r\n]/.test(hostname) || !/^[a-z0-9-]+\.pages\.dev$/.test(hostname)) throw new Error('Cloudflare did not return a valid staging Pages hostname.');
   return `https://${hostname}`;
 }
 async function runWrangler(args) {
@@ -40,7 +40,7 @@ export async function discoverStagingDeployment(env = process.env, fetchImpl = f
     return body.result;
   }
   const account = await read('/workers/subdomain');
-  if (!/^[a-z0-9](?:[a-z0-9-]*[a-z0-9])?$/.test(account?.subdomain ?? '')) throw new Error('The Cloudflare account needs an existing workers.dev subdomain.');
+  if (typeof account?.subdomain !== 'string' || /[\r\n]/.test(account.subdomain) || !/^[a-z0-9](?:[a-z0-9-]*[a-z0-9])?$/.test(account.subdomain)) throw new Error('The Cloudflare account needs an existing workers.dev subdomain.');
   const path = `/pages/projects/${encodeURIComponent(name)}`;
   let project = await read(path, true);
   if (!project) { await run(['pages','project','create',name,'--production-branch','staging']); project = await read(path); }

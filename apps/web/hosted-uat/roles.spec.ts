@@ -69,6 +69,16 @@ test('requester creates, administrator triages and technician starts work throug
     const response = await created; expect(response.status()).toBe(201);
     const ticket = (await response.json()).data;
     await expect(dialog).toHaveCount(0);
+    const staffPage = await technician.newPage();
+    await enter(staffPage, fixture.accounts.technician, `/tickets/${ticket.id}?action=edit#ticket-work-panel`);
+    const newTicketPanel = staffPage.getByTestId('ticket-work-panel');
+    await expect(newTicketPanel).toBeVisible();
+    for (const status of ['รับเรื่องแล้ว', 'กำลังดำเนินการ']) {
+      await expect(newTicketPanel.locator('#upd-status option').filter({ hasText: status })).toHaveCount(0);
+      const denied = await requestAs(`/api/v1/tickets/${ticket.id}`, fixture.accounts.technician, { method: 'PATCH', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ status }) });
+      expect(denied.status).toBe(403);
+      expect((await denied.json()).error.code).toBe('PERMISSION_DENIED');
+    }
     const adminPage = await administrator.newPage();
     await enter(adminPage, fixture.accounts.admin, `/tickets/${ticket.id}?action=edit#ticket-work-panel`);
     const triagePanel = adminPage.getByTestId('ticket-work-panel');
@@ -80,8 +90,7 @@ test('requester creates, administrator triages and technician starts work throug
     await triagePanel.getByRole('button', { name: 'บันทึก', exact: true }).click();
     const triageResponse = await triaged;
     expect(triageResponse.status(), await diagnostic(triageResponse)).toBe(200);
-    const staffPage = await technician.newPage();
-    await enter(staffPage, fixture.accounts.technician, `/tickets/${ticket.id}?action=edit#ticket-work-panel`);
+    await staffPage.reload();
     const panel = staffPage.getByTestId('ticket-work-panel');
     await expect(panel).toBeVisible();
     await panel.locator('#upd-assignee').selectOption(fixture.accounts.technician.id);
