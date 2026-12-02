@@ -85,6 +85,22 @@ function renderWorkPanel(ticket: TicketDetail) {
 afterEach(cleanup);
 
 describe('Ticket work panel', () => {
+  it('requires triage before a technician can start work on a new ticket', () => {
+    renderWorkPanel(makeTicket({ status: 'ใหม่' }));
+    expect(screen.queryByRole('option', { name: 'รับเรื่องแล้ว' })).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'รับเรื่อง' })).not.toBeInTheDocument();
+    expect(screen.queryByRole('option', { name: 'กำลังดำเนินการ' })).not.toBeInTheDocument();
+    cleanup();
+    renderWorkPanel(makeTicket({ status: 'รับเรื่องแล้ว' }));
+    expect(screen.getByRole('option', { name: 'กำลังดำเนินการ' })).toBeVisible();
+  });
+
+  it('keeps acknowledgment available for staff with triage permission', () => {
+    render(<QueryClientProvider client={new QueryClient()}><UpdateWorkPanel ticket={makeTicket({ status: 'ใหม่' })} staff={[]} vendors={[]} canTriage /></QueryClientProvider>);
+    expect(screen.getByRole('option', { name: 'รับเรื่องแล้ว' })).toBeVisible();
+    expect(screen.getByRole('button', { name: 'รับเรื่อง' })).toBeVisible();
+  });
+
   it('keeps the Outsource sidebar fields in one explicit grid column', () => {
     renderWorkPanel(makeTicket());
     fireEvent.change(screen.getByLabelText('สถานะ'), { target: { value: 'ส่งต่อ Outsource' } });

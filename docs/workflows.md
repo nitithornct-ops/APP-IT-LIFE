@@ -17,6 +17,7 @@ Configure these **Environment secrets** under `APP-IT-LIFE → Settings → Envi
 - `SUPABASE_ANON_KEY` and `SUPABASE_SERVICE_ROLE_KEY`: staging project keys.
 - `SUPABASE_DB_URL`: staging Session pooler connection URI, with its database password encoded for a URL.
 - `CLOUDFLARE_API_TOKEN` and `CLOUDFLARE_ACCOUNT_ID`: the Cloudflare account used for staging. The token needs Workers Scripts and Pages deployment access.
+- `VITE_TURNSTILE_SITE_KEY` and `TURNSTILE_SECRET_KEY`: a matching pair of real Turnstile keys for hosted staging. Allow `app-it-life-staging.pages.dev` in the widget. In the staging Supabase project, enable CAPTCHA protection with provider **Cloudflare Turnstile** and enter the same secret key. Keep both secrets in the staging environment and provider settings; never paste them in a PR or chat.
 
 The optional environment variable `STAGING_PAGES_PROJECT` defaults to `app-it-life-staging`. Its name must end in `-staging`; its production branch must be `staging`. If absent in Cloudflare, the pipeline creates that isolated Direct Upload Pages project. The API uses the separate Worker `itlife-api-staging`. Production names and domains are not reused.
 
@@ -24,7 +25,9 @@ Run **01 CI and Staging**. It checks configuration before any migration or deplo
 
 After verification, the pipeline discovers the Cloudflare account hostname, deploys API code and secrets together, builds the web app with staging public configuration, and deploys the staging Pages branch. It checks the web shell, API liveness, database readiness and web-origin CORS before writing the actual URLs and commit to `staging-release-evidence`.
 
-Staging uses Turnstile test credentials. The fixed public test secret is accepted only in `ENVIRONMENT=staging`, with Cloudflare's documented `example.com` response and no action. Production rejects that public key; real keys still require the expected action and configured hostname. LINE notifications, LINE Login, Google Drive integration and scheduled Worker jobs are disabled for this first deployment. No permanent UAT account credentials are required by the disposable fixture workflow.
+Hosted staging requires real Turnstile credentials and verifies the exact staging Pages hostname. Local automated browser tests retain public test keys; they do not exercise the hosted password login. Supabase Auth consumes the login token once, after the Worker has verified a separate identifier-resolution token. Do not verify the same token twice or disable CAPTCHA to make login pass. LINE notifications, LINE Login, Google Drive integration and scheduled Worker jobs remain disabled for staging. No permanent UAT account credentials are required by the disposable fixture workflow.
+
+After hosted deployment, a person must check password login as a requester, then login and MFA as an administrator at `https://app-it-life-staging.pages.dev`. Confirm successful navigation, sign out, and verify a fresh login requires a fresh CAPTCHA token. Record the deployed commit, time and result without credentials or MFA codes. Automated role/session and Ticket checks do not replace this manual acceptance.
 
 ## Production after staging
 

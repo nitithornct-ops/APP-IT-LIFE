@@ -1141,7 +1141,11 @@ ticketsRoute.patch('/bulk', zValidator('json', bulkUpdateTicketsSchema, zodValid
     const toStatus = status ?? fromStatus;
 
     if (toStatus !== fromStatus) {
-      const isLegacyTriage = fromStatus === TICKET_STATUS.NEW && toStatus === TICKET_STATUS.ACK && canTriage;
+      const isInitialTriage = fromStatus === TICKET_STATUS.NEW && (toStatus === TICKET_STATUS.ACK || toStatus === TICKET_STATUS.IN_PROGRESS);
+      if (isInitialTriage && !canTriage) {
+        throw new BulkItemError('PERMISSION_DENIED', 'ท่านไม่มีสิทธิ์รับเรื่องและคัดแยก Ticket');
+      }
+      const isLegacyTriage = isInitialTriage && canTriage;
       if (!canUpdate && !isLegacyTriage) {
         throw new BulkItemError('PERMISSION_DENIED', 'ท่านไม่มีสิทธิ์เปลี่ยนสถานะใบนี้');
       }
@@ -1235,6 +1239,9 @@ ticketsRoute.patch('/:id', zValidator('json', updateTicketSchema, zodValidationH
 
   const fromStatus = String(current.status);
   const toStatus = body.status ?? fromStatus;
+  if (fromStatus === TICKET_STATUS.NEW && (toStatus === TICKET_STATUS.ACK || toStatus === TICKET_STATUS.IN_PROGRESS) && !canTriage) {
+    return c.json(fail(reqId, 'PERMISSION_DENIED', 'ท่านไม่มีสิทธิ์รับเรื่องและคัดแยก Ticket'), 403);
+  }
   // การยกระดับต้องสร้าง Incident + ความสัมพันธ์ 1:1 + worklog พร้อมกันผ่าน endpoint
   // /incidents/from-ticket/:ticketId เท่านั้น ห้ามเปลี่ยนสถานะเปล่า ๆ จน provenance ขาด
   if (toStatus === TICKET_STATUS.ESCALATED && toStatus !== fromStatus) {
@@ -1284,7 +1291,7 @@ ticketsRoute.patch('/:id', zValidator('json', updateTicketSchema, zodValidationH
       );
     }
   } else if (toStatus !== fromStatus) {
-    const isLegacyTriage = fromStatus === TICKET_STATUS.NEW && toStatus === TICKET_STATUS.ACK && canTriage;
+    const isLegacyTriage = fromStatus === TICKET_STATUS.NEW && (toStatus === TICKET_STATUS.ACK || toStatus === TICKET_STATUS.IN_PROGRESS) && canTriage;
     if (!canUpdate && !isLegacyTriage) return c.json(fail(reqId, 'PERMISSION_DENIED', 'ท่านไม่มีสิทธิ์ดำเนินการนี้'), 403);
     try {
       assertTransition(fromStatus, toStatus);
