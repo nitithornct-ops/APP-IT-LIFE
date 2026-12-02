@@ -122,7 +122,7 @@ export function UpdateWorkPanel({ ticket, staff, vendors, focusOnLoad = false, c
     defaultValues: ticketWorkDefaults(ticket),
   });
   const selectedStatus = watch('status');
-  const workStatuses = ticketWorkStatuses(ticket.status).filter(status => status === ticket.status || status !== 'รับเรื่องแล้ว' || canTriage);
+  const workStatuses = ticketWorkStatuses(ticket.status).filter(status => canTriage || ticket.status !== 'ใหม่' || (status !== 'รับเรื่องแล้ว' && status !== 'กำลังดำเนินการ'));
   const selectedAssigneeId = watch('assigneeId');
   const lastServerDefaults = useRef('');
 

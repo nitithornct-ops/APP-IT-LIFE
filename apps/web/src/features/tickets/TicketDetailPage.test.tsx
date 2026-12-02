@@ -85,10 +85,13 @@ function renderWorkPanel(ticket: TicketDetail) {
 afterEach(cleanup);
 
 describe('Ticket work panel', () => {
-  it('offers technician work without offering the triage-only acknowledgment', () => {
+  it('requires triage before a technician can start work on a new ticket', () => {
     renderWorkPanel(makeTicket({ status: 'ใหม่' }));
     expect(screen.queryByRole('option', { name: 'รับเรื่องแล้ว' })).not.toBeInTheDocument();
     expect(screen.queryByRole('button', { name: 'รับเรื่อง' })).not.toBeInTheDocument();
+    expect(screen.queryByRole('option', { name: 'กำลังดำเนินการ' })).not.toBeInTheDocument();
+    cleanup();
+    renderWorkPanel(makeTicket({ status: 'รับเรื่องแล้ว' }));
     expect(screen.getByRole('option', { name: 'กำลังดำเนินการ' })).toBeVisible();
   });
 

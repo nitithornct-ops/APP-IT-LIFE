@@ -28,17 +28,17 @@ function harness() {
   return { request, rpc };
 }
 
-it('returns 403 when a technician attempts the triage-only acknowledgment', async () => {
+it.each(['รับเรื่องแล้ว', 'กำลังดำเนินการ'])('returns 403 when a technician skips initial triage to %s', async status => {
   const { request, rpc } = harness();
-  const response = await request(id, { status: 'รับเรื่องแล้ว' });
+  const response = await request(id, { status });
   expect(response.status).toBe(403);
   expect(await response.json()).toMatchObject({ error: { code: 'PERMISSION_DENIED' } });
   expect(rpc.mock.calls.every(([name]) => name === 'has_permission')).toBe(true);
 });
 
-it('rejects the same transition in bulk without invoking the database mutation', async () => {
+it.each(['รับเรื่องแล้ว', 'กำลังดำเนินการ'])('rejects initial triage to %s in bulk without invoking the database mutation', async status => {
   const { request, rpc } = harness();
-  const response = await request('bulk', { ids: [id], status: 'รับเรื่องแล้ว' });
+  const response = await request('bulk', { ids: [id], status });
   expect(response.status).toBe(200);
   expect(await response.text()).toContain('PERMISSION_DENIED');
   expect(rpc.mock.calls.every(([name]) => name === 'has_permission')).toBe(true);
