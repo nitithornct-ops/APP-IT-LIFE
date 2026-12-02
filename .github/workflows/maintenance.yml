@@ -6,25 +6,6 @@ name: 04 Maintenance
 permissions:
   contents: read
 jobs:
-  turnstile:
-    if: contains(github.event.head_commit.message, '[turnstile-probe]')
-    name: Check staging Turnstile setup capability
-    runs-on: ubuntu-latest
-    environment: staging
-    timeout-minutes: 5
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
-        with:
-          persist-credentials: false
-      - name: Probe Turnstile scope without creating a widget
-        env:
-          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
-          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
-          VITE_TURNSTILE_SITE_KEY: ${{ secrets.VITE_TURNSTILE_SITE_KEY }}
-          TURNSTILE_SECRET_KEY: ${{ secrets.TURNSTILE_SECRET_KEY }}
-        run: |-
-          node -e "for(const k of ['VITE_TURNSTILE_SITE_KEY','TURNSTILE_SECRET_KEY']) console.log(k+': '+(!process.env[k]?.trim()?'missing':/^[123]x/.test(process.env[k].trim())?'test key':'real key present'))"
-          bash scripts/turnstile-auth-probe.sh
   uat:
     if: contains(github.event.head_commit.message, '[hosted-uat]')
     name: Hosted staging UAT
@@ -39,8 +20,6 @@ jobs:
       SUPABASE_ANON_KEY: ${{ secrets.SUPABASE_ANON_KEY }}
       SUPABASE_SERVICE_ROLE_KEY: ${{ secrets.SUPABASE_SERVICE_ROLE_KEY }}
       SUPABASE_DB_URL: ${{ secrets.SUPABASE_DB_URL }}
-      CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
-      CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
       HOSTED_UAT_WEB_URL: https://app-it-life-staging.pages.dev
       HOSTED_UAT_API_URL: https://itlife-api-staging.nitithornct.workers.dev
       HOSTED_UAT_DEPLOYED_COMMIT: 5e5aff4804ff765a926d55eb5c84d47864af82d8
@@ -61,8 +40,8 @@ jobs:
           node scripts/prepare-staging-configuration.mjs
       - name: Install hosted browser engine
         run: npx playwright install --with-deps chromium
-      - name: Exercise hosted roles, browser login and ticket workflow
-        run: node scripts/run-hosted-uat-diagnostics.mjs
+      - name: Exercise hosted roles and ticket workflow
+        run: npm run test:e2e --workspace apps/web -- --config playwright.hosted-uat.config.ts
       - name: Sanitize reports
         id: sanitize
         if: always()
@@ -79,30 +58,3 @@ jobs:
           path: apps/web/test-results/hosted-uat/
           retention-days: 14
           if-no-files-found: warn
-  cleanup:
-    if: contains(github.event.head_commit.message, '[repo-cleanup]')
-    name: Remove merged unused repository branches
-    runs-on: ubuntu-latest
-    timeout-minutes: 15
-    permissions:
-      contents: write
-      pull-requests: read
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
-        with:
-          fetch-depth: 0
-      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1
-        with:
-          node-version: '22'
-      - name: Validate ancestry and remove only unchanged merged refs
-        env:
-          GITHUB_TOKEN: ${{ github.token }}
-        run: node scripts/cleanup-merged-branches.mjs
-      - name: Retain branch deletion and recovery references
-        if: always()
-        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
-        with:
-          name: merged-branch-cleanup-evidence
-          path: cleanup-evidence/
-          retention-days: 90
-          if-no-files-found: error
