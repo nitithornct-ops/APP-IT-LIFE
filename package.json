@@ -53,6 +53,7 @@
     "workerd@1.20260811.1": true
   },
   "overrides": {
-    "@puppeteer/browsers": "3.2.6"
+    "@puppeteer/browsers": "3.2.6",
+    "ws": "^8.23.1"
   }
 }

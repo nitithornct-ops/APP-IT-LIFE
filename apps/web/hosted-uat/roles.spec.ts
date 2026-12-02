@@ -51,9 +51,10 @@ for (const key of ['requester','technician','admin'] as Role[]) {
   });
 }
 
-test('requester creates a ticket and technician starts work through hosted screens', async ({ browser }, info) => {
+test('requester creates, administrator triages and technician starts work through hosted screens', async ({ browser }, info) => {
   const requester = await browser.newContext({ baseURL: process.env.HOSTED_UAT_WEB_URL, viewport: { width: 390, height: 844 } });
   const technician = await browser.newContext({ baseURL: process.env.HOSTED_UAT_WEB_URL, viewport: { width: 1440, height: 1000 } });
+  const administrator = await browser.newContext({ baseURL: process.env.HOSTED_UAT_WEB_URL, viewport: { width: 1440, height: 1000 } });
   try {
     const userPage = await requester.newPage();
     await enter(userPage, fixture.accounts.requester, '/tickets');
@@ -68,6 +69,17 @@ test('requester creates a ticket and technician starts work through hosted scree
     const response = await created; expect(response.status()).toBe(201);
     const ticket = (await response.json()).data;
     await expect(dialog).toHaveCount(0);
+    const adminPage = await administrator.newPage();
+    await enter(adminPage, fixture.accounts.admin, `/tickets/${ticket.id}?action=edit#ticket-work-panel`);
+    const triagePanel = adminPage.getByTestId('ticket-work-panel');
+    await expect(triagePanel).toBeVisible();
+    await triagePanel.locator('#upd-assignee').selectOption(fixture.accounts.technician.id);
+    await triagePanel.locator('#upd-status').selectOption('รับเรื่องแล้ว');
+    await triagePanel.locator('#upd-note').fill(`${fixture.tag} triaged and assigned by administrator`);
+    const triaged = adminPage.waitForResponse(r => r.url().startsWith(`${apiOrigin}/api/v1/tickets/${ticket.id}`) && r.request().method() === 'PATCH');
+    await triagePanel.getByRole('button', { name: 'บันทึก', exact: true }).click();
+    const triageResponse = await triaged;
+    expect(triageResponse.status(), await diagnostic(triageResponse)).toBe(200);
     const staffPage = await technician.newPage();
     await enter(staffPage, fixture.accounts.technician, `/tickets/${ticket.id}?action=edit#ticket-work-panel`);
     const panel = staffPage.getByTestId('ticket-work-panel');
@@ -87,6 +99,6 @@ test('requester creates a ticket and technician starts work through hosted scree
     await expect(userPage.getByText(title, { exact: true }).first()).toBeVisible();
     await expect(userPage.getByText('กำลังดำเนินการ', { exact: true }).first()).toBeVisible();
     await userPage.screenshot({ path: info.outputPath('ticket-in-progress.png'), fullPage: true });
-  } finally { await requester.close(); await technician.close(); }
+  } finally { await requester.close(); await technician.close(); await administrator.close(); }
 });
 
