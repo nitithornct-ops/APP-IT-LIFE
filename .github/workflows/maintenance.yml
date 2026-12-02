@@ -38,7 +38,10 @@ jobs:
         env:
           VITE_TURNSTILE_SITE_KEY: ${{ secrets.VITE_TURNSTILE_SITE_KEY }}
           TURNSTILE_SECRET_KEY: ${{ secrets.TURNSTILE_SECRET_KEY }}
-        run: node --input-type=module -e "import { stagingTurnstileConfiguration } from './scripts/prepare-staging-deploy.mjs'; stagingTurnstileConfiguration(process.env, 'https://app-it-life-staging.pages.dev'); console.log('Real hosted Turnstile keys are present; human provider verification remains pending.')"
+        run: >-
+          node --input-type=module -e "import { stagingTurnstileConfiguration } from './scripts/prepare-staging-deploy.mjs';
+          stagingTurnstileConfiguration(process.env, 'https://app-it-life-staging.pages.dev'); console.log('Real hosted Turnstile keys are
+          present; human provider verification remains pending.')"
       - name: Validate staging project and create temporary test configuration
         run: |-
           node scripts/validate-staging-db-url.mjs
@@ -63,3 +66,30 @@ jobs:
           path: apps/web/test-results/hosted-uat/
           retention-days: 14
           if-no-files-found: warn
+  cleanup:
+    if: contains(github.event.head_commit.message, '[repo-cleanup]')
+    name: Remove completed merged UAT fix branch
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: write
+      pull-requests: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          fetch-depth: 0
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1
+        with:
+          node-version: '22'
+      - name: Delete only the unchanged fully merged fix branch
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+        run: node scripts/cleanup-merged-branches.mjs
+      - name: Retain branch cleanup evidence
+        if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        with:
+          name: merged-uat-fix-branch-cleanup
+          path: cleanup-evidence/
+          retention-days: 90
+          if-no-files-found: error
