@@ -1,0 +1,115 @@
+﻿{
+    "repository":  "nitithornct-ops/APP-IT-LIFE",
+    "master":  "5e5aff4804ff765a926d55eb5c84d47864af82d8",
+    "preservedBranches":  [
+                              "chore/reconcile-migration-history",
+                              "codex/hosted-uat-20261201",
+                              "dependabot/npm_and_yarn/cross-spawn-7.1.2",
+                              "dependabot/npm_and_yarn/multi-d2887fcb5c",
+                              "feat/free-pdf-editor",
+                              "fix/hide-deleted-line-accounts-20261119",
+                              "fix/live-e2e-journey-budget-20261103",
+                              "fix/live-task-action-verification-20261103",
+                              "fix/ticket-delete-not-found",
+                              "fix/user-deletion-history-20261103",
+                              "HEAD",
+                              "main",
+                              "master",
+                              "ui/cloudflare-enterprise-redesign",
+                              "ui/fullhd-standardization-20261029"
+                          ],
+    "candidates":  [
+                       {
+                           "name":  "backup-config-errors",
+                           "sha":  "423981344bc09ea628e5782e035ae69c30201470"
+                       },
+                       {
+                           "name":  "codex/deploy-ui-layers-20260917",
+                           "sha":  "ca922a861ab7ca0e1315e68c66458a4de2c06132"
+                       },
+                       {
+                           "name":  "codex/staging-personnel-20261130",
+                           "sha":  "e42ea5042351c9cb7b0f16ba8f91cced7bc0a6d7"
+                       },
+                       {
+                           "name":  "codex/sync-production-migrations-20260917",
+                           "sha":  "0037e592f54b0e1459bd8486517c33b198e4a05c"
+                       },
+                       {
+                           "name":  "codex/sync-production-migrations-v2-20260917",
+                           "sha":  "c6234eed4d39247cab1e58dd38f8f11e385b0feb"
+                       },
+                       {
+                           "name":  "codex/workflow-reset-20261201",
+                           "sha":  "452b742478a070a07f87f0623408b5313b7ff94d"
+                       },
+                       {
+                           "name":  "feat/line-portal-mobile-20260831",
+                           "sha":  "695e37cbf40c482fca20280eaead43d82763b57b"
+                       },
+                       {
+                           "name":  "feat/line-user-notifications",
+                           "sha":  "81d4ddd985139237020ec0649971291b4febc8af"
+                       },
+                       {
+                           "name":  "feat/outsource-company-portal-20260828",
+                           "sha":  "ba06ddf3054bddf8434c4c113f24221d64bd9465"
+                       },
+                       {
+                           "name":  "feat/record-deletions-20260828",
+                           "sha":  "9a24db43443e82098968fd0690711ce4cd508885"
+                       },
+                       {
+                           "name":  "feat/skill-matrix-and-field-workflow",
+                           "sha":  "5e582685814994a02f5aa056f71ff16c1069f397"
+                       },
+                       {
+                           "name":  "feat/table-delete-actions",
+                           "sha":  "8b5cc051a694588b4e55704f5ac47099a9516f7e"
+                       },
+                       {
+                           "name":  "feat/ticket-conversation-20260902",
+                           "sha":  "5c1746f9978d42562745500bfb90897e5e90de76"
+                       },
+                       {
+                           "name":  "fix/line-cors-session-header",
+                           "sha":  "38198ac829fc533cf2f1cfdea306d1742ea4cab9"
+                       },
+                       {
+                           "name":  "fix/line-user-delete-cascade",
+                           "sha":  "5bff67e80900576e931af7061d5ee7f801d7f531"
+                       },
+                       {
+                           "name":  "fix/live-e2e-timing-20260921",
+                           "sha":  "97c674cad065824e0ec96f7e39fa90a280dfa463"
+                       },
+                       {
+                           "name":  "fix/requester-evaluation-line-flex-20260827",
+                           "sha":  "49a6f670cae85aa55e38697c99724f6f301e980a"
+                       },
+                       {
+                           "name":  "fix/storage-migration-api",
+                           "sha":  "d4408e78b543e3311b326cab47f9e020b5f10969"
+                       },
+                       {
+                           "name":  "fix/turnstile-worker-secrets-20260901",
+                           "sha":  "59b00a17eb76d56f6c88a494089224a974a18e38"
+                       },
+                       {
+                           "name":  "form-studio-images",
+                           "sha":  "3bc328935202e3a1955d0b79d2dc19c55282e4d8"
+                       },
+                       {
+                           "name":  "hermetic-gate-tests",
+                           "sha":  "09f8d4df0dd3c005459d5134b56b79c147c5000b"
+                       },
+                       {
+                           "name":  "pre-production-hardening",
+                           "sha":  "fe8101ecce2ce625599d0e6dd04b6dfd85f91aa3"
+                       },
+                       {
+                           "name":  "verify-config-workflow",
+                           "sha":  "2de4007c085bf5fec0604fe8b7dd5bb356de8207"
+                       }
+                   ]
+}

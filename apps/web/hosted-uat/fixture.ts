@@ -13,7 +13,7 @@ const directory = resolve('test-results/hosted-uat');
 function checked(result: { error: { code?: string } | null }) {
   if (result.error) throw new Error(`HOSTED_UAT_DATABASE_FAILED:${result.error.code ?? 'unknown'}`);
 }
-async function protect(values: string[]) {
+export async function protect(values: string[]) {
   if (!process.env.RUNNER_TEMP) throw new Error('HOSTED_UAT_CI_REQUIRED');
   for (const value of values) {
     console.log(`::add-mask::${value}`);
