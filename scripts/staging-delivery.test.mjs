@@ -74,3 +74,12 @@ test('Cloudflare errors do not expose the API token', async () => {
     assert.match(error.message, /HTTP 403/); assert.doesNotMatch(error.message, /fixture-token-not-real/); return true;
   });
 });
+
+test('provider hostnames cannot inject lines into generated GitHub environment files', async () => {
+  for (const hostname of ['attacker.example', 'fixture.pages.dev\n', 'fixture.pages.dev\r', 'fixture.pages.dev\nINJECTED=value', 'fixture.pages.dev/../../outside']) {
+    assert.throws(() => verifyStagingPagesProject({ ...project, subdomain: hostname }, project.name), /valid staging Pages hostname/);
+  }
+  for (const subdomain of ['fixture\n', 'fixture\r', 'fixture\nINJECTED=value', 'fixture.example', 'fixture/../../outside']) {
+    await assert.rejects(discoverStagingDeployment(env, async () => json({ subdomain })), /existing workers.dev subdomain/);
+  }
+});
