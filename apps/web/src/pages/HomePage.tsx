@@ -106,7 +106,7 @@ function withDashboardContext(path: string, leadDays: number): string {
 }
 
 function Freshness({ generatedAt, className = '' }: { generatedAt: string; className?: string }) {
-  return <span className={`inline-flex items-center gap-1.5 font-mono text-[10px] text-slate-400 ${className}`} title={`ข้อมูล ณ เวลา ${formatThaiDateTime(generatedAt)}`}>
+  return <span className={`inline-flex items-center gap-1.5 font-mono text-[10px] text-ink-muted ${className}`} title={`ข้อมูล ณ เวลา ${formatThaiDateTime(generatedAt)}`}>
     <span className="h-1.5 w-1.5 rounded-full bg-emerald-500" aria-hidden="true" />
     ข้อมูล ณ เวลา {formatThaiDateTime(generatedAt)}
   </span>;
