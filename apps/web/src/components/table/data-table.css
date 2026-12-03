@@ -3,21 +3,330 @@
   min-width: 0;
 }
 
+[data-ui='data-table'] {
+  --table-header-surface: color-mix(in srgb, var(--color-surface-secondary) 50%, var(--color-surface));
+  --table-cell-border: color-mix(in srgb, var(--color-border) 55%, var(--color-surface));
+}
+
+/* Keep a precise column grid without the heavy box around every field. */
+[data-ui='data-table'][data-fit-columns='true'] { --data-table-gridline: 0px; }
+[data-ui='data-table'][data-fit-columns='false'] { --table-cell-border: var(--color-border); }
+[data-ui='table-toolbar'] { padding: 10px 12px; }
+[data-ui='table-toolbar'] [data-ui='button'][data-variant='outline'] {
+  border-color: var(--color-border);
+  color: var(--color-text-secondary);
+  background: var(--color-surface);
+  font-size: var(--ui-table-size);
+  font-weight: 500;
+}
+[data-ui='table-toolbar'] [data-ui='button'][data-variant='outline']:hover {
+  border-color: var(--color-action);
+  color: var(--color-action);
+  background: var(--color-action-soft);
+}
+
+/* Round the scrolling surface itself so header and row backgrounds stay inside
+   the card, without clipping column menus or row action popovers. */
+[data-ui='data-table'] > [data-ui='table-viewport'] {
+  isolation: isolate;
+}
+
+/* One column grid across modules; the rounded frame belongs to the container. */
+:where([data-ui='data-table'] > [data-ui='table-viewport'] > table) {
+  min-width: 720px;
+}
+
+[data-ui='data-table'] > [data-ui='table-viewport'] > table {
+  border-collapse: separate;
+  border-spacing: 0;
+}
+
+/* Record tables use the available width and wrap content instead of requiring
+   horizontal scrolling. Explicit matrices can opt out with fitColumns=false. */
+[data-ui='data-table'][data-fit-columns='true'] > [data-ui='table-viewport'] > table {
+  width: 100%;
+  min-width: 0;
+  max-width: 100%;
+  table-layout: fixed;
+}
+
+[data-ui='data-table'][data-fit-columns='true'] > [data-ui='table-viewport'] > table > :is(thead, tbody) > tr > :is(th, td) {
+  min-width: 0;
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+
+[data-ui='data-table'][data-fit-columns='true'] > [data-ui='table-viewport'] > table > :is(thead, tbody) > tr > :is(th, td):not(:where(.data-table-row-number-cell, .data-table-select-cell)) {
+  padding-inline: clamp(4px, 0.7vw, var(--ui-cell-padding-inline));
+}
+
+[data-ui='data-table'][data-fit-columns='true'] thead button {
+  max-width: 100%;
+  margin-inline: 0;
+  padding-inline: 0;
+  white-space: normal;
+}
+
+[data-ui='data-table'][data-fit-columns='true'] .data-table-header-label {
+  white-space: normal;
+  overflow-wrap: anywhere;
+  text-wrap: balance;
+}
+
+[data-ui='data-table'][data-fit-columns='true'] .data-table-cell-content,
+[data-ui='data-table'][data-fit-columns='true'] .data-table-cell-content > *,
+[data-ui='data-table'][data-fit-columns='true'] .data-table-cell-content :is(p, a, span, strong) {
+  min-width: 0;
+  max-width: 100%;
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+
+[data-ui='data-table'][data-fit-columns='true'] tbody [data-ui='row-actions'] {
+  display: flex;
+  width: 100%;
+  max-width: 100%;
+  flex-wrap: wrap;
+}
+
+[data-ui='data-table'][data-fit-columns='true'] tbody [data-ui='row-actions'] :is(a, button) {
+  max-width: 100%;
+  white-space: normal;
+}
+
+[data-ui='data-table'] > [data-ui='table-viewport'] > table > :is(thead, tbody) > tr > :is(th, td) {
+  border-inline-end: var(--data-table-gridline, 1px) solid var(--color-border);
+}
+
+/* The user register has twelve columns. Reserve proportional space for each
+   field; compact controls stay inside their own cells. */
+.users-table-container[data-fit-columns='true'] .users-list-table > thead > tr > th:nth-child(1) { width: 3.5%; }
+.users-table-container[data-fit-columns='true'] .users-list-table > thead > tr > th:nth-child(2) { width: 9%; }
+.users-table-container[data-fit-columns='true'] .users-list-table > thead > tr > th:nth-child(3) { width: 15%; }
+.users-table-container[data-fit-columns='true'] .users-list-table > thead > tr > th:nth-child(4) { width: 6.5%; }
+.users-table-container[data-fit-columns='true'] .users-list-table > thead > tr > th:nth-child(5) { width: 8%; }
+.users-table-container[data-fit-columns='true'] .users-list-table > thead > tr > th:nth-child(6) { width: 8%; }
+.users-table-container[data-fit-columns='true'] .users-list-table > thead > tr > th:nth-child(7) { width: 10%; }
+.users-table-container[data-fit-columns='true'] .users-list-table > thead > tr > th:nth-child(8) { width: 6%; }
+.users-table-container[data-fit-columns='true'] .users-list-table > thead > tr > th:nth-child(9) { width: 7%; }
+.users-table-container[data-fit-columns='true'] .users-list-table > thead > tr > th:nth-child(10) { width: 10%; }
+.users-table-container[data-fit-columns='true'] .users-list-table > thead > tr > th:nth-child(11) { width: 7%; }
+.users-table-container[data-fit-columns='true'] .users-list-table > thead > tr > th:nth-child(12) { width: 10%; }
+
+.users-table-container[data-fit-columns='true'] .users-list-table [data-ui='row-actions'] {
+  display: grid;
+  grid-template-columns: repeat(2, var(--ui-row-action-size, 44px));
+  gap: 4px;
+  justify-content: start;
+}
+
+.users-table-container .users-mfa-toggle {
+  width: 100%;
+  min-width: 0;
+  max-width: 100%;
+  padding-inline: 4px;
+  font-size: var(--ui-note-size);
+}
+
+@media (min-width: 1366px) {
+  .users-table-container[data-fit-columns='true'] table.users-list-table > :is(thead, tbody) > tr > :is(th, td) {
+    padding-inline: 6px;
+  }
+
+  .users-table-container[data-fit-columns='true'] table.users-list-table > :is(thead, tbody) > tr > .data-table-row-number-cell {
+    padding-inline: 2px;
+  }
+}
+
+/* Dense records reflow into labeled cards when twelve columns no longer have
+   enough room, keeping every field and action available without scrolling. */
+@media (max-width: 1365px) {
+  .users-table-container > [data-ui='table-viewport'] {
+    overflow: visible;
+  }
+
+  .users-table-container table.users-list-table {
+    --data-table-gridline: 0px;
+    display: block;
+  }
+
+  .users-list-table > thead { display: none; }
+
+  .users-list-table > tbody {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 12px;
+    padding: 12px;
+  }
+
+  .users-list-table > tbody > tr {
+    display: block;
+    min-width: 0;
+    border: 1px solid var(--color-border);
+    border-radius: var(--radius-card);
+    background: var(--color-surface);
+    padding: 4px 12px;
+  }
+
+  .users-table-container[data-fit-columns='true'] table.users-list-table > tbody > tr > td {
+    display: grid;
+    width: 100%;
+    max-width: none;
+    height: auto;
+    grid-template-columns: minmax(88px, 32%) minmax(0, 1fr);
+    gap: 12px;
+    padding: 10px 0;
+    text-align: left;
+  }
+
+  .users-list-table > tbody > tr > td[data-label]::before {
+    content: attr(data-label);
+    color: var(--color-text-secondary);
+    font-size: var(--ui-note-size);
+    font-weight: 600;
+  }
+
+  .users-list-table .data-table-cell-content { grid-column: 2; }
+  .users-list-table .data-table-row-number { justify-self: start; }
+
+  .users-table-container[data-fit-columns='true'] table.users-list-table > tbody > tr > td:has([data-ui='row-actions']) {
+    display: block;
+    border-bottom: 0;
+  }
+
+  .users-list-table > tbody > tr > td:has([data-ui='row-actions'])::before { display: none; }
+
+  .users-table-container[data-fit-columns='true'] .users-list-table [data-ui='row-actions'] {
+    grid-template-columns: repeat(4, var(--ui-row-action-size, 44px));
+  }
+}
+
+@media (max-width: 767px) {
+  .users-list-table > tbody { grid-template-columns: minmax(0, 1fr); }
+}
+
+[data-ui='data-table'] > [data-ui='table-viewport'] > table > :is(thead, tbody) > tr > :is(th, td):not(:where(.data-table-row-number-cell, .data-table-select-cell)) {
+  padding-inline: var(--ui-cell-padding-inline);
+}
+
+[data-ui='data-table'] > [data-ui='table-viewport'] > table > :is(thead, tbody) > tr > :nth-last-child(1 of :not([style*='display: none'])) {
+  border-inline-end: 0;
+}
+
+[data-ui='data-table'][data-has-toolbar='false'] > [data-ui='table-viewport'] {
+  border-top-left-radius: inherit;
+  border-top-right-radius: inherit;
+}
+
+[data-ui='data-table'][data-has-footer='false'] > [data-ui='table-viewport'] {
+  border-bottom-left-radius: inherit;
+  border-bottom-right-radius: inherit;
+}
+
+[data-ui='data-table'] > [data-ui='table-viewport'] > table > thead > tr > th {
+  background: var(--table-header-surface);
+  color: var(--color-text-secondary);
+  font-weight: 600;
+  line-height: 1.65;
+  letter-spacing: normal;
+  text-transform: none;
+}
+
+[data-ui='data-table'] > [data-ui='table-viewport'] > table > tbody > tr > td {
+  line-height: 1.7;
+  vertical-align: middle;
+}
+
+[data-ui='data-table'] .data-table-row-number-cell {
+  width: 52px;
+  min-width: 52px;
+  max-width: 52px;
+  padding-inline: 6px;
+  text-align: center;
+  color: var(--color-text-secondary);
+}
+
+.data-table-row-number {
+  display: inline-flex;
+  min-width: 26px;
+  min-height: 26px;
+  align-items: center;
+  justify-content: center;
+  border-radius: var(--radius-sm);
+  background: color-mix(in srgb, var(--color-surface-secondary) 50%, var(--color-surface));
+  padding: 2px 5px;
+  font-size: var(--ui-note-size);
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+  line-height: 1.5;
+}
+
+[data-ui='data-table'] .permission-matrix-table > tbody > tr > td[colspan] {
+  position: static;
+  background: var(--color-surface-secondary);
+}
+
+@media (min-width: 640px) {
+  [data-ui='data-table'] > [data-ui='table-viewport'] > table > tbody > tr:nth-child(even):not([class*='bg-']):not(:has(> td[colspan])) {
+    background-color: color-mix(in srgb, var(--color-surface-secondary) 18%, var(--color-surface));
+  }
+
+  [data-ui='data-table'] > [data-ui='table-viewport'] > table > tbody > tr:hover {
+    background-color: var(--color-action-soft);
+  }
+}
+
 [data-ui='row-actions'] > :is(a, button),
 [data-ui='row-actions'] > .contents > :is(a, button) {
   min-width: 44px;
   min-height: 44px;
 }
 
+/* Floating action panels keep their own wrapping layout inside the viewport. */
+[data-ui='row-actions-popover'] > [data-ui='row-actions'] {
+  display: flex;
+  width: 100%;
+  max-width: 100%;
+  flex-wrap: wrap;
+  justify-content: flex-start;
+}
+
 @media (pointer: fine) and (min-width: 640px) {
+  :root { --ui-row-action-size: var(--ui-row-action-height); }
+
+  [data-ui='data-table'] [data-ui='row-actions-trigger'] {
+    width: var(--ui-row-action-size);
+    height: var(--ui-row-action-height);
+    min-width: var(--ui-row-action-size);
+    min-height: var(--ui-row-action-height);
+  }
+
   [data-ui='row-actions'] > :is(a, button),
   [data-ui='row-actions'] > .contents > :is(a, button) {
+    min-width: var(--ui-row-action-size);
     min-height: var(--ui-row-action-height);
+    padding-block: 0;
+  }
+
+  [data-ui='row-actions'][data-icon-only='true'] > :is(a, button) {
+    width: var(--ui-row-action-size);
+    height: var(--ui-row-action-height);
+  }
+
+  .users-table-container .users-mfa-toggle {
+    min-height: var(--ui-row-action-height);
+    height: var(--ui-row-action-height);
     padding-block: 0;
   }
 }
 
 @media (max-width: 639px) {
+  /* Keep roles reachable on narrow screens: freeze the ordinal while the wide
+     permission description scrolls with the rest of the matrix. */
+  [data-ui='data-table'] .permission-matrix-table > :is(thead, tbody) > tr > :nth-child(2) {
+    position: static;
+  }
+
   /* Grid cards need natural height: desktop table row heights would let Thai
      multiline content paint over the following field. */
   [data-ui='data-table'] table.data-table-cards > tbody > tr > td {
@@ -31,6 +340,7 @@
   }
 
   table.data-table-cards {
+    --data-table-gridline: 0px;
     display: block;
     min-width: 0 !important;
     max-width: 100%;
@@ -123,6 +433,14 @@
     border-bottom: 0 !important;
   }
 
+  [data-ui='data-table'] table.data-table-cards > tbody > tr > td.data-table-row-number-cell {
+    max-width: none;
+  }
+
+  table.data-table-cards .data-table-row-number {
+    justify-self: start;
+  }
+
   table.data-table-cards [data-ui='row-actions'] {
     justify-content: flex-start;
   }
@@ -130,22 +448,5 @@
   [data-ui='data-table'] :is(input:not([type='checkbox']):not([type='radio']), select) {
     min-height: 44px;
     font-size: max(16px, var(--ui-body-size));
-  }
-}
-
-/* Tickets switch to cards earlier so tablet users can read the full work summary. */
-@media (max-width: 1279px) {
-  [data-ui='data-table'] .ticket-list-table.data-table-cards > tbody > tr > td {
-    height: auto;
-  }
-
-  [data-ui='table-viewport'].data-table-card-viewport:has(> .ticket-list-table) {
-    max-height: none !important;
-    overflow: visible;
-  }
-
-  .ticket-list-table.data-table-cards .data-table-cell-content {
-    min-width: 0;
-    max-width: 100%;
   }
 }

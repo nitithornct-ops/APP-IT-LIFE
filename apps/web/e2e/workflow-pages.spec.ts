@@ -22,9 +22,11 @@ for (const width of [390, 1440]) {
     await page.goto('/workflows');
     await page.getByRole('button', { name: /Workflow ทั้งหมด/ }).click();
     await expect(page.getByText('งานหน้า 1')).toBeVisible();
+    await expect(page.locator('td[data-label="ลำดับ"]')).toHaveText('1');
     await expect(page.getByText('หน้า 1 · ทั้งหมด 26 รายการ')).toBeVisible();
     await page.getByRole('button', { name: 'ถัดไป' }).click();
     await expect(page.getByText('งานหน้า 2')).toBeVisible();
+    await expect(page.locator('td[data-label="ลำดับ"]')).toHaveText('26');
     await expect(page.getByRole('button', { name: 'ถัดไป' })).toBeDisabled();
     await page.getByRole('button', { name: /WF-2/ }).click();
     const detail = page.getByRole('dialog');
@@ -32,6 +34,7 @@ for (const width of [390, 1440]) {
     await expect(detail.getByText('Timeline')).toBeVisible();
     await page.keyboard.press('Escape');
     await expect(detail).toHaveCount(0);
+    await expect(page.locator('td[data-label="ลำดับ"]')).toHaveText('26');
     await expect(page.getByText('WF-2', { exact: false }).first()).toBeVisible();
     await page.screenshot({ path: testInfo.outputPath(`workflows-${width}.png`), fullPage: true });
     expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(width);

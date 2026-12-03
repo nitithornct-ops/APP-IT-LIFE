@@ -4,7 +4,7 @@ type ThemeMode = 'light' | 'dark' | 'system';
 
 const THEME_STORAGE_KEY = 'itlife-theme';
 const FONT_SCALE_STORAGE_KEY = 'itlife-font-scale';
-const FONT_SCALE_STEPS = [0.9, 1, 1.1, 1.2] as const;
+const FONT_SCALE_STEPS = [0.85, 0.9, 0.95, 1, 1.1, 1.2] as const;
 const DEFAULT_FONT_SCALE = 1;
 
 interface ThemeContextValue {

@@ -82,7 +82,7 @@ function renderWorkPanel(ticket: TicketDetail) {
   );
 }
 
-afterEach(cleanup);
+afterEach(() => { cleanup(); apiFetchMock.mockReset(); });
 
 describe('Ticket work panel', () => {
   it('requires triage before a technician can start work on a new ticket', () => {
@@ -114,23 +114,22 @@ describe('Ticket work panel', () => {
     expect(form?.querySelectorAll('[class~="sm:col-span-2"]')).toHaveLength(0);
   });
 
-  it('resets its fields from the refreshed Ticket instead of retaining a stale status', async () => {
+  it('updates untouched work fields from the refreshed Ticket', async () => {
     const ticket = makeTicket();
     const { rerender } = renderWorkPanel(ticket);
     const status = screen.getByLabelText('สถานะ');
 
-    fireEvent.change(status, { target: { value: 'รออะไหล่' } });
-    expect(status).toHaveValue('รออะไหล่');
+    expect(status).toHaveValue('กำลังดำเนินการ');
 
     rerender(
       <QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}>
-        <UpdateWorkPanel ticket={makeTicket({ status: 'เสร็จสิ้น', assignee_id: 'staff-2', resolution: 'ติดตั้งไดรเวอร์แล้ว' })} staff={[{ id: 'staff-1', full_name: 'เจ้าหน้าที่ 1', email: 'staff-1@example.com' }, { id: 'staff-2', full_name: 'เจ้าหน้าที่ 2', email: 'staff-2@example.com' }]} vendors={[]} />
+        <UpdateWorkPanel ticket={makeTicket({ status: 'รอผู้ใช้งาน', assignee_id: 'staff-2', root_cause: 'ต้องให้ผู้แจ้งทดสอบ' })} staff={[{ id: 'staff-1', full_name: 'เจ้าหน้าที่ 1', email: 'staff-1@example.com' }, { id: 'staff-2', full_name: 'เจ้าหน้าที่ 2', email: 'staff-2@example.com' }]} vendors={[]} />
       </QueryClientProvider>,
     );
 
-    await waitFor(() => expect(status).toHaveValue('เสร็จสิ้น'));
+    await waitFor(() => expect(status).toHaveValue('รอผู้ใช้งาน'));
     expect(screen.getByLabelText('ผู้รับผิดชอบ')).toHaveValue('staff-2');
-    expect(screen.getByLabelText('ผลการแก้ไข (จำเป็นก่อนส่งให้ผู้แจ้งตรวจรับ)')).toHaveValue('ติดตั้งไดรเวอร์แล้ว');
+    expect(screen.getByLabelText('สาเหตุของปัญหา')).toHaveValue('ต้องให้ผู้แจ้งทดสอบ');
   });
 
   it('preserves an unsaved update when polling returns the same saved values', () => {
@@ -149,8 +148,7 @@ describe('Ticket work panel', () => {
 
   it('shows state-specific requirements before calling the API', async () => {
     renderWorkPanel(makeTicket({ status: 'เสร็จสิ้น' }));
-    expect(screen.queryByRole('option', { name: 'ปิดงาน' })).not.toBeInTheDocument();
-    expect(screen.getByText(/ผู้แจ้งประเมิน ตรวจรับ และลงลายเซ็นเพื่อปิดงาน/)).toBeVisible();
+    expect(screen.queryByTestId('ticket-work-panel')).not.toBeInTheDocument();
 
     cleanup();
     renderWorkPanel(makeTicket());
@@ -178,9 +176,71 @@ describe('Ticket work panel', () => {
     const [, request] = apiFetchMock.mock.calls[0] as [string, { body: string }];
     const payload = JSON.parse(request.body) as Record<string, unknown>;
 
-    expect(payload).toMatchObject({ status: 'ใหม่', assigneeId: 'staff-1', minutesSpent: 50 });
+    expect(payload).toMatchObject({ status: 'ใหม่', minutesSpent: 50 });
+    expect(payload).not.toHaveProperty('assigneeId');
     expect(payload).not.toHaveProperty('waitingOwnerId');
     expect(payload).not.toHaveProperty('waitingFollowUpAt');
+  });
+
+  it('preserves a dirty note and time when another person changes the assignee, while updating untouched fields', async () => {
+    apiFetchMock.mockResolvedValue({});
+    const client = new QueryClient();
+    const panel = (data: TicketDetail) => <QueryClientProvider client={client}><UpdateWorkPanel ticket={data} staff={[{ id: 'staff-1', full_name: 'คนแรก', email: '' }, { id: 'staff-2', full_name: 'คนที่สอง', email: '' }]} vendors={[]} /></QueryClientProvider>;
+    const { rerender } = render(panel(makeTicket()));
+    fireEvent.change(screen.getByLabelText('บันทึกเพิ่มเติม'), { target: { value: 'กำลังตรวจสอบสายสัญญาณ' } });
+    fireEvent.change(screen.getByLabelText('เวลาที่ใช้ (นาที)'), { target: { value: '30' } });
+    rerender(panel(makeTicket({ assignee_id: 'staff-2' })));
+    expect(screen.getByLabelText('บันทึกเพิ่มเติม')).toHaveValue('กำลังตรวจสอบสายสัญญาณ');
+    expect(screen.getByLabelText('เวลาที่ใช้ (นาที)')).toHaveValue(30);
+    expect(screen.getByLabelText('ผู้รับผิดชอบ')).toHaveValue('staff-2');
+    expect(screen.getByRole('status')).toHaveTextContent('มีข้อมูลใหม่จากระบบ');
+    fireEvent.click(screen.getByRole('button', { name: 'บันทึก' }));
+    await waitFor(() => expect(apiFetchMock).toHaveBeenCalledOnce());
+    const payload = JSON.parse(apiFetchMock.mock.calls[0]![1].body as string);
+    expect(payload).toMatchObject({ note: 'กำลังตรวจสอบสายสัญญาณ', minutesSpent: 30 });
+    expect(payload).not.toHaveProperty('assigneeId');
+    await waitFor(() => expect(screen.getByLabelText('บันทึกเพิ่มเติม')).toHaveValue(''));
+  });
+
+  it('keeps the draft available when the Ticket is completed elsewhere and blocks stale submission', () => {
+    const client = new QueryClient();
+    const panel = (data: TicketDetail) => <QueryClientProvider client={client}><UpdateWorkPanel ticket={data} staff={[]} vendors={[]} /></QueryClientProvider>;
+    const { rerender } = render(panel(makeTicket()));
+    fireEvent.change(screen.getByLabelText('บันทึกเพิ่มเติม'), { target: { value: 'ข้อความที่ยังไม่ส่ง' } });
+    rerender(panel(makeTicket({ status: 'ปิดงาน' })));
+    expect(screen.getByLabelText('บันทึกเพิ่มเติม')).toHaveValue('ข้อความที่ยังไม่ส่ง');
+    expect(screen.getByRole('button', { name: 'บันทึก' })).toBeDisabled();
+    expect(apiFetchMock).not.toHaveBeenCalled();
+  });
+
+  it('explicitly clears the assignee instead of silently retaining the previous person', async () => {
+    apiFetchMock.mockResolvedValue({});
+    renderWorkPanel(makeTicket());
+    fireEvent.change(screen.getByLabelText('ผู้รับผิดชอบ'), { target: { value: '' } });
+    fireEvent.click(screen.getByRole('button', { name: 'บันทึก' }));
+    await waitFor(() => expect(apiFetchMock).toHaveBeenCalledOnce());
+    expect(JSON.parse(apiFetchMock.mock.calls[0]![1].body as string)).toMatchObject({ assigneeId: null });
+  });
+
+  it('prevents further edits while the submitted note is being saved', async () => {
+    apiFetchMock.mockImplementation(() => new Promise(() => {}));
+    renderWorkPanel(makeTicket());
+    fireEvent.change(screen.getByLabelText('บันทึกเพิ่มเติม'), { target: { value: 'ข้อความที่กำลังบันทึก' } });
+    fireEvent.click(screen.getByRole('button', { name: 'บันทึก' }));
+    await waitFor(() => expect(screen.getByLabelText('บันทึกเพิ่มเติม')).toBeDisabled());
+    expect(screen.getByLabelText('ผู้รับผิดชอบ')).toBeDisabled();
+    expect(apiFetchMock).toHaveBeenCalledOnce();
+  });
+
+  it('shows and submits follow-up appointments in Bangkok time', async () => {
+    apiFetchMock.mockResolvedValue({});
+    renderWorkPanel(makeTicket({ status: 'รออะไหล่', waiting_reason: 'รออะไหล่ใหม่', waiting_owner_id: 'staff-1', waiting_follow_up_at: '2026-11-26T02:00:00Z' }));
+    const followUp = screen.getByLabelText(/วันติดตาม \(เวลาไทย\)/);
+    expect(followUp).toHaveValue('2026-11-26T09:00');
+    fireEvent.change(followUp, { target: { value: '2026-11-27T10:00' } });
+    fireEvent.click(screen.getByRole('button', { name: 'บันทึก' }));
+    await waitFor(() => expect(apiFetchMock).toHaveBeenCalledOnce());
+    expect(JSON.parse(apiFetchMock.mock.calls[0]![1].body as string)).toMatchObject({ waitingFollowUpAt: '2026-11-27T03:00:00.000Z' });
   });
 });
 

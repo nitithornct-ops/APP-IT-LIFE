@@ -1,7 +1,7 @@
 import { cleanup, fireEvent, render, screen } from '@testing-library/react';
-import { Fragment } from 'react';
+import { Fragment, useState } from 'react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { DataTable } from './DataTable';
+import { DataTable, DataTableRow } from './DataTable';
 
 afterEach(() => {
   cleanup();
@@ -550,6 +550,54 @@ describe('DataTable', () => {
       .filter((cell) => cell.getAttribute('data-label') === 'ลำดับ')
       .map((cell) => cell.textContent)).toEqual(['1', '2']);
     expect(screen.getByText('รายละเอียดเพิ่มเติม')).toHaveAttribute('colspan', '3');
+  });
+
+  it('keeps custom row numbers and field labels stable across child updates and column changes', () => {
+    function CustomRow({ name }: { name: string }) {
+      const [expanded, setExpanded] = useState(false);
+      return <DataTableRow><td>{name}</td><td><button type="button" onClick={() => setExpanded(!expanded)}>{expanded ? 'ปิดรายละเอียด' : 'เปิดรายละเอียด'}</button></td></DataTableRow>;
+    }
+    render(<DataTable mode="server" rowNumberStart={21}>
+      <thead><tr><th>รายการ</th><th>ดำเนินการ</th></tr></thead>
+      <tbody><CustomRow name="Workflow A" /><CustomRow name="Workflow B" /></tbody>
+    </DataTable>);
+    const numbers = () => screen.getAllByRole('cell').filter((cell) => cell.getAttribute('data-label') === 'ลำดับ').map((cell) => cell.textContent);
+    expect(numbers()).toEqual(['21', '22']);
+    expect(screen.getByText('Workflow A').closest('td')).toHaveAttribute('data-label', 'รายการ');
+    fireEvent.click(screen.getAllByRole('button', { name: 'เปิดรายละเอียด' })[0]);
+    expect(numbers()).toEqual(['21', '22']);
+    fireEvent.click(screen.getByRole('button', { name: /คอลัมน์/ }));
+    fireEvent.click(screen.getByRole('button', { name: 'รายการ' }));
+    expect(screen.getByText('Workflow A')).not.toBeVisible();
+    expect(screen.getByRole('button', { name: 'ปิดรายละเอียด' }).closest('td')).toHaveAttribute('data-label', 'ดำเนินการ');
+    expect(numbers()).toEqual(['21', '22']);
+  });
+
+  it('numbers grouped permission rows continuously while spanning group headings', () => {
+    render(<DataTable pagination={false} toolbar={false}>
+      <thead><tr><th>Permission</th><th>Role</th></tr></thead>
+      <tbody>
+        <Fragment><tr><td colSpan={2}>Tickets</td></tr><tr><td>ticket.view</td><td>ALLOW</td></tr></Fragment>
+        <Fragment><tr><td colSpan={2}>Assets</td></tr><tr><td>asset.view</td><td>ALLOW</td></tr></Fragment>
+      </tbody>
+    </DataTable>);
+    expect(screen.getByText('Tickets')).toHaveAttribute('colspan', '3');
+    expect(screen.getByText('Assets')).toHaveAttribute('colspan', '3');
+    expect(screen.getAllByRole('cell').filter((cell) => cell.getAttribute('data-label') === 'ลำดับ').map((cell) => cell.textContent)).toEqual(['1', '2']);
+  });
+
+  it('exports server page ordinals matching the visible table', () => {
+    const written: string[] = [];
+    vi.stubGlobal('Blob', class { constructor(parts: string[]) { written.push(parts.join('')); } });
+    vi.spyOn(HTMLAnchorElement.prototype, 'click').mockImplementation(() => undefined);
+    Object.defineProperty(URL, 'createObjectURL', { configurable: true, value: vi.fn(() => 'blob:table-export') });
+    Object.defineProperty(URL, 'revokeObjectURL', { configurable: true, value: vi.fn() });
+    render(<DataTable mode="server" rowNumberStart={21}>
+      <thead><tr><th>รายการ</th></tr></thead><tbody><tr><td>Asset A</td></tr><tr><td>Asset B</td></tr></tbody>
+    </DataTable>);
+    fireEvent.click(screen.getByRole('button', { name: 'ส่งออกหน้านี้' }));
+    expect(written[0]).toContain('"21","Asset A"');
+    expect(written[0]).toContain('"22","Asset B"');
   });
 
   it('ปิดคอลัมน์ลำดับได้สำหรับตารางที่แถวไม่ใช่ "รายการที่ N"', () => {

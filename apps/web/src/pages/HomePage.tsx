@@ -1,3 +1,4 @@
+import { OperationalOverview } from '../features/dashboard/OperationalOverview';
 import { useQuery } from '@tanstack/react-query';
 import {
   AlertTriangle,
@@ -27,12 +28,12 @@ import { KpiStrip } from '../components/ui/KpiStrip';
 import { LoadingState } from '../components/ui/AsyncState';
 import { QueryError } from '../components/ui/QueryError';
 import { StatusBadge, type StatusTone } from '../components/ui/StatusBadge';
-import { dashboardBarWidth, dashboardDueLabel } from '../features/dashboard/dashboardDisplay';
+import { dashboardDueLabel } from '../features/dashboard/dashboardDisplay';
 import { ExecutiveServiceAnalytics } from '../features/dashboard/ExecutiveServiceAnalytics';
 import { apiFetch } from '../services/apiClient';
 import { useAuth } from '../stores/authContext';
 import type { BackupDashboardSummary } from '../types/backupMonitoring';
-import type { DashboardCard, DashboardDecision, DashboardMetric, DashboardMode, DashboardSummary, DashboardTone, DashboardTrend } from '../types/dashboard';
+import type { DashboardDecision, DashboardMetric, DashboardMode, DashboardSummary, DashboardTone, DashboardTrend } from '../types/dashboard';
 import { downloadCsv } from '../utils/csv';
 import { formatThaiDate, formatThaiDateTime } from '../utils/date';
 
@@ -187,12 +188,6 @@ function metricVisual(metric: DashboardMetric, metrics: DashboardMetric[]): Reac
       <span className="sr-only">ไม่มีข้อมูลแนวโน้มตามเวลา แสดงเฉพาะสัดส่วนค่าปัจจุบัน</span>
     </span>
   );
-}
-
-function cardStatus(card: DashboardCard): { label: string; tone: StatusTone } {
-  if (card.overdue > 0) return { label: `เกินกำหนด ${card.overdue.toLocaleString('th-TH')}`, tone: 'danger' };
-  if (card.warning > 0) return { label: `ใกล้กำหนด ${card.warning.toLocaleString('th-TH')}`, tone: 'warning' };
-  return { label: 'ปกติ', tone: 'success' };
 }
 
 export function HomePage() {
@@ -360,71 +355,12 @@ export function HomePage() {
             {dashboard.data.mode === 'executive' && dashboard.data.decisions && <DecisionCard decisions={dashboard.data.decisions} generatedAt={dashboard.data.generatedAt} leadDays={dashboard.data.leadDays} />}
           </div>}
 
-          <div className="grid gap-3 xl:grid-cols-[minmax(0,1.65fr)_minmax(300px,1fr)]">
-            <Card className="overflow-hidden">
-              <CardHeader className="flex flex-wrap items-center justify-between gap-3">
-                <span>สุขภาพงานควบคุมเชิงปฏิบัติการ</span>
-                <span className="flex flex-wrap items-center gap-3 text-xs font-normal text-slate-400"><span>ตามสิทธิ์ของบัญชี</span><Freshness generatedAt={dashboard.data.generatedAt} /></span>
-              </CardHeader>
-              {dashboard.data.cards.length > 0 ? (
-                <div className="grid gap-px bg-slate-200 dark:bg-slate-700 sm:grid-cols-2 lg:grid-cols-3">
-                  {dashboard.data.cards.map((card) => (
-                    <Link
-                      key={card.key}
-                      to={withDashboardContext(card.path, dashboard.data.leadDays)}
-                      className="group relative min-h-[92px] bg-white px-3 py-2.5 transition-colors hover:bg-primary-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-primary-400 dark:bg-slate-800 dark:hover:bg-slate-700"
-                    >
-                      <span className={`absolute inset-y-0 left-0 w-1 ${TONE[card.tone].bar}`} aria-hidden="true" />
-                      <span className="flex items-start justify-between gap-2">
-                        <span className="text-xs font-semibold text-slate-800 dark:text-slate-100">{card.label}</span>
-                        <ArrowRight className="h-4 w-4 shrink-0 text-slate-300 transition-transform group-hover:translate-x-0.5 group-hover:text-primary-600" aria-hidden="true" />
-                      </span>
-                      <span className="mt-1.5 block text-xl font-extrabold text-slate-900 dark:text-white">{card.total.toLocaleString('th-TH')}</span>
-                      <span className="mt-1.5 flex flex-wrap items-center gap-1.5">
-                        <StatusBadge display={cardStatus(card)} />
-                        {card.truncated && <span className="text-[11px] text-slate-400">นับสถานะจาก {card.scanned.toLocaleString('th-TH')} รายการล่าสุด</span>}
-                      </span>
-                    </Link>
-                  ))}
-                </div>
-              ) : (
-                <CardBody>
-                  <EmptyState icon={<ShieldCheck className="h-8 w-8" />} title="ไม่มีข้อมูลควบคุม" message="บัญชีนี้ยังไม่มีแหล่งข้อมูลที่เข้าถึงได้" />
-                </CardBody>
-              )}
-            </Card>
-
-            <Card className="overflow-hidden">
-              <CardHeader className="flex flex-wrap items-center justify-between gap-3">
-                <span>สัดส่วนงานสำคัญ</span>
-                <span className="flex flex-wrap items-center gap-3 text-xs font-normal text-slate-400"><span>Top 6 ต่อกลุ่ม</span><Freshness generatedAt={dashboard.data.generatedAt} /></span>
-              </CardHeader>
-              <CardBody className="space-y-4">
-                {dashboard.data.breakdowns.map((breakdown) => {
-                  const values = breakdown.items.map((entry) => entry.value);
-                  const maximum = Math.max(1, ...values);
-                  return (
-                    <section key={breakdown.key} aria-labelledby={`breakdown-${breakdown.key}`}>
-                      <h3 id={`breakdown-${breakdown.key}`} className="mb-2 text-xs font-bold uppercase tracking-wide text-slate-500 dark:text-slate-400">{breakdown.label}</h3>
-                      {breakdown.items.length > 0 ? (
-                        <div className="space-y-2">
-                          {breakdown.items.slice(0, 6).map((item) => (
-                            <div key={item.label} className="grid grid-cols-[minmax(76px,1fr)_2fr_36px] items-center gap-2 text-xs">
-                              <span className="truncate" title={item.label}>{item.label}</span>
-                              <div className="h-2 overflow-hidden rounded-full bg-slate-100 dark:bg-slate-700" role="progressbar" aria-label={`${item.label} ${item.value}`} aria-valuemin={0} aria-valuemax={maximum} aria-valuenow={item.value}>
-                                <div className="h-full rounded-full bg-primary-600" style={{ width: `${dashboardBarWidth(item.value, values)}%` }} />
-                              </div>
-                              <span className="text-right font-bold text-slate-700 dark:text-slate-200">{item.value.toLocaleString('th-TH')}</span>
-                            </div>
-                          ))}
-                        </div>
-                      ) : <p className="text-xs text-slate-400">ไม่มีข้อมูล</p>}
-                    </section>
-                  );
-                })}
-              </CardBody>
-            </Card>
-          </div>
+          <OperationalOverview
+            cards={dashboard.data.cards}
+            breakdowns={dashboard.data.breakdowns}
+            freshness={<Freshness generatedAt={dashboard.data.generatedAt} />}
+            linkTo={path => withDashboardContext(path, dashboard.data.leadDays)}
+          />
 
           <Card className="overflow-hidden">
             <CardHeader className="flex flex-wrap items-center justify-between gap-2">

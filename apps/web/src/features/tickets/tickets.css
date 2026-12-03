@@ -1,5 +1,66 @@
 /* Ticket-specific density; type and semantic colors live in styles/system.css. */
 /* Keep queue controls consistent without changing other modules. */
+.ticket-row-actions > a { min-height: 44px; }
+
+.ticket-priority-low { --ticket-priority-accent: var(--color-text-muted); }
+.ticket-priority-medium { --ticket-priority-accent: var(--color-action); }
+.ticket-priority-high { --ticket-priority-accent: var(--color-warning); }
+.ticket-priority-critical { --ticket-priority-accent: var(--color-danger); }
+
+.ticket-list-container {
+  --ticket-row-radius: calc(var(--radius-card) - 4px);
+}
+
+.ticket-row-actions :is(a, button) {
+  border-radius: var(--radius-default);
+}
+
+.ticket-row-actions > a {
+  border-color: transparent;
+  background: var(--color-action-soft);
+}
+
+.ticket-row-actions > a:hover { background: var(--table-header-surface); }
+
+@media (pointer: fine) and (min-width: 640px) {
+  .ticket-row-actions > a { min-height: var(--ui-row-action-height); }
+  .ticket-workspace [data-ui='table-toolbar'] [data-ui='button'] { min-height: var(--ui-control-height); }
+}
+
+@media (min-width: 640px) {
+  /* Fixed table layout distributes these shares after the leading utility
+     columns. Mixed percentage/pixel calc() widths resolve to auto here. */
+  [data-ui='data-table'][data-fit-columns='true'] .ticket-list-table > thead > tr > .ticket-number-cell { width: 16%; }
+  [data-ui='data-table'][data-fit-columns='true'] .ticket-list-table > thead > tr > .ticket-title-cell { width: 25%; }
+  [data-ui='data-table'][data-fit-columns='true'] .ticket-list-table > thead > tr > .ticket-status-cell { width: 17%; }
+  [data-ui='data-table'][data-fit-columns='true'] .ticket-list-table > thead > tr > .ticket-person-cell { width: 12%; }
+  [data-ui='data-table'][data-fit-columns='true'] .ticket-list-table > thead > tr > .ticket-actions-cell { width: 18%; }
+
+  [data-ui='data-table'][data-fit-columns='true'] .ticket-row-actions { flex-wrap: wrap; }
+
+  /* Use the shared column grid, keeping the priority marker inside its cell. */
+  .ticket-list-container .ticket-list-table > tbody > tr.ticket-list-row > td:first-child {
+    box-shadow: inset 3px 0 0 var(--ticket-priority-accent);
+  }
+
+  .ticket-list-table :is(th, td) {
+    padding-inline: var(--ui-cell-padding-inline);
+    vertical-align: top;
+  }
+
+  .ticket-list-table :is(.ticket-number-cell, .ticket-actions-cell) { width: 1%; }
+  .ticket-list-table .ticket-title-cell { width: 28%; }
+  .ticket-list-table .ticket-person-cell { width: 15%; }
+  .ticket-list-table .ticket-person-cell p { overflow-wrap: anywhere; }
+  .ticket-list-table .ticket-row-actions { flex-wrap: nowrap; }
+
+  .ticket-list-table .ticket-status-cell { min-width: 10rem; }
+  .ticket-list-table .ticket-status-cell [data-ui='badge'] {
+    white-space: nowrap;
+    overflow-wrap: normal;
+  }
+}
+
 .ticket-workspace > [data-ui='kpi-strip'] {
   grid-template-columns: repeat(2, minmax(0, 1fr));
 }
@@ -42,8 +103,10 @@
   }
 }
 
-@media (max-width: 1279px) {
+/* Use the same mobile card breakpoint as the shared table component. */
+@media (max-width: 639px) {
   .ticket-list-table.data-table-cards {
+    --data-table-gridline: 0px;
     display: block;
     min-width: 0 !important;
   }
@@ -64,7 +127,8 @@
     min-width: 0;
     margin: 0;
     border: 1px solid var(--color-border);
-    border-radius: var(--radius-default);
+    border-left: 3px solid var(--ticket-priority-accent);
+    border-radius: var(--ticket-row-radius);
     background: var(--color-surface);
     padding: 4px 12px;
   }
@@ -118,9 +182,13 @@
     display: block;
   }
 
-  .ticket-list-table.data-table-cards tbody td[data-label='เรื่อง']::before,
-  .ticket-list-table.data-table-cards tbody td[data-label='ลำดับ'] {
+  .ticket-list-table.data-table-cards tbody td[data-label='เรื่อง']::before {
     display: none;
+  }
+
+  .ticket-list-table.data-table-cards tbody td[data-label='ลำดับ'] {
+    display: grid;
+    max-width: none;
   }
 
   .ticket-list-table.data-table-cards tbody td[data-label='เรื่อง'] a {
@@ -136,11 +204,11 @@
     align-items: center;
   }
 
-  .ticket-list-table.data-table-cards tbody td:has([data-ui='row-actions']) {
+  .ticket-list-table.data-table-cards tbody td.ticket-actions-cell {
     display: block;
   }
 
-  .ticket-list-table.data-table-cards tbody td:has([data-ui='row-actions'])::before {
+  .ticket-list-table.data-table-cards tbody td.ticket-actions-cell::before {
     display: none;
   }
 
@@ -155,14 +223,19 @@
   }
 }
 
-@media (min-width: 640px) and (max-width: 1279px) {
-  .ticket-list-table.data-table-cards tbody {
-    grid-template-columns: repeat(2, minmax(0, 1fr));
-    align-items: start;
-  }
-}
-
 @media (max-width: 639px) {
+  .ticket-detail-workspace > .life-page-header {
+    gap: 0.5rem;
+    padding: 0.75rem;
+  }
+
+  .ticket-detail-workspace .life-page-title > [aria-hidden='true'] { display: none; }
+
+  .ticket-detail-workspace .life-page-title h1 {
+    font-size: 1.125rem;
+    line-height: 1.5;
+  }
+
   .ticket-workspace .life-page-header [data-ui='button'] {
     flex: 1 1 auto;
   }

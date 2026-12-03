@@ -15,7 +15,9 @@ import { Button } from '../../components/ui/Button';
 import { RequirePermission } from '../../components/RequirePermission';
 import { StatCard } from '../../components/ui/Card';
 import { PageTitle } from '../../components/ui/PageTitle';
-import { ApiError, apiFetch } from '../../services/apiClient';
+import { QueryError } from '../../components/ui/QueryError';
+import { useAuth } from '../../stores/authContext';
+import { ApiError, apiFetch, showToast } from '../../services/apiClient';
 import type {
   Department,
   PaginatedResult,
@@ -95,9 +97,9 @@ function UserPermissionOverridesPanel({ userId, allPermissions }: { userId: stri
   });
 
   return (
-    <div className="border-t border-slate-100 bg-slate-50 p-4 dark:border-slate-700 dark:bg-slate-900/50">
+    <div className="border-t border-hairline-row bg-surface-header p-4 dark:border-hairline dark:bg-surface-page/50">
       <div className="mb-2 flex items-center justify-between">
-        <p className="flex items-center gap-1 text-xs font-medium text-slate-500 dark:text-slate-400">
+        <p className="flex items-center gap-1 text-xs font-medium text-ink-secondary dark:text-ink-muted">
           <ShieldAlert className="h-3.5 w-3.5" aria-hidden="true" />
           สิทธิ์ยกเว้นรายบุคคล (Permission Override) — มีผลเหนือบทบาทเสมอ
         </p>
@@ -114,16 +116,16 @@ function UserPermissionOverridesPanel({ userId, allPermissions }: { userId: stri
       {showCreate && (
         <form data-ui="form-grid"
           onSubmit={handleSubmit((values) => createMutation.mutate(values))}
-          className="mb-3 grid grid-cols-1 gap-2 rounded-md border border-slate-200 bg-white p-3 sm:grid-cols-2 dark:border-slate-700 dark:bg-slate-800"
+          className="mb-3 grid grid-cols-1 gap-2 rounded-md border border-hairline bg-surface p-3 sm:grid-cols-2 dark:border-hairline dark:bg-surface"
           noValidate
         >
           <div>
-            <label htmlFor={`ov-perm-${userId}`} className="mb-1 block text-xs text-slate-600 dark:text-slate-300">
+            <label htmlFor={`ov-perm-${userId}`} className="mb-1 block text-xs text-ink-secondary dark:text-ink-muted">
               สิทธิ์
             </label>
             <select
               id={`ov-perm-${userId}`}
-              className="w-full rounded-md border border-slate-300 px-2 py-1.5 text-sm dark:border-slate-600 dark:bg-slate-900"
+              className="w-full rounded-md border border-hairline-control px-2 py-1.5 text-sm dark:border-hairline-control dark:bg-surface-page"
               {...register('permissionId')}
             >
               <option value="">— เลือกสิทธิ์ —</option>
@@ -137,12 +139,12 @@ function UserPermissionOverridesPanel({ userId, allPermissions }: { userId: stri
           </div>
 
           <div>
-            <label htmlFor={`ov-effect-${userId}`} className="mb-1 block text-xs text-slate-600 dark:text-slate-300">
+            <label htmlFor={`ov-effect-${userId}`} className="mb-1 block text-xs text-ink-secondary dark:text-ink-muted">
               ผล
             </label>
             <select
               id={`ov-effect-${userId}`}
-              className="w-full rounded-md border border-slate-300 px-2 py-1.5 text-sm dark:border-slate-600 dark:bg-slate-900"
+              className="w-full rounded-md border border-hairline-control px-2 py-1.5 text-sm dark:border-hairline-control dark:bg-surface-page"
               {...register('effect')}
             >
               <option value="deny">DENY (ปิดสิทธิ์)</option>
@@ -151,31 +153,31 @@ function UserPermissionOverridesPanel({ userId, allPermissions }: { userId: stri
           </div>
 
           <div className="sm:col-span-2">
-            <label htmlFor={`ov-reason-${userId}`} className="mb-1 block text-xs text-slate-600 dark:text-slate-300">
+            <label htmlFor={`ov-reason-${userId}`} className="mb-1 block text-xs text-ink-secondary dark:text-ink-muted">
               เหตุผล
             </label>
             <input
               id={`ov-reason-${userId}`}
-              className="w-full rounded-md border border-slate-300 px-2 py-1.5 text-sm dark:border-slate-600 dark:bg-slate-900"
+              className="w-full rounded-md border border-hairline-control px-2 py-1.5 text-sm dark:border-hairline-control dark:bg-surface-page"
               {...register('reason')}
             />
             {errors.reason && <p className="mt-1 text-xs text-red-600">{errors.reason.message}</p>}
           </div>
 
           <div>
-            <label htmlFor={`ov-end-${userId}`} className="mb-1 block text-xs text-slate-600 dark:text-slate-300">
+            <label htmlFor={`ov-end-${userId}`} className="mb-1 block text-xs text-ink-secondary dark:text-ink-muted">
               สิ้นสุด (ถ้ามี)
             </label>
             <input
               id={`ov-end-${userId}`}
               type="date"
-              className="w-full rounded-md border border-slate-300 px-2 py-1.5 text-sm dark:border-slate-600 dark:bg-slate-900"
+              className="w-full rounded-md border border-hairline-control px-2 py-1.5 text-sm dark:border-hairline-control dark:bg-surface-page"
               {...register('endAt')}
             />
           </div>
 
-          <label className="flex items-center gap-2 text-xs text-slate-600 dark:text-slate-300">
-            <input type="checkbox" className="rounded border-slate-300" {...register('temporaryAccess')} />
+          <label className="flex items-center gap-2 text-xs text-ink-secondary dark:text-ink-muted">
+            <input type="checkbox" className="rounded border-hairline-control" {...register('temporaryAccess')} />
             Temporary access (requires expiry)
           </label>
 
@@ -195,7 +197,7 @@ function UserPermissionOverridesPanel({ userId, allPermissions }: { userId: stri
       )}
 
       {overridesQuery.data && overridesQuery.data.length === 0 && (
-        <p className="text-xs text-slate-400">ยังไม่มี override สำหรับผู้ใช้นี้</p>
+        <p className="text-xs text-ink-muted">ยังไม่มี override สำหรับผู้ใช้นี้</p>
       )}
 
       {overridesQuery.data && overridesQuery.data.length > 0 && (
@@ -203,12 +205,12 @@ function UserPermissionOverridesPanel({ userId, allPermissions }: { userId: stri
           {overridesQuery.data.map((o) => (
             <li
               key={o.id}
-              className="flex items-center justify-between rounded-md border border-slate-200 bg-white px-3 py-1.5 text-xs dark:border-slate-700 dark:bg-slate-800"
+              className="flex items-center justify-between rounded-md border border-hairline bg-surface px-3 py-1.5 text-xs dark:border-hairline dark:bg-surface"
             >
               <span className="flex items-center gap-2">
                 <Badge variant={o.effect === 'deny' ? 'danger' : 'success'}>{o.effect.toUpperCase()}</Badge>
-                <span className="font-mono text-slate-700 dark:text-slate-200">{o.permissions?.key}</span>
-                <span className="text-slate-400">— {o.reason}</span>
+                <span className="font-mono text-ink dark:text-ink">{o.permissions?.key}</span>
+                <span className="text-ink-muted">— {o.reason}</span>
                 {o.end_at && <Badge variant="warning">expires {formatThaiDate(o.end_at)}</Badge>}
                 {o.is_temporary && <Badge variant="info">temporary</Badge>}
               </span>
@@ -276,15 +278,15 @@ function SupervisorPanel({ user, allUsers }: { user: UserListItem; allUsers: Use
   });
 
   return (
-    <div className="border-t border-slate-100 bg-slate-50 p-4 dark:border-slate-700 dark:bg-slate-900/50">
-      <p className="mb-2 text-xs font-medium text-slate-500 dark:text-slate-400">
+    <div className="border-t border-hairline-row bg-surface-header p-4 dark:border-hairline dark:bg-surface-page/50">
+      <p className="mb-2 text-xs font-medium text-ink-secondary dark:text-ink-muted">
         หัวหน้างาน (Supervisor) — ใช้เป็นเส้นทางอนุมัติของโมดูล "คำขอสิทธิ์ระบบ"
       </p>
       <div className="flex flex-wrap items-center gap-2">
         <select
           value={supervisorId}
           onChange={(e) => setSupervisorId(e.target.value)}
-          className="rounded-md border border-slate-300 px-2 py-1.5 text-sm dark:border-slate-600 dark:bg-slate-900"
+          className="rounded-md border border-hairline-control px-2 py-1.5 text-sm dark:border-hairline-control dark:bg-surface-page"
         >
           <option value="">— ไม่ระบุ —</option>
           {allUsers
@@ -299,7 +301,7 @@ function SupervisorPanel({ user, allUsers }: { user: UserListItem; allUsers: Use
           value={employmentStatus}
           onChange={(e) => setEmploymentStatus(e.target.value as UserListItem['employment_status'])}
           aria-label="Employment status"
-          className="rounded-md border border-slate-300 px-2 py-1.5 text-sm dark:border-slate-600 dark:bg-slate-900"
+          className="rounded-md border border-hairline-control px-2 py-1.5 text-sm dark:border-hairline-control dark:bg-surface-page"
         >
           <option value="active">active</option>
           <option value="on_leave">on leave</option>
@@ -331,6 +333,9 @@ function permissionSourceLabel(source: EffectivePermission['source']): string {
 
 function UserAccessGovernancePanel({ userId, allGroups }: { userId: string; allGroups: AccessGroup[] }) {
   const queryClient = useQueryClient();
+  const { me, hasPermission } = useAuth();
+  const canManage = hasPermission('role.manage');
+  const [confirmRevoke, setConfirmRevoke] = useState(false);
   const [selectedGroupId, setSelectedGroupId] = useState('');
   const [serverError, setServerError] = useState<string | null>(null);
   const effectiveKey = ['admin', 'users', userId, 'effective-permissions'];
@@ -377,7 +382,7 @@ function UserAccessGovernancePanel({ userId, allGroups }: { userId: string; allG
 
   const requestReviewMutation = useMutation({
     mutationFn: () => apiFetch(`/api/v1/users/${userId}/access-review`, { method: 'POST', body: JSON.stringify({}) }),
-    onSuccess: () => void queryClient.invalidateQueries({ queryKey: reviewKey }),
+    onSuccess: () => { setServerError(null); void queryClient.invalidateQueries({ queryKey: reviewKey }); },
     onError: (error) => setServerError(error instanceof ApiError ? error.message : 'access review creation failed'),
   });
 
@@ -387,7 +392,13 @@ function UserAccessGovernancePanel({ userId, allGroups }: { userId: string; allG
         method: 'PATCH',
         body: JSON.stringify({ status }),
       }),
-    onSuccess: () => void queryClient.invalidateQueries({ queryKey: reviewKey }),
+    onSuccess: () => {
+      setConfirmRevoke(false);
+      setServerError(null);
+      void queryClient.invalidateQueries({ queryKey: ['admin', 'users', userId] });
+      void queryClient.invalidateQueries({ queryKey: ['admin', 'roles'] });
+      void queryClient.invalidateQueries({ queryKey: ['access-registry'] });
+    },
     onError: (error) => setServerError(error instanceof ApiError ? error.message : 'access review decision failed'),
   });
 
@@ -396,15 +407,15 @@ function UserAccessGovernancePanel({ userId, allGroups }: { userId: string; allG
   const review = reviewQuery.data;
 
   return (
-    <div className="border-t border-slate-100 bg-white p-4 dark:border-slate-700 dark:bg-slate-950/40">
+    <div className="border-t border-hairline-row bg-surface p-4 dark:border-hairline dark:bg-slate-950/40">
       <div className="grid gap-4 xl:grid-cols-2">
         <section>
-          <p className="mb-2 flex items-center gap-1 text-xs font-semibold text-slate-600 dark:text-slate-300">
+          <p className="mb-2 flex items-center gap-1 text-xs font-semibold text-ink-secondary dark:text-ink-muted">
             <ShieldCheck className="h-3.5 w-3.5" aria-hidden="true" /> Effective Permission / สิทธิ์ที่มีผล
           </p>
-          <div className="max-h-72 overflow-auto rounded-md border border-slate-200 dark:border-slate-700">
+          <div className="max-h-72 overflow-auto rounded-md border border-hairline dark:border-hairline">
             {(effectiveQuery.data ?? []).length === 0 ? (
-              <p className="p-3 text-xs text-slate-400">No effective permissions</p>
+              <p className="p-3 text-xs text-ink-muted">{effectiveQuery.isLoading ? 'กำลังโหลดสิทธิ์...' : effectiveQuery.isError ? 'โหลดสิทธิ์ไม่สำเร็จ' : 'ไม่มีสิทธิ์ที่มีผล'}</p>
             ) : (
               <ul className="divide-y divide-slate-100 dark:divide-slate-800">
                 {(effectiveQuery.data ?? []).map((permission) => (
@@ -412,10 +423,10 @@ function UserAccessGovernancePanel({ userId, allGroups }: { userId: string; allG
                     <div className="min-w-0">
                       <div className="flex flex-wrap items-center gap-1.5">
                         <Badge variant={permission.effective_effect === 'allow' ? 'success' : 'danger'}>{permission.effective_effect.toUpperCase()}</Badge>
-                        <span className="font-mono text-slate-700 dark:text-slate-200">{permission.permission_key}</span>
+                        <span className="font-mono text-ink dark:text-ink">{permission.permission_key}</span>
                         {permission.is_privileged && <Badge variant="purple">privileged</Badge>}
                       </div>
-                      <div className="mt-1 flex flex-wrap items-center gap-1 text-slate-400">
+                      <div className="mt-1 flex flex-wrap items-center gap-1 text-ink-muted">
                         <span>source:</span>
                         {(permission.sources.length ? permission.sources : [{ type: permission.source, id: '', name: permissionSourceLabel(permission.source), effect: permission.effective_effect, startsAt: null, endsAt: null, temporary: false, approvalStatus: 'approved', reason: null }]).map((source, index) => (
                           <Badge key={`${source.type}-${source.id}-${index}`} variant={source.type === 'override' ? 'warning' : source.type === 'group' ? 'info' : 'secondary'}>
@@ -424,7 +435,7 @@ function UserAccessGovernancePanel({ userId, allGroups }: { userId: string; allG
                         ))}
                       </div>
                     </div>
-                    {permission.expires_at && <span className="shrink-0 text-slate-400">expires {formatThaiDate(permission.expires_at)}</span>}
+                    {permission.expires_at && <span className="shrink-0 text-ink-muted">expires {formatThaiDate(permission.expires_at)}</span>}
                   </li>
                 ))}
               </ul>
@@ -433,58 +444,62 @@ function UserAccessGovernancePanel({ userId, allGroups }: { userId: string; allG
         </section>
 
         <section>
-          <p className="mb-2 flex items-center gap-1 text-xs font-semibold text-slate-600 dark:text-slate-300">
+          <p className="mb-2 flex items-center gap-1 text-xs font-semibold text-ink-secondary dark:text-ink-muted">
             <Layers3 className="h-3.5 w-3.5" aria-hidden="true" /> Access Groups / กลุ่มสิทธิ์
           </p>
           <div className="flex flex-wrap gap-2">
             {(groupsQuery.data ?? []).map((membership) => (
               <span key={membership.id} className="inline-flex items-center gap-1 rounded-full bg-cyan-50 px-2.5 py-1 text-xs text-cyan-800 dark:bg-cyan-950/40 dark:text-cyan-200">
                 {membership.access_groups?.name ?? membership.access_groups?.key ?? membership.group_id}
-                <button type="button" onClick={() => removeGroupMutation.mutate(membership.id)} disabled={removeGroupMutation.isPending} className="text-cyan-700 hover:text-red-600 disabled:opacity-50" aria-label="Remove access group">
+                {canManage && <button type="button" onClick={() => removeGroupMutation.mutate(membership.id)} disabled={removeGroupMutation.isPending} className="text-cyan-700 hover:text-red-600 disabled:opacity-50" aria-label="Remove access group">
                   <X className="h-3 w-3" aria-hidden="true" />
-                </button>
+                </button>}
               </span>
             ))}
-            {(groupsQuery.data ?? []).length === 0 && <span className="text-xs text-slate-400">No group membership</span>}
+            {(groupsQuery.data ?? []).length === 0 && <span className="text-xs text-ink-muted">No group membership</span>}
           </div>
-          <div className="mt-3 flex flex-wrap gap-2">
-            <select value={selectedGroupId} onChange={(event) => setSelectedGroupId(event.target.value)} className="min-w-56 rounded-md border border-slate-300 px-2 py-1.5 text-xs dark:border-slate-600 dark:bg-slate-900">
+          {canManage && <div className="mt-3 flex flex-wrap gap-2">
+            <select value={selectedGroupId} onChange={(event) => setSelectedGroupId(event.target.value)} className="min-w-56 rounded-md border border-hairline-control px-2 py-1.5 text-xs dark:border-hairline-control dark:bg-surface-page">
               <option value="">Select a group</option>
               {availableGroups.map((group) => <option key={group.id} value={group.id}>{group.name} ({group.key})</option>)}
             </select>
             <Button size="sm" variant="outline" disabled={!selectedGroupId || addGroupMutation.isPending} onClick={() => addGroupMutation.mutate()}>
               {addGroupMutation.isPending ? <Loader2 className="h-3.5 w-3.5 animate-spin" aria-hidden="true" /> : <Plus className="h-3.5 w-3.5" aria-hidden="true" />} Add group
             </Button>
-          </div>
+          </div>}
         </section>
       </div>
 
-      <section className="mt-4 rounded-md border border-slate-200 bg-slate-50 p-3 dark:border-slate-700 dark:bg-slate-900/50">
+      <section className="mt-4 rounded-md border border-hairline bg-surface-header p-3 dark:border-hairline dark:bg-surface-page/50">
         <div className="flex flex-wrap items-center justify-between gap-2">
-          <p className="flex items-center gap-1 text-xs font-semibold text-slate-600 dark:text-slate-300">
+          <p className="flex items-center gap-1 text-xs font-semibold text-ink-secondary dark:text-ink-muted">
             <RefreshCw className="h-3.5 w-3.5" aria-hidden="true" /> User Access Review
           </p>
-          <Button size="sm" variant="outline" disabled={requestReviewMutation.isPending || review?.status === 'pending'} onClick={() => requestReviewMutation.mutate()}>
+          {canManage && <Button size="sm" variant="outline" disabled={requestReviewMutation.isPending || review?.status === 'pending'} onClick={() => requestReviewMutation.mutate()}>
             {requestReviewMutation.isPending ? <Loader2 className="h-3.5 w-3.5 animate-spin" aria-hidden="true" /> : null} Start review
-          </Button>
+          </Button>}
         </div>
         {review ? (
           <div className="mt-2 flex flex-wrap items-center gap-2 text-xs">
             <Badge variant={review.status === 'approved' ? 'success' : review.status === 'pending' ? 'warning' : review.status === 'revoked' ? 'danger' : 'info'}>{review.status}</Badge>
-            <span className="text-slate-500">due {formatThaiDateTime(review.due_at)}</span>
-            <span className="text-slate-400">snapshot: {review.snapshot?.length ?? 0} permissions</span>
-            {review.status === 'pending' && (
+            <span className="text-ink-secondary">due {formatThaiDateTime(review.due_at)}</span>
+            <span className="text-ink-muted">snapshot: {review.snapshot?.length ?? 0} permissions</span>
+            {review.status === 'pending' && canManage && review.requested_by !== me?.profile.id && userId !== me?.profile.id && (!review.reviewer_id || review.reviewer_id === me?.profile.id) && (
               <>
                 <button type="button" onClick={() => decideReviewMutation.mutate('approved')} disabled={decideReviewMutation.isPending} className="text-emerald-700 hover:underline dark:text-emerald-300">approve</button>
-                <button type="button" onClick={() => decideReviewMutation.mutate('revoked')} disabled={decideReviewMutation.isPending} className="text-red-700 hover:underline dark:text-red-300">revoke</button>
+                <button type="button" onClick={() => { setServerError(null); setConfirmRevoke(true); }} disabled={decideReviewMutation.isPending} className="text-red-700 hover:underline dark:text-red-300">เพิกถอนสิทธิ์ทั้งหมด</button>
                 <button type="button" onClick={() => decideReviewMutation.mutate('exception')} disabled={decideReviewMutation.isPending} className="text-cyan-700 hover:underline dark:text-cyan-300">exception</button>
               </>
             )}
           </div>
         ) : (
-          <p className="mt-2 text-xs text-slate-400">No access review has been requested.</p>
+          <p className="mt-2 text-xs text-ink-muted">No access review has been requested.</p>
         )}
       </section>
+      {(effectiveQuery.isError || groupsQuery.isError || reviewQuery.isError) && <QueryError error={effectiveQuery.error ?? groupsQuery.error ?? reviewQuery.error} onRetry={() => { void effectiveQuery.refetch(); void groupsQuery.refetch(); void reviewQuery.refetch(); }} />}
+      {confirmRevoke && <ConfirmModal title="ยืนยันการเพิกถอนสิทธิ์ทั้งหมด" description="ระบบจะถอดบทบาท ระงับกลุ่มสิทธิ์และสิทธิ์ยกเว้นที่อนุญาต และเพิกถอนทะเบียนสิทธิ์ของผู้ใช้นี้ทันที พร้อมเก็บประวัติการทบทวน" tone="danger" confirmLabel="เพิกถอนสิทธิ์ทั้งหมด" isPending={decideReviewMutation.isPending} onConfirm={() => decideReviewMutation.mutate('revoked')} onClose={() => setConfirmRevoke(false)}>
+        {serverError && <p role="alert" className="text-sm text-red-600">{serverError}</p>}
+      </ConfirmModal>}
       {serverError && <p className="mt-2 rounded-md bg-red-50 px-3 py-2 text-xs text-red-700 dark:bg-red-950/30 dark:text-red-300" role="alert">{serverError}</p>}
     </div>
   );
@@ -556,58 +571,58 @@ function InviteUserForm({
   return (
     <form data-ui="form-grid"
       onSubmit={handleSubmit((values) => mutation.mutate(values))}
-      className="mb-4 grid grid-cols-1 gap-3 rounded-md border border-slate-200 bg-white p-4 sm:grid-cols-2 dark:border-slate-700 dark:bg-slate-800"
+      className="mb-4 grid grid-cols-1 gap-3 rounded-md border border-hairline bg-surface p-4 sm:grid-cols-2 dark:border-hairline dark:bg-surface"
       noValidate
     >
       <div className="sm:col-span-2 flex items-center justify-between">
-        <h2 className="text-sm font-semibold text-slate-800 dark:text-slate-100">เชิญผู้ใช้งานใหม่</h2>
-        <button type="button" onClick={onClose} className="text-slate-400 hover:text-slate-600">
+        <h2 className="text-sm font-semibold text-ink dark:text-ink">เชิญผู้ใช้งานใหม่</h2>
+        <button type="button" onClick={onClose} className="text-ink-muted hover:text-ink-secondary">
           <X className="h-4 w-4" aria-hidden="true" />
         </button>
       </div>
 
       <div>
-        <label htmlFor="invite-email" className="mb-1 block text-xs font-medium text-slate-600 dark:text-slate-300">
+        <label htmlFor="invite-email" className="mb-1 block text-xs font-medium text-ink-secondary dark:text-ink-muted">
           อีเมล
         </label>
         <input
           id="invite-email"
-          className="w-full rounded-md border border-slate-300 px-3 py-1.5 text-sm dark:border-slate-600 dark:bg-slate-900"
+          className="w-full rounded-md border border-hairline-control px-3 py-1.5 text-sm dark:border-hairline-control dark:bg-surface-page"
           {...register('email')}
         />
         {errors.email && <p className="mt-1 text-xs text-red-600">{errors.email.message}</p>}
       </div>
 
       <div>
-        <label htmlFor="invite-fullName" className="mb-1 block text-xs font-medium text-slate-600 dark:text-slate-300">
+        <label htmlFor="invite-fullName" className="mb-1 block text-xs font-medium text-ink-secondary dark:text-ink-muted">
           ชื่อ-สกุล
         </label>
         <input
           id="invite-fullName"
-          className="w-full rounded-md border border-slate-300 px-3 py-1.5 text-sm dark:border-slate-600 dark:bg-slate-900"
+          className="w-full rounded-md border border-hairline-control px-3 py-1.5 text-sm dark:border-hairline-control dark:bg-surface-page"
           {...register('fullName')}
         />
         {errors.fullName && <p className="mt-1 text-xs text-red-600">{errors.fullName.message}</p>}
       </div>
 
       <div>
-        <label htmlFor="invite-employeeCode" className="mb-1 block text-xs font-medium text-slate-600 dark:text-slate-300">
+        <label htmlFor="invite-employeeCode" className="mb-1 block text-xs font-medium text-ink-secondary dark:text-ink-muted">
           รหัสพนักงาน (ถ้ามี)
         </label>
         <input
           id="invite-employeeCode"
-          className="w-full rounded-md border border-slate-300 px-3 py-1.5 text-sm dark:border-slate-600 dark:bg-slate-900"
+          className="w-full rounded-md border border-hairline-control px-3 py-1.5 text-sm dark:border-hairline-control dark:bg-surface-page"
           {...register('employeeCode')}
         />
       </div>
 
       <div>
-        <label htmlFor="invite-department" className="mb-1 block text-xs font-medium text-slate-600 dark:text-slate-300">
+        <label htmlFor="invite-department" className="mb-1 block text-xs font-medium text-ink-secondary dark:text-ink-muted">
           หน่วยงาน
         </label>
         <select
           id="invite-department"
-          className="w-full rounded-md border border-slate-300 px-3 py-1.5 text-sm dark:border-slate-600 dark:bg-slate-900"
+          className="w-full rounded-md border border-hairline-control px-3 py-1.5 text-sm dark:border-hairline-control dark:bg-surface-page"
           {...register('departmentId')}
         >
           <option value="">— ไม่ระบุ —</option>
@@ -620,12 +635,12 @@ function InviteUserForm({
       </div>
 
       <div>
-        <label htmlFor="invite-position" className="mb-1 block text-xs font-medium text-slate-600 dark:text-slate-300">
+        <label htmlFor="invite-position" className="mb-1 block text-xs font-medium text-ink-secondary dark:text-ink-muted">
           ตำแหน่ง
         </label>
         <select
           id="invite-position"
-          className="w-full rounded-md border border-slate-300 px-3 py-1.5 text-sm dark:border-slate-600 dark:bg-slate-900"
+          className="w-full rounded-md border border-hairline-control px-3 py-1.5 text-sm dark:border-hairline-control dark:bg-surface-page"
           {...register('positionId')}
         >
           <option value="">— ไม่ระบุ —</option>
@@ -691,7 +706,7 @@ function PasswordField({
   const [visible, setVisible] = useState(false);
   return (
     <div>
-      <label htmlFor={id} className="mb-1 block text-xs font-medium text-slate-600 dark:text-slate-300">
+      <label htmlFor={id} className="mb-1 block text-xs font-medium text-ink-secondary dark:text-ink-muted">
         {label}
       </label>
       <div className="relative">
@@ -700,14 +715,14 @@ function PasswordField({
           type={visible ? 'text' : 'password'}
           autoComplete="new-password"
           minLength={8}
-          className="w-full rounded-md border border-slate-300 px-3 py-1.5 pr-9 text-sm dark:border-slate-600 dark:bg-slate-900"
+          className="w-full rounded-md border border-hairline-control px-3 py-1.5 pr-9 text-sm dark:border-hairline-control dark:bg-surface-page"
           {...registration}
         />
         <button
           type="button"
           onClick={() => setVisible((v) => !v)}
           aria-label={visible ? 'ซ่อนรหัสผ่าน' : 'แสดงรหัสผ่าน'}
-          className="absolute inset-y-0 right-0 flex w-9 items-center justify-center text-slate-400 hover:text-slate-600 dark:hover:text-slate-200"
+          className="absolute inset-y-0 right-0 flex w-9 items-center justify-center text-ink-muted hover:text-ink-secondary dark:hover:text-ink-muted"
         >
           {visible ? <EyeOff className="h-4 w-4" aria-hidden="true" /> : <Eye className="h-4 w-4" aria-hidden="true" />}
         </button>
@@ -759,12 +774,12 @@ function CreateLocalUserForm({
   return (
     <form data-ui="form-grid"
       onSubmit={handleSubmit((values) => mutation.mutate(values))}
-      className="mb-4 grid grid-cols-1 gap-3 rounded-md border border-slate-200 bg-white p-4 sm:grid-cols-2 dark:border-slate-700 dark:bg-slate-800"
+      className="mb-4 grid grid-cols-1 gap-3 rounded-md border border-hairline bg-surface p-4 sm:grid-cols-2 dark:border-hairline dark:bg-surface"
       noValidate
     >
       <div className="sm:col-span-2 flex items-center justify-between">
-        <h2 className="text-sm font-semibold text-slate-800 dark:text-slate-100">สร้างบัญชีด้วยชื่อผู้ใช้</h2>
-        <button type="button" onClick={onClose} className="text-slate-400 hover:text-slate-600">
+        <h2 className="text-sm font-semibold text-ink dark:text-ink">สร้างบัญชีด้วยชื่อผู้ใช้</h2>
+        <button type="button" onClick={onClose} className="text-ink-muted hover:text-ink-secondary">
           <X className="h-4 w-4" aria-hidden="true" />
         </button>
       </div>
@@ -775,19 +790,19 @@ function CreateLocalUserForm({
       </p>
 
       <div>
-        <label htmlFor="local-username" className="mb-1 block text-xs font-medium text-slate-600 dark:text-slate-300">
+        <label htmlFor="local-username" className="mb-1 block text-xs font-medium text-ink-secondary dark:text-ink-muted">
           ชื่อผู้ใช้ (สำหรับเข้าสู่ระบบ)
         </label>
         <input
           id="local-username"
           autoComplete="off"
-          className="w-full rounded-md border border-slate-300 px-3 py-1.5 text-sm dark:border-slate-600 dark:bg-slate-900"
+          className="w-full rounded-md border border-hairline-control px-3 py-1.5 text-sm dark:border-hairline-control dark:bg-surface-page"
           {...register('username')}
         />
         {errors.username ? (
           <p className="mt-1 text-xs text-red-600">{errors.username.message}</p>
         ) : (
-          <p className="mt-1 text-xs text-slate-400">ระบบจะบันทึกเป็นตัวพิมพ์เล็กทั้งหมด และเข้าสู่ระบบได้โดยไม่ต้องสนตัวพิมพ์</p>
+          <p className="mt-1 text-xs text-ink-muted">ระบบจะบันทึกเป็นตัวพิมพ์เล็กทั้งหมด และเข้าสู่ระบบได้โดยไม่ต้องสนตัวพิมพ์</p>
         )}
       </div>
 
@@ -799,35 +814,35 @@ function CreateLocalUserForm({
       />
 
       <div>
-        <label htmlFor="local-fullName" className="mb-1 block text-xs font-medium text-slate-600 dark:text-slate-300">
+        <label htmlFor="local-fullName" className="mb-1 block text-xs font-medium text-ink-secondary dark:text-ink-muted">
           ชื่อ-สกุล
         </label>
         <input
           id="local-fullName"
-          className="w-full rounded-md border border-slate-300 px-3 py-1.5 text-sm dark:border-slate-600 dark:bg-slate-900"
+          className="w-full rounded-md border border-hairline-control px-3 py-1.5 text-sm dark:border-hairline-control dark:bg-surface-page"
           {...register('fullName')}
         />
         {errors.fullName && <p className="mt-1 text-xs text-red-600">{errors.fullName.message}</p>}
       </div>
 
       <div>
-        <label htmlFor="local-employeeCode" className="mb-1 block text-xs font-medium text-slate-600 dark:text-slate-300">
+        <label htmlFor="local-employeeCode" className="mb-1 block text-xs font-medium text-ink-secondary dark:text-ink-muted">
           รหัสพนักงาน (ถ้ามี)
         </label>
         <input
           id="local-employeeCode"
-          className="w-full rounded-md border border-slate-300 px-3 py-1.5 text-sm dark:border-slate-600 dark:bg-slate-900"
+          className="w-full rounded-md border border-hairline-control px-3 py-1.5 text-sm dark:border-hairline-control dark:bg-surface-page"
           {...register('employeeCode')}
         />
       </div>
 
       <div>
-        <label htmlFor="local-department" className="mb-1 block text-xs font-medium text-slate-600 dark:text-slate-300">
+        <label htmlFor="local-department" className="mb-1 block text-xs font-medium text-ink-secondary dark:text-ink-muted">
           หน่วยงาน
         </label>
         <select
           id="local-department"
-          className="w-full rounded-md border border-slate-300 px-3 py-1.5 text-sm dark:border-slate-600 dark:bg-slate-900"
+          className="w-full rounded-md border border-hairline-control px-3 py-1.5 text-sm dark:border-hairline-control dark:bg-surface-page"
           {...register('departmentId')}
         >
           <option value="">— ไม่ระบุ —</option>
@@ -840,12 +855,12 @@ function CreateLocalUserForm({
       </div>
 
       <div>
-        <label htmlFor="local-position" className="mb-1 block text-xs font-medium text-slate-600 dark:text-slate-300">
+        <label htmlFor="local-position" className="mb-1 block text-xs font-medium text-ink-secondary dark:text-ink-muted">
           ตำแหน่ง
         </label>
         <select
           id="local-position"
-          className="w-full rounded-md border border-slate-300 px-3 py-1.5 text-sm dark:border-slate-600 dark:bg-slate-900"
+          className="w-full rounded-md border border-hairline-control px-3 py-1.5 text-sm dark:border-hairline-control dark:bg-surface-page"
           {...register('positionId')}
         >
           <option value="">— ไม่ระบุ —</option>
@@ -915,7 +930,7 @@ function ResetPasswordModal({ user, onClose }: { user: UserListItem; onClose: ()
         </p>
 
         <div>
-          <label htmlFor="reset-password" className="mb-1 block text-xs font-medium text-slate-600 dark:text-slate-300">
+          <label htmlFor="reset-password" className="mb-1 block text-xs font-medium text-ink-secondary dark:text-ink-muted">
             รหัสผ่านใหม่
           </label>
           <div className="relative">
@@ -924,14 +939,14 @@ function ResetPasswordModal({ user, onClose }: { user: UserListItem; onClose: ()
               type={visible ? 'text' : 'password'}
               autoComplete="new-password"
               minLength={8}
-              className="w-full rounded-md border border-slate-300 px-3 py-1.5 pr-9 text-sm dark:border-slate-600 dark:bg-slate-900"
+              className="w-full rounded-md border border-hairline-control px-3 py-1.5 pr-9 text-sm dark:border-hairline-control dark:bg-surface-page"
               {...register('password')}
             />
             <button
               type="button"
               onClick={() => setVisible((v) => !v)}
               aria-label={visible ? 'ซ่อนรหัสผ่าน' : 'แสดงรหัสผ่าน'}
-              className="absolute inset-y-0 right-0 flex w-9 items-center justify-center text-slate-400 hover:text-slate-600 dark:hover:text-slate-200"
+              className="absolute inset-y-0 right-0 flex w-9 items-center justify-center text-ink-muted hover:text-ink-secondary dark:hover:text-ink-muted"
             >
               {visible ? <EyeOff className="h-4 w-4" aria-hidden="true" /> : <Eye className="h-4 w-4" aria-hidden="true" />}
             </button>
@@ -942,7 +957,7 @@ function ResetPasswordModal({ user, onClose }: { user: UserListItem; onClose: ()
         {serverError && <p className="text-xs text-red-600" role="alert">{serverError}</p>}
 
         <div className="flex justify-end gap-2">
-          <button type="button" onClick={onClose} className="rounded-lg border border-slate-300 px-4 py-1.5 text-sm dark:border-slate-600 dark:text-slate-200">
+          <button type="button" onClick={onClose} className="rounded-lg border border-hairline-control px-4 py-1.5 text-sm dark:border-hairline-control dark:text-ink">
             ยกเลิก
           </button>
           <button
@@ -961,6 +976,9 @@ function ResetPasswordModal({ user, onClose }: { user: UserListItem; onClose: ()
 
 function UserRolesPanel({ userId, allRoles }: { userId: string; allRoles: Role[] }) {
   const queryClient = useQueryClient();
+  const { hasPermission } = useAuth();
+  const canManage = hasPermission('role.manage');
+  const refresh = () => { void queryClient.invalidateQueries({ queryKey: ['admin', 'users', userId] }); void queryClient.invalidateQueries({ queryKey: ['admin', 'roles'] }); };
   const [removeError, setRemoveError] = useState<string | null>(null);
   const [pendingRemoval, setPendingRemoval] = useState<UserRoleAssignment | null>(null);
 
@@ -972,20 +990,21 @@ function UserRolesPanel({ userId, allRoles }: { userId: string; allRoles: Role[]
   const assignMutation = useMutation({
     mutationFn: (roleId: string) =>
       apiFetch(`/api/v1/users/${userId}/roles`, { method: 'POST', body: JSON.stringify({ roleId }) }),
-    onSuccess: () => void queryClient.invalidateQueries({ queryKey: ['admin', 'users', userId, 'roles'] }),
+    onSuccess: () => { setRemoveError(null); refresh(); },
+    onError: (error) => setRemoveError(error instanceof Error ? error.message : 'มอบหมายบทบาทไม่สำเร็จ'),
   });
 
   const removeMutation = useMutation({
     mutationFn: (roleId: string) => apiFetch(`/api/v1/users/${userId}/roles/${roleId}`, { method: 'DELETE' }),
-    onSuccess: () => { setPendingRemoval(null); setRemoveError(null); void queryClient.invalidateQueries({ queryKey: ['admin', 'users', userId, 'roles'] }); },
+    onSuccess: () => { setPendingRemoval(null); setRemoveError(null); refresh(); },
     onError: (error) => setRemoveError(error instanceof ApiError ? error.message : 'ลบบทบาทไม่สำเร็จ'),
   });
 
   const assignedRoleIds = new Set((rolesQuery.data ?? []).map((r) => r.role_id));
 
   return (
-    <div className="border-t border-slate-100 bg-slate-50 p-4 dark:border-slate-700 dark:bg-slate-900/50">
-      <p className="mb-2 text-xs font-medium text-slate-500 dark:text-slate-400">บทบาทของผู้ใช้นี้</p>
+    <div className="border-t border-hairline-row bg-surface-header p-4 dark:border-hairline dark:bg-surface-page/50">
+      <p className="mb-2 text-xs font-medium text-ink-secondary dark:text-ink-muted">บทบาทของผู้ใช้นี้</p>
       <div className="flex flex-wrap gap-2">
         {(rolesQuery.data ?? []).map((r) => (
           <span
@@ -993,26 +1012,27 @@ function UserRolesPanel({ userId, allRoles }: { userId: string; allRoles: Role[]
             className="flex items-center gap-1 rounded-full bg-primary-100 px-2.5 py-0.5 text-xs font-medium text-primary-800 dark:bg-primary-900 dark:text-primary-200"
           >
             {r.roles?.name_th}
-            <button
+            {canManage && <button
               type="button"
               onClick={() => { setRemoveError(null); setPendingRemoval(r); }}
               className="text-primary-600 hover:text-red-600"
               aria-label={`ลบบทบาท ${r.roles?.name_th}`}
             >
               <X className="h-3 w-3" aria-hidden="true" />
-            </button>
+            </button>}
           </span>
         ))}
       </div>
       <div className="mt-2 flex flex-wrap gap-2">
-        {allRoles
-          .filter((role) => !assignedRoleIds.has(role.id))
+        {(canManage ? allRoles : [])
+          .filter((role) => role.status === 'active' && !assignedRoleIds.has(role.id))
           .map((role) => (
             <button
               key={role.id}
               type="button"
               onClick={() => assignMutation.mutate(role.id)}
-              className="flex items-center gap-1 rounded-full border border-dashed border-slate-300 px-2.5 py-0.5 text-xs text-slate-500 hover:border-primary-400 hover:text-primary-600 dark:border-slate-600 dark:text-slate-400"
+              disabled={assignMutation.isPending}
+              className="flex items-center gap-1 rounded-full border border-dashed border-hairline-control px-2.5 py-0.5 text-xs text-ink-secondary hover:border-primary-400 hover:text-primary-600 dark:border-hairline-control dark:text-ink-muted"
             >
               <Plus className="h-3 w-3" aria-hidden="true" />
               {role.name_th}
@@ -1020,6 +1040,7 @@ function UserRolesPanel({ userId, allRoles }: { userId: string; allRoles: Role[]
           ))}
       </div>
       {removeError && <p className="mt-2 rounded-lg bg-red-50 px-3 py-2 text-xs text-red-700 dark:bg-red-950/30 dark:text-red-300" role="alert">{removeError}</p>}
+      {rolesQuery.isError && <QueryError error={rolesQuery.error} onRetry={() => void rolesQuery.refetch()} />}
       {pendingRemoval && (
         <DeleteConfirmModal
           title="ยืนยันการถอดบทบาท"
@@ -1037,6 +1058,8 @@ function UserRolesPanel({ userId, allRoles }: { userId: string; allRoles: Role[]
 }
 
 export function UsersPage() {
+  const { hasPermission } = useAuth();
+  const canReadRoles = hasPermission('role.view') || hasPermission('role.manage');
   const table = useTableParams<'search'>({ filters: ['search'] });
   const { page, pageSize, sort } = table;
   const { search } = table.filters;
@@ -1073,11 +1096,13 @@ export function UsersPage() {
   const rolesQuery = useQuery({
     queryKey: ['admin', 'roles'],
     queryFn: () => apiFetch<Role[]>('/api/v1/roles'),
+    enabled: canReadRoles,
   });
 
   const permissionsQuery = useQuery({
     queryKey: ['admin', 'permissions'],
     queryFn: () => apiFetch<Permission[]>('/api/v1/permissions'),
+    enabled: canReadRoles,
   });
 
   const groupsQuery = useQuery({
@@ -1095,8 +1120,9 @@ export function UsersPage() {
   // ผู้ใช้ที่ค้าง session อยู่จึงถูกตัดออกจากระบบทันทีโดยไม่ต้องรอ JWT หมดอายุ
   const statusMutation = useMutation({
     mutationFn: ({ id, status }: { id: string; status: 'active' | 'inactive' }) =>
-      apiFetch(`/api/v1/users/${id}`, { method: 'PATCH', body: JSON.stringify({ status }) }),
-    onSuccess: () => {
+      apiFetch<{ authSyncPending?: boolean }>(`/api/v1/users/${id}`, { method: 'PATCH', body: JSON.stringify({ status }) }, { silent: true }),
+    onSuccess: (result) => {
+      showToast('success', result.authSyncPending ? 'บันทึกสถานะบัญชีแล้ว ระบบกำลังลองซิงก์การเข้าสู่ระบบอีกครั้ง' : 'บันทึกสถานะบัญชีแล้ว');
       setPendingStatusChange(null);
       setStatusError(null);
       void queryClient.invalidateQueries({ queryKey: ['admin', 'users'] });
@@ -1117,13 +1143,13 @@ export function UsersPage() {
 
   return (
     <div>
-      <div className="mb-4 flex items-center justify-between">
+      <div className="mb-4 flex flex-wrap items-center justify-between gap-3">
         <PageTitle eyebrow="บุคลากรและสิทธิ์ / ผู้ใช้งาน" title="จัดการผู้ใช้งาน" description="เชิญผู้ใช้เข้าระบบ กำหนดบทบาท และระงับบัญชีที่ไม่ได้ใช้งานแล้ว" />
-        <div className="flex items-center gap-2">
+        <div className="flex flex-wrap items-center gap-2">
           <button
             type="button"
             onClick={() => setShowCreateLocal((v) => !v)}
-            className="flex items-center gap-2 rounded-lg border border-slate-300 px-3 py-1.5 text-sm font-medium text-slate-700 hover:bg-slate-50 dark:border-slate-600 dark:text-slate-200 dark:hover:bg-slate-800"
+            className="flex items-center gap-2 rounded-lg border border-hairline-control px-3 py-1.5 text-sm font-medium text-ink hover:bg-surface-header dark:border-hairline-control dark:text-ink dark:hover:bg-slate-800"
           >
             <UserCog className="h-4 w-4" aria-hidden="true" />
             สร้างบัญชีด้วยชื่อผู้ใช้
@@ -1158,7 +1184,7 @@ export function UsersPage() {
           description={
             pendingStatusChange.status === 'active'
               ? `${pendingStatusChange.full_name} จะถูกตัดออกจากระบบทันที และเข้าสู่ระบบใหม่ไม่ได้จนกว่าจะเปิดใช้งานอีกครั้ง ข้อมูลและประวัติการทำงานทั้งหมดยังอยู่ครบ`
-              : `${pendingStatusChange.full_name} จะกลับมาเข้าสู่ระบบได้อีกครั้ง ด้วยบทบาทและสิทธิ์เดิมที่เคยมี`
+              : `${pendingStatusChange.full_name} จะกลับมาเข้าสู่ระบบได้อีกครั้ง กรุณาตรวจสอบบทบาทและสิทธิ์ที่มีผลก่อนเปิดใช้งาน`
           }
           tone={pendingStatusChange.status === 'active' ? 'danger' : 'primary'}
           confirmLabel={pendingStatusChange.status === 'active' ? 'ระงับการใช้งาน' : 'เปิดใช้งาน'}
@@ -1203,7 +1229,7 @@ export function UsersPage() {
           onChange={(e) => {
             table.setFilter('search', e.target.value, { replace: true });
           }}
-          className="w-full max-w-sm rounded-md border border-slate-300 px-3 py-1.5 text-sm dark:border-slate-600 dark:bg-slate-900"
+          className="w-full max-w-sm rounded-md border border-hairline-control px-3 py-1.5 text-sm dark:border-hairline-control dark:bg-surface-page"
         />
         <ExportCsvButton
           disabled={!visibleUsers.length}
@@ -1228,46 +1254,48 @@ export function UsersPage() {
 
       {usersQuery.isLoading && (
         <div className="flex justify-center py-10" role="status">
-          <Loader2 className="h-6 w-6 animate-spin text-slate-400" aria-hidden="true" />
+          <Loader2 className="h-6 w-6 animate-spin text-ink-muted" aria-hidden="true" />
         </div>
       )}
+      {usersQuery.isError && <QueryError error={usersQuery.error} onRetry={() => void usersQuery.refetch()} isRetrying={usersQuery.isFetching} />}
 
       {usersQuery.data && usersQuery.data.items.length === 0 && (
-        <p className="py-10 text-center text-sm text-slate-500 dark:text-slate-400">ไม่พบผู้ใช้งาน</p>
+        <p className="py-10 text-center text-sm text-ink-secondary dark:text-ink-muted">ไม่พบผู้ใช้งาน</p>
       )}
 
       {usersQuery.data && usersQuery.data.items.length > 0 && (
-        <div className="overflow-x-auto rounded-md border border-slate-200 dark:border-slate-700">
+        <div className="min-w-0">
           <DataTable
             mode="server"
             sort={sort}
             onSortChange={table.setSort}
             rowNumberStart={(page - 1) * pageSize + 1}
-            className="w-full text-left text-sm"
+            containerClassName="users-table-container"
+            className="users-list-table w-full text-left text-sm"
           >
-            <thead className="bg-slate-50 text-xs uppercase text-slate-500 dark:bg-slate-800 dark:text-slate-400">
+            <thead className="bg-surface-header text-xs uppercase text-ink-secondary dark:bg-surface dark:text-ink-muted">
               <tr>
                 <th className="px-4 py-2" data-sort-key="full_name">ชื่อ-สกุล</th>
-                <th className="px-4 py-2" data-sort-key="email">อีเมล / ชื่อผู้ใช้</th>
+                <th className="px-4 py-2" data-sort-key="email">อีเมล /<br />ชื่อผู้ใช้</th>
                 <th className="px-4 py-2" data-sort-key="status">สถานะ</th>
-                <th className="px-4 py-2">MFA Status</th>
-                <th className="px-4 py-2">Last Login</th>
-                <th className="px-4 py-2">Last Password Change</th>
-                <th className="px-4 py-2">Account Source</th>
+                <th className="px-4 py-2">MFA<br />Status</th>
+                <th className="px-4 py-2">Last<br />Login</th>
+                <th className="px-4 py-2">Last Password<br />Change</th>
+                <th className="px-4 py-2">Account<br />Source</th>
                 <th className="px-4 py-2">Manager</th>
-                <th className="px-4 py-2" data-sort-key="employment_status">Employment Status</th>
+                <th className="px-4 py-2" data-sort-key="employment_status">Employment<br />Status</th>
                 <th className="px-4 py-2" data-sort-key="created_at">เข้าร่วมเมื่อ</th>
-                <th className="px-4 py-2" />
+                <th className="px-4 py-2 text-left">ดำเนินการ</th>
               </tr>
             </thead>
             <tbody>
               {usersQuery.data.items.map((user) => (
                 <Fragment key={user.id}>
-                  <tr className="border-t border-slate-100 dark:border-slate-700">
-                    <td className="px-4 py-2 text-slate-800 dark:text-slate-200">{user.full_name}</td>
-                    <td className="px-4 py-2 text-slate-600 dark:text-slate-400">
-                      <span className="flex items-center gap-2">
-                        {loginIdentityOf(user)}
+                  <tr className="border-t border-hairline-row dark:border-hairline">
+                    <td className="px-4 py-2 text-ink dark:text-ink">{user.full_name}</td>
+                    <td className="px-4 py-2 text-ink-secondary dark:text-ink-muted">
+                      <span className="flex min-w-0 flex-wrap items-center gap-x-2 gap-y-1">
+                        <span className="min-w-0 break-words [overflow-wrap:anywhere]">{loginIdentityOf(user)}</span>
                         {user.username && <Badge variant="secondary">ชื่อผู้ใช้</Badge>}
                       </span>
                     </td>
@@ -1275,11 +1303,12 @@ export function UsersPage() {
                       <StatusBadge status={user.status} />
                     </td>
                     <td className="px-4 py-2">
-                      <div className="flex flex-wrap items-center gap-2">
+                      <div className="flex min-w-0 flex-col items-start gap-1">
                         <Badge variant={user.mfa_status === 'enabled' ? 'success' : 'secondary'}>{user.mfa_status === 'enabled' ? 'enabled' : 'disabled'}</Badge>
                         <Button
                           size="sm"
                           variant={user.mfa_enabled ? 'danger' : 'outline'}
+                          className="users-mfa-toggle"
                           aria-label={`${user.mfa_enabled ? 'ปิด' : 'เปิด'} 2FA ${loginIdentityOf(user)}`}
                           data-testid={`mfa-toggle-${user.id}`}
                           onClick={() => { setMfaError(null); setPendingMfaChange(user); }}
@@ -1288,14 +1317,15 @@ export function UsersPage() {
                         </Button>
                       </div>
                     </td>
-                    <td className="px-4 py-2 text-slate-500 dark:text-slate-400">{user.last_login_at ? formatThaiDateTime(user.last_login_at) : '—'}</td>
-                    <td className="px-4 py-2 text-slate-500 dark:text-slate-400">{user.last_password_change_at ? formatThaiDateTime(user.last_password_change_at) : '—'}</td>
+                    <td className="px-4 py-2 text-ink-secondary dark:text-ink-muted">{user.last_login_at ? formatThaiDate(user.last_login_at, 'd MMM yyyy HH:mm') : '—'}</td>
+                    <td className="px-4 py-2 text-ink-secondary dark:text-ink-muted">{user.last_password_change_at ? formatThaiDate(user.last_password_change_at, 'd MMM yyyy HH:mm') : '—'}</td>
                     <td className="px-4 py-2"><Badge variant="secondary">{user.account_source}</Badge></td>
-                    <td className="px-4 py-2 text-slate-600 dark:text-slate-400">{user.manager?.full_name ?? '—'}</td>
+                    <td className="px-4 py-2 text-ink-secondary dark:text-ink-muted">{user.manager?.full_name ?? '—'}</td>
                     <td className="px-4 py-2"><Badge variant={user.employment_status === 'active' ? 'success' : user.employment_status === 'on_leave' ? 'warning' : 'secondary'}>{user.employment_status}</Badge></td>
-                    <td className="px-4 py-2 text-slate-500 dark:text-slate-400">{formatThaiDate(user.created_at)}</td>
-                    <td className="px-4 py-2 text-right">
+                    <td className="px-4 py-2 text-ink-secondary dark:text-ink-muted">{formatThaiDate(user.created_at, 'd MMM yyyy')}</td>
+                    <td className="px-4 py-2 text-left">
                       <RowActions
+                        iconOnly
                         recordLabel={loginIdentityOf(user)}
                         actions={[
                           {
@@ -1326,7 +1356,7 @@ export function UsersPage() {
                           },
                         ]}
                       />
-                      {expandedUserId === user.id && <DetailModal title={loginIdentityOf(user)} closeOnBackdrop={false} onClose={() => setExpandedUserId(null)}><UserRolesPanel userId={user.id} allRoles={rolesQuery.data ?? []} />
+                      {expandedUserId === user.id && <DetailModal title={loginIdentityOf(user)} closeOnBackdrop={false} onClose={() => setExpandedUserId(null)}>{canReadRoles && <UserRolesPanel userId={user.id} allRoles={rolesQuery.data ?? []} />}
                         <SupervisorPanel user={user} allUsers={allUsersQuery.data?.items ?? []} />
                         <RequirePermission permission="role.manage">
                           <UserPermissionOverridesPanel userId={user.id} allPermissions={permissionsQuery.data ?? []} />

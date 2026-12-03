@@ -155,12 +155,12 @@ describe('buildTicketFlexMessage', () => {
     expect(flexTexts(minimal)).toEqual(['LIFE IT SERVICE', 'มีรายการแจ้งซ่อมใหม่', 'ตรวจสอบเครื่องสำรองไฟ']);
   });
 
-  it('stays inside the 10KB LINE bubble budget even with a long description', () => {
+  it('stays inside the LINE bubble byte budget even with long Thai text', () => {
     const long = buildTicketFlexMessage({
       eyebrow: 'มีรายการแจ้งซ่อมใหม่', title: 'ก'.repeat(400), ticketNo: 'TCK-002', status: 'ใหม่',
       detail: 'ข'.repeat(4000), fields: Array.from({ length: 30 }, (_, index) => ({ label: `หัวข้อ ${index}`, value: 'ค'.repeat(400) })),
     });
-    expect(JSON.stringify(long.contents).length).toBeLessThan(10_000);
+    expect(new TextEncoder().encode(JSON.stringify(long.contents)).byteLength).toBeLessThan(30_000);
   });
 });
 

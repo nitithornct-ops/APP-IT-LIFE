@@ -16,8 +16,11 @@ import {
 } from 'lucide-react';
 import {
   Children,
+  Fragment,
   cloneElement,
+  createContext,
   isValidElement,
+  useContext,
   useEffect,
   useId,
   useMemo,
@@ -49,6 +52,8 @@ export interface TableSort {
 
 interface DataTableProps extends TableHTMLAttributes<HTMLTableElement> {
   containerClassName?: string;
+  /** Fit ordinary record columns to the available width; matrices can retain scrolling. */
+  fitColumns?: boolean;
   /**
    * สถานะการเรียงปัจจุบัน ส่งมาคู่กับ onSortChange เพื่อให้หน้าเป็นเจ้าของ state
    * ถ้าไม่ส่งทั้งคู่ ตารางจะจำสถานะเองและเรียงข้อมูลในตัว (ใช้ได้เฉพาะ mode="client")
@@ -89,7 +94,7 @@ interface DataTableProps extends TableHTMLAttributes<HTMLTableElement> {
   tableId?: string;
   /**
    * เติมคอลัมน์ "ลำดับ" ไว้หน้าสุด — เปิดไว้เป็นค่าเริ่มต้นให้ทุกโมดูลนับแถวได้ตรงกัน
-   * ปิดเฉพาะตารางที่ไม่ใช่รายการเรียงลำดับ (เช่น matrix สิทธิ์ที่แถวคือ "สิทธิ์" ไม่ใช่ "รายการที่ N")
+   * ปิดได้เมื่อตารางที่นำไปฝังมีเลขลำดับของตัวเองอยู่แล้ว
    */
   rowNumber?: boolean;
   /**
@@ -144,7 +149,7 @@ function rowCells(row: ReactNode): ReactNode[] {
   return Children.toArray(row.props.children);
 }
 
-function saveCsv(headers: string[], rows: ReactNode[], visibleColumns: number[], fileName: string, rowNumber: boolean) {
+function saveCsv(headers: string[], rows: ReactNode[], visibleColumns: number[], fileName: string, rowNumber: boolean, rowNumberOffset: number) {
   downloadCsv(
     [
       [...(rowNumber ? [ROW_NUMBER_HEADER] : []), ...visibleColumns.map((index) => headers[index] || `คอลัมน์ ${index + 1}`)],
@@ -152,7 +157,7 @@ function saveCsv(headers: string[], rows: ReactNode[], visibleColumns: number[],
         const cells = rowCells(row);
         // ไฟล์ที่ส่งออกต้องอ่านคู่กับหน้าจอได้ จึงติดเลขลำดับเดียวกับที่ตารางแสดงไปด้วย
         return [
-          ...(rowNumber ? [String(index + 1)] : []),
+          ...(rowNumber ? [String(rowNumberOffset + index + 1)] : []),
           ...visibleColumns.map((column) => nodeText(cells[column]).replace(/\s+/g, ' ').trim()),
         ];
       }),
@@ -231,34 +236,43 @@ function withSortableHeaders(
           onClick={() => onSort(key)}
           className="-mx-1 inline-flex items-center gap-1 rounded px-1 py-0.5 text-left font-semibold hover:text-primary-700 focus:outline-none focus-visible:ring-2 focus-visible:ring-primary-400 dark:hover:text-primary-300"
         >
-          {cell.props.children}
+          <span className="data-table-header-label min-w-0">{cell.props.children}</span>
           {/*
             คำขยายเมื่อหัวคอลัมน์รวมหลายอย่างไว้ด้วยกัน (เช่น "สถานะ/SLA")
             ต่อท้ายชื่อคอลัมน์ ไม่ใช้ aria-label ทับ — aria-label จะแทนที่ชื่อของปุ่ม
             และชื่อของ <th> ก็คำนวณจากเนื้อหาข้างใน ทำให้หัวคอลัมน์หายชื่อตัวเองไปจาก screen reader
           */}
           {cell.props['data-sort-label'] && <span className="sr-only"> ({cell.props['data-sort-label']})</span>}
-          <Icon className={cn('h-3.5 w-3.5 shrink-0', active ? 'text-primary-600 dark:text-primary-300' : 'text-slate-400')} aria-hidden="true" />
+          <Icon className={cn('h-3.5 w-3.5 shrink-0', active ? 'text-primary-600 dark:text-primary-300' : 'text-ink-muted')} aria-hidden="true" />
         </button>,
       );
     }),
   );
 }
 
-const SELECT_CELL_CLASS = 'w-9 px-2 py-2 align-middle';
+const SELECT_CELL_CLASS = 'data-table-select-cell w-9 px-2 py-2 align-middle';
 
 const ROW_NUMBER_HEADER = 'ลำดับ';
 /** ความกว้างตายตัว เพราะ freezeFirstColumn ต้องรู้ระยะ left ของคอลัมน์ถัดไปเป็นตัวเลขจริง */
-const ROW_NUMBER_CELL_CLASS = 'w-[52px] whitespace-nowrap px-2 py-2 text-right align-top font-mono text-[11px] tabular-nums text-ink-muted dark:text-white/45';
+const ROW_NUMBER_CELL_CLASS = 'data-table-row-number-cell w-[52px] whitespace-nowrap px-2 py-2 text-center align-middle tabular-nums';
+
+const TableRowContext = createContext<((row: ReactElement) => ReactNode) | null>(null);
+
+/** Custom row components use this primitive so numbering and mobile labels match ordinary rows. */
+export function DataTableRow({ children, ...props }: HTMLAttributes<HTMLTableRowElement>) {
+  const decorateRow = useContext(TableRowContext);
+  const row = <tr {...props}>{children}</tr>;
+  return <>{decorateRow ? decorateRow(row) : row}</>;
+}
 
 /**
  * คลาสทำให้คอลัมน์ที่ถูกตรึงทึบและเปลี่ยนสีตามแถว แยกตามตำแหน่งคอลัมน์ที่ 1–3
  * (ไกลสุดเท่าที่เป็นไปได้ คือ ช่องเลือก + ลำดับ + คอลัมน์แรกของข้อมูลจริง)
  */
 const FROZEN_COLUMN_SURFACE = [
-  '[&_tbody_td:first-child]:z-content [&_tbody_td:first-child]:bg-white dark:[&_tbody_td:first-child]:bg-slate-800 [&_tbody_tr:hover_td:first-child]:bg-primary-50/50 dark:[&_tbody_tr:hover_td:first-child]:bg-slate-700/40 [&_thead_th:first-child]:z-card [&_thead_th:first-child]:bg-slate-50 dark:[&_thead_th:first-child]:bg-slate-900',
-  '[&_tbody_td:nth-child(2)]:z-content [&_tbody_td:nth-child(2)]:bg-white dark:[&_tbody_td:nth-child(2)]:bg-slate-800 [&_tbody_tr:hover_td:nth-child(2)]:bg-primary-50/50 dark:[&_tbody_tr:hover_td:nth-child(2)]:bg-slate-700/40 [&_thead_th:nth-child(2)]:z-card [&_thead_th:nth-child(2)]:bg-slate-50 dark:[&_thead_th:nth-child(2)]:bg-slate-900',
-  '[&_tbody_td:nth-child(3)]:z-content [&_tbody_td:nth-child(3)]:bg-white dark:[&_tbody_td:nth-child(3)]:bg-slate-800 [&_tbody_tr:hover_td:nth-child(3)]:bg-primary-50/50 dark:[&_tbody_tr:hover_td:nth-child(3)]:bg-slate-700/40 [&_thead_th:nth-child(3)]:z-card [&_thead_th:nth-child(3)]:bg-slate-50 dark:[&_thead_th:nth-child(3)]:bg-slate-900',
+  '[&_tbody_td:first-child]:z-content [&_tbody_td:first-child]:bg-surface dark:[&_tbody_td:first-child]:bg-slate-800 [&_tbody_tr:hover_td:first-child]:bg-primary-50/50 dark:[&_tbody_tr:hover_td:first-child]:bg-slate-700/40 [&_thead_th:first-child]:z-card [&_thead_th:first-child]:bg-surface-header dark:[&_thead_th:first-child]:bg-slate-900',
+  '[&_tbody_td:nth-child(2)]:z-content [&_tbody_td:nth-child(2)]:bg-surface dark:[&_tbody_td:nth-child(2)]:bg-slate-800 [&_tbody_tr:hover_td:nth-child(2)]:bg-primary-50/50 dark:[&_tbody_tr:hover_td:nth-child(2)]:bg-slate-700/40 [&_thead_th:nth-child(2)]:z-card [&_thead_th:nth-child(2)]:bg-surface-header dark:[&_thead_th:nth-child(2)]:bg-slate-900',
+  '[&_tbody_td:nth-child(3)]:z-content [&_tbody_td:nth-child(3)]:bg-surface dark:[&_tbody_td:nth-child(3)]:bg-slate-800 [&_tbody_tr:hover_td:nth-child(3)]:bg-primary-50/50 dark:[&_tbody_tr:hover_td:nth-child(3)]:bg-slate-700/40 [&_thead_th:nth-child(3)]:z-card [&_thead_th:nth-child(3)]:bg-surface-header dark:[&_thead_th:nth-child(3)]:bg-slate-900',
 ];
 
 /**
@@ -308,7 +322,7 @@ function withRowNumbers(node: ReactNode, next: () => number): ReactNode {
       : cell)));
   }
   return cloneElement(node, {}, [
-    <td key="row-number" data-label={ROW_NUMBER_HEADER} className={ROW_NUMBER_CELL_CLASS}>{next().toLocaleString('th-TH')}</td>,
+    <td key="row-number" data-label={ROW_NUMBER_HEADER} className={ROW_NUMBER_CELL_CLASS}><span className="data-table-row-number">{next().toLocaleString('th-TH')}</span></td>,
     ...cells,
   ]);
 }
@@ -382,6 +396,7 @@ function withMobileLabels(node: ReactNode, headers: string[], wrapContent: boole
 export function DataTable({
   className,
   containerClassName,
+  fitColumns = true,
   children,
   mode = 'client',
   sort: controlledSort,
@@ -512,7 +527,7 @@ export function DataTable({
             <input
               type="checkbox"
               aria-label="เลือกทุกรายการในหน้านี้"
-              className="h-4 w-4 rounded border-slate-300 text-primary-600 focus:ring-primary-400 dark:border-slate-600"
+              className="h-4 w-4 rounded border-hairline-control text-primary-600 focus:ring-primary-400 dark:border-hairline-control"
               checked={allOnPageSelected}
               disabled={pageRowIds.length === 0}
               onChange={toggleAllOnPage}
@@ -523,13 +538,18 @@ export function DataTable({
       return cloneElement(head, {}, headRows);
     }
     if (index === bodyIndex && body) {
-      // Hidden cells retain their original index; labels must use the original headers too.
-      let bodyRows = visibleRows.map((row) => withMobileLabels(withVisibleColumns(row, hiddenColumns), headers, cardOnMobile));
-      // เติมเลขลำดับก่อนช่องเลือกเสมอ ลำดับคอลัมน์ที่ได้จึงเป็น [เลือก][ลำดับ][ข้อมูล]
-      if (rowNumber) bodyRows = bodyRows.map((row) => withRowNumbers(row, nextRowNumber));
-      if (selectable) {
-        bodyRows = bodyRows.map((row, rowIndex) => {
-          const id = rowId(visibleRows[rowIndex]);
+      const prepareRow = (node: ReactNode): ReactNode => {
+        if (!isValidElement<{ children?: ReactNode }>(node)) return node;
+        if (node.type === Fragment) return cloneElement(node, {}, Children.map(node.props.children, prepareRow));
+        if (typeof node.type === 'string' && node.type !== 'tr') return node;
+
+        // Reserve the ordinal outside the child render so React re-renders never advance it.
+        const number = rowNumber && !spanningRowCell(rowCells(node)) ? nextRowNumber() : 0;
+        const decorateRow = (sourceRow: ReactElement): ReactNode => {
+          let row = withMobileLabels(withVisibleColumns(sourceRow, hiddenColumns), headers, cardOnMobile);
+          if (rowNumber) row = withRowNumbers(row, () => number);
+          if (!selectable) return row;
+          const id = rowId(sourceRow);
           // แถวขยาย/แถวสรุปที่ไม่มี data-row-id ยังต้องได้ช่องว่าง ไม่งั้นคอลัมน์จะเหลื่อมกัน
           if (!id) return withLeadingCell(row, <td key="select" className={SELECT_CELL_CLASS} />);
           return withLeadingCell(
@@ -538,14 +558,18 @@ export function DataTable({
               <input
                 type="checkbox"
                 aria-label={`เลือกรายการ ${id}`}
-                className="h-4 w-4 rounded border-slate-300 text-primary-600 focus:ring-primary-400 dark:border-slate-600"
+                className="h-4 w-4 rounded border-hairline-control text-primary-600 focus:ring-primary-400 dark:border-hairline-control"
                 checked={selection.includes(id)}
                 onChange={() => toggleRow(id)}
               />
             </td>,
           );
-        });
-      }
+        };
+        return node.type === 'tr' ? decorateRow(node) : (
+          <TableRowContext.Provider key={node.key} value={decorateRow}>{node}</TableRowContext.Provider>
+        );
+      };
+      const bodyRows = visibleRows.map(prepareRow);
       return cloneElement(body, {}, bodyRows);
     }
     return child;
@@ -582,40 +606,44 @@ export function DataTable({
   return (
     <div
       data-ui="data-table"
+      data-fit-columns={fitColumns}
+      style={{ '--data-table-leading-width': `${(rowNumber ? 52 : 0) + (selectable ? 36 : 0)}px` } as CSSProperties}
+      data-has-toolbar={showToolbar || (showAllColumnsButton && headers.length > 0 && rows.length > 0)}
+      data-has-footer={showPagination}
       className={cn(
-        'min-w-0 w-full overflow-visible rounded-card border border-hairline bg-white shadow-card dark:border-white/[.08] dark:bg-white/[.035]',
+        'min-w-0 w-full overflow-visible rounded-card border border-hairline bg-surface shadow-card',
         containerClassName,
       )}
     >
       {showToolbar && (
-        <div className="flex flex-col gap-2 border-b border-hairline bg-surface-header p-3 lg:flex-row lg:items-center lg:justify-between dark:border-white/[.07] dark:bg-white/[.028]">
+        <div data-ui="table-toolbar" className="flex flex-col gap-2 rounded-t-card border-b border-hairline bg-surface p-3 lg:flex-row lg:items-center lg:justify-between">
           {!isServerMode && <div className="flex min-w-0 flex-1 flex-col gap-2 sm:flex-row sm:items-center">
             <label className="relative block min-w-0 flex-1 sm:max-w-xs">
               <span className="sr-only">ค้นหาในตาราง</span>
-              <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-400" aria-hidden="true" />
+              <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-ink-muted" aria-hidden="true" />
               <input
                 type="search"
                 value={search}
                 onChange={(event) => setSearch(event.target.value)}
                 placeholder="ค้นหาในรายการ..."
-                className="min-h-11 w-full rounded-[10px] border border-slate-300 bg-white pl-9 pr-3 text-sm text-slate-800 placeholder:text-slate-400 focus:border-primary-500 focus:ring-2 focus:ring-primary-100 dark:border-slate-600 dark:bg-slate-900 dark:text-slate-100 dark:focus:ring-primary-900/40"
+                className="min-h-11 w-full rounded-[10px] border border-hairline-control bg-surface pl-9 pr-3 text-sm text-ink placeholder:text-ink-muted focus:border-primary-500 focus:ring-2 focus:ring-primary-100 dark:border-hairline-control dark:bg-surface-page dark:text-ink dark:focus:ring-primary-900/40"
               />
             </label>
             {headers.length > 0 && (
               <div className="flex min-w-0 flex-1 gap-2 sm:max-w-md">
                 <label className="relative min-w-32">
                   <span className="sr-only">เลือกคอลัมน์สำหรับกรอง</span>
-                  <SlidersHorizontal className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-400" aria-hidden="true" />
+                  <SlidersHorizontal className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-ink-muted" aria-hidden="true" />
                   <select
                     aria-label="เลือกคอลัมน์สำหรับกรอง"
                     value={filterColumn}
                     onChange={(event) => { setFilterColumn(event.target.value); setFilterValue(''); }}
-                    className="min-h-11 w-full appearance-none rounded-[10px] border border-slate-300 bg-white pl-9 pr-7 text-sm text-slate-700 dark:border-slate-600 dark:bg-slate-900 dark:text-slate-200"
+                    className="min-h-11 w-full appearance-none rounded-[10px] border border-hairline-control bg-surface pl-9 pr-7 text-sm text-ink dark:border-hairline-control dark:bg-surface-page dark:text-ink"
                   >
                     <option value="">กรองข้อมูล</option>
                     {headers.map((header, index) => <option key={`${header}-${index}`} value={index}>{header}</option>)}
                   </select>
-                  <ChevronDown className="pointer-events-none absolute right-2.5 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-400" aria-hidden="true" />
+                  <ChevronDown className="pointer-events-none absolute right-2.5 top-1/2 h-4 w-4 -translate-y-1/2 text-ink-muted" aria-hidden="true" />
                 </label>
                 {filterColumn !== '' && (
                   <input
@@ -623,7 +651,7 @@ export function DataTable({
                     value={filterValue}
                     onChange={(event) => setFilterValue(event.target.value)}
                     placeholder={`กรอง ${headers[Number(filterColumn)]}...`}
-                    className="min-h-11 min-w-0 flex-1 rounded-[10px] border border-slate-300 bg-white px-3 text-sm dark:border-slate-600 dark:bg-slate-900 dark:text-slate-100"
+                    className="min-h-11 min-w-0 flex-1 rounded-[10px] border border-hairline-control bg-surface px-3 text-sm dark:border-hairline-control dark:bg-surface-page dark:text-ink"
                   />
                 )}
               </div>
@@ -641,7 +669,7 @@ export function DataTable({
                   <Columns3 className="h-4 w-4" aria-hidden="true" />คอลัมน์<ChevronDown className="h-3.5 w-3.5" aria-hidden="true" />
                 </Button>
                 {showColumns && (
-                  <div className="absolute right-0 z-dropdown mt-2 max-h-72 min-w-52 overflow-y-auto rounded-xl border border-slate-200 bg-white p-2 shadow-xl dark:border-slate-700 dark:bg-slate-800">
+                  <div className="absolute right-0 z-dropdown mt-2 max-h-72 min-w-52 overflow-y-auto rounded-xl border border-hairline bg-surface p-2 shadow-xl dark:border-hairline dark:bg-surface">
                     {headers.map((header, index) => {
                       const visible = !hiddenColumns.has(index);
                       const isLastVisible = visible && visibleColumns.length === 1;
@@ -651,9 +679,9 @@ export function DataTable({
                           type="button"
                           disabled={isLastVisible}
                           onClick={() => setHiddenColumnNames((current) => visible ? [...current, header] : current.filter((item) => item !== header))}
-                          className="flex min-h-11 w-full items-center gap-2 rounded-lg px-2.5 py-2 text-left text-sm text-slate-700 hover:bg-slate-100 disabled:cursor-not-allowed disabled:opacity-50 dark:text-slate-200 dark:hover:bg-slate-700"
+                          className="flex min-h-11 w-full items-center gap-2 rounded-lg px-2.5 py-2 text-left text-sm text-ink hover:bg-surface-header disabled:cursor-not-allowed disabled:opacity-50 dark:text-ink dark:hover:bg-slate-700"
                         >
-                          <span className={cn('grid h-4 w-4 place-items-center rounded border', visible ? 'border-primary-600 bg-primary-600 text-white' : 'border-slate-300 dark:border-slate-600')}>
+                          <span className={cn('grid h-4 w-4 place-items-center rounded border', visible ? 'border-primary-600 bg-primary-600 text-white' : 'border-hairline-control dark:border-hairline-control')}>
                             {visible && <Check className="h-3 w-3" aria-hidden="true" />}
                           </span>
                           {header}
@@ -680,18 +708,18 @@ export function DataTable({
               </Button>
             )}
             {currentPageExport && (
-              <Button type="button" variant="outline" size="sm" disabled={filteredRows.length === 0} onClick={() => saveCsv(headers, filteredRows, visibleColumns, exportFileName, rowNumber)}>
+              <Button type="button" variant="outline" size="sm" disabled={filteredRows.length === 0} onClick={() => saveCsv(headers, filteredRows, visibleColumns, exportFileName, rowNumber, isServerMode || !pagination ? rowNumberOffset : 0)}>
                 <Download className="h-4 w-4" aria-hidden="true" />ส่งออกหน้านี้
               </Button>
             )}
-            <span className="rounded-full border border-slate-200 bg-white px-3 py-1.5 text-[11px] font-semibold text-slate-500 dark:border-slate-600 dark:bg-slate-800 dark:text-slate-300">
+            <span className="rounded-full border border-hairline bg-surface px-3 py-1.5 text-[11px] font-semibold text-ink-secondary dark:border-hairline-control dark:bg-surface dark:text-ink-muted">
               {filteredRows.length.toLocaleString('th-TH')} {itemLabel}
             </span>
           </div>
         </div>
       )}
       {!showToolbar && showAllColumnsButton && headers.length > 0 && rows.length > 0 && (
-        <div className="flex justify-end border-b border-hairline bg-surface-header px-3 py-2 dark:border-white/[.07] dark:bg-white/[.028]">
+        <div data-ui="table-toolbar" className="flex justify-end rounded-t-card border-b border-hairline bg-surface px-3 py-2">
           <Button
             type="button"
             variant="outline"
@@ -711,13 +739,13 @@ export function DataTable({
       >
         <table
           className={cn(
-            'w-full min-w-[720px] border-separate border-spacing-0 text-left text-[13.5px]',
+            'w-full border-separate border-spacing-0 text-left text-[13.5px]',
             '[&_thead]:h-8 [&_thead]:bg-surface-header [&_thead]:text-xs [&_thead]:font-semibold [&_thead]:text-ink-muted dark:[&_thead]:bg-white/[.028] dark:[&_thead]:text-white/45',
             '[&_th]:whitespace-nowrap [&_th]:border-b [&_th]:border-hairline [&_th]:px-[var(--ui-cell-padding-inline)] [&_th]:py-[var(--ui-cell-padding)] dark:[&_th]:border-white/[.07]',
             '[&_tbody_tr]:transition-colors [&_tbody_tr:hover]:bg-primary-50/50 dark:[&_tbody_tr:hover]:bg-slate-700/40',
             '[&_td]:h-[var(--ui-row-height)] [&_td]:border-b [&_td]:border-hairline-row [&_td]:px-[var(--ui-cell-padding-inline)] [&_td]:py-[var(--ui-cell-padding)] [&_tbody_tr:last-child_td]:border-b-0 dark:[&_td]:border-white/[.07]',
             // thead โปร่งแสงอยู่ ถ้าตรึงไว้เฉย ๆ แถวจะเลื่อนทะลุขึ้นมาเห็นข้างหลัง จึงต้องทึบ
-            stickyHeader && '[&_thead_th]:sticky [&_thead_th]:top-0 [&_thead_th]:z-card [&_thead_th]:bg-surface-header dark:[&_thead_th]:bg-[#0a1224]',
+            stickyHeader && '[&_thead_th]:sticky [&_thead_th]:top-0 [&_thead_th]:z-card [&_thead_th]:bg-surface-header dark:[&_thead_th]:bg-surface-page',
             // คอลัมน์ที่ตรึงไว้ต้องทึบและเปลี่ยนสีตามแถวด้วย ไม่งั้น hover จะดูเหมือนตารางแตกเป็นสองส่วน
             freezeFirstColumn && freezeColumnClass(leadingColumnWidths),
             cardOnMobile && 'data-table-cards',
@@ -729,7 +757,7 @@ export function DataTable({
         </table>
       </div>
       {!isServerMode && filteredRows.length === 0 && rows.length > 0 && (
-        <div className="border-t border-slate-100 px-4 py-10 text-center text-sm text-slate-500 dark:border-slate-700">
+        <div className="border-t border-hairline-row px-4 py-10 text-center text-sm text-ink-secondary dark:border-hairline">
           ไม่พบข้อมูลที่ตรงกับคำค้นหาหรือตัวกรอง
         </div>
       )}
@@ -741,10 +769,10 @@ export function DataTable({
       {selectable && selection.length > 0 && (
         <div
           // ลอยเหนือเนื้อหาเสมอ เพราะรายการที่เลือกไว้ข้ามหน้าได้ ผู้ใช้จึงต้องเห็นยอดรวมตลอด
-          className="fixed inset-x-0 bottom-20 z-popover mx-auto flex w-fit max-w-[calc(100vw-2rem)] flex-wrap items-center gap-3 rounded-card border border-slate-200 bg-white px-4 py-3 shadow-elevated dark:border-slate-600 dark:bg-slate-800 sm:bottom-6"
+          className="fixed inset-x-0 bottom-20 z-popover mx-auto flex w-fit max-w-[calc(100vw-2rem)] flex-wrap items-center gap-3 rounded-card border border-hairline bg-surface px-4 py-3 shadow-elevated dark:border-hairline-control dark:bg-surface sm:bottom-6"
           role="status"
         >
-          <span className="text-sm font-bold text-slate-700 dark:text-slate-100">
+          <span className="text-sm font-bold text-ink dark:text-ink">
             เลือก {selection.length.toLocaleString('th-TH')} {itemLabel}
           </span>
           {selectionActions}
@@ -773,8 +801,8 @@ export function TableToolbar({ searchValue, searchPlaceholder = 'ค้นหา
         {onSearchChange && (
           <label className="relative block w-full max-w-sm">
             <span className="sr-only">ค้นหา</span>
-            <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-400" aria-hidden="true" />
-            <input type="search" value={searchValue ?? ''} onChange={(event) => onSearchChange(event.target.value)} placeholder={searchPlaceholder} className="min-h-11 w-full rounded-lg border border-slate-300 bg-white pl-9 pr-3 text-sm text-slate-800 shadow-sm transition placeholder:text-slate-400 focus:border-primary-500 focus:ring-2 focus:ring-primary-100 dark:border-slate-600 dark:bg-slate-900 dark:text-slate-100 dark:focus:ring-primary-900/40" />
+            <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-ink-muted" aria-hidden="true" />
+            <input type="search" value={searchValue ?? ''} onChange={(event) => onSearchChange(event.target.value)} placeholder={searchPlaceholder} className="min-h-11 w-full rounded-lg border border-hairline-control bg-surface pl-9 pr-3 text-sm text-ink shadow-sm transition placeholder:text-ink-muted focus:border-primary-500 focus:ring-2 focus:ring-primary-100 dark:border-hairline-control dark:bg-surface-page dark:text-ink dark:focus:ring-primary-900/40" />
           </label>
         )}
         {filters}
@@ -803,17 +831,17 @@ export function TablePagination({ page, pageSize, totalItems, totalPages: suppli
   const start = totalItems === 0 ? 0 : (safePage - 1) * pageSize + 1;
   const end = Math.min(safePage * pageSize, totalItems);
   return (
-    <nav className="mt-4 flex flex-col items-center justify-between gap-3 border-t border-slate-100 pt-4 text-sm sm:flex-row dark:border-slate-700" aria-label="การแบ่งหน้าตาราง">
-      <div className="flex flex-wrap items-center justify-center gap-2 text-xs text-slate-500 dark:text-slate-400">
+    <nav className="mt-4 flex flex-col items-center justify-between gap-3 border-t border-hairline-row pt-4 text-sm sm:flex-row dark:border-hairline" aria-label="การแบ่งหน้าตาราง">
+      <div className="flex flex-wrap items-center justify-center gap-2 text-xs text-ink-secondary dark:text-ink-muted">
         <label htmlFor={pageSizeId}>แสดงต่อหน้า</label>
-        <select id={pageSizeId} aria-label="จำนวนรายการต่อหน้า" value={pageSize} disabled={!onPageSizeChange} onChange={(event) => onPageSizeChange?.(Number(event.target.value))} className="min-h-11 rounded-lg border border-slate-300 bg-white px-3 font-semibold text-slate-700 disabled:cursor-default disabled:opacity-80 dark:border-slate-600 dark:bg-slate-800 dark:text-slate-200">
+        <select id={pageSizeId} aria-label="จำนวนรายการต่อหน้า" value={pageSize} disabled={!onPageSizeChange} onChange={(event) => onPageSizeChange?.(Number(event.target.value))} className="min-h-11 rounded-lg border border-hairline-control bg-surface px-3 font-semibold text-ink disabled:cursor-default disabled:opacity-80 dark:border-hairline-control dark:bg-surface dark:text-ink">
           {(pageSizeOptions.includes(pageSize) ? pageSizeOptions : [...pageSizeOptions, pageSize].sort((a, b) => a - b)).map((size) => <option key={size} value={size}>{size}</option>)}
         </select>
         <span>{itemLabel} {start.toLocaleString('th-TH')}–{end.toLocaleString('th-TH')} จาก {totalItems.toLocaleString('th-TH')}</span>
       </div>
       <div className="flex items-center gap-2">
         <Button type="button" variant="outline" size="sm" aria-label="หน้าก่อนหน้า" disabled={safePage <= 1} onClick={() => onPageChange(safePage - 1)} className="h-11 min-h-11 w-11 px-0"><ChevronLeft className="h-4 w-4" aria-hidden="true" /></Button>
-        <span className="min-w-24 text-center text-xs font-semibold text-slate-600 dark:text-slate-300">หน้า {safePage.toLocaleString('th-TH')} / {totalPages.toLocaleString('th-TH')}</span>
+        <span className="min-w-24 text-center text-xs font-semibold text-ink-secondary dark:text-ink-muted">หน้า {safePage.toLocaleString('th-TH')} / {totalPages.toLocaleString('th-TH')}</span>
         <Button type="button" variant="outline" size="sm" aria-label="หน้าถัดไป" disabled={safePage >= totalPages} onClick={() => onPageChange(safePage + 1)} className="h-11 min-h-11 w-11 px-0"><ChevronRight className="h-4 w-4" aria-hidden="true" /></Button>
       </div>
     </nav>
@@ -821,11 +849,11 @@ export function TablePagination({ page, pageSize, totalItems, totalPages: suppli
 }
 
 export function TableLoading({ columns = 6, rows = 7 }: { columns?: number; rows?: number }) {
-  return <div className="overflow-hidden rounded-xl border border-slate-200 dark:border-slate-700" role="status" aria-label="กำลังโหลดข้อมูล"><div className="grid h-11 grid-cols-6 gap-4 bg-slate-50 px-4 dark:bg-slate-900/60">{Array.from({ length: Math.min(columns, 6) }, (_, index) => <div key={index} className="my-auto h-3 animate-pulse rounded bg-slate-200 dark:bg-slate-700" />)}</div>{Array.from({ length: rows }, (_, row) => <div key={row} className="grid h-14 grid-cols-6 gap-4 border-t border-slate-100 px-4 dark:border-slate-700">{Array.from({ length: Math.min(columns, 6) }, (_, column) => <div key={column} className="my-auto h-3 animate-pulse rounded bg-slate-100 dark:bg-slate-700/70" />)}</div>)}<span className="sr-only">กำลังโหลดข้อมูล...</span></div>;
+  return <div className="overflow-hidden rounded-xl border border-hairline dark:border-hairline" role="status" aria-label="กำลังโหลดข้อมูล"><div className="grid h-11 grid-cols-6 gap-4 bg-surface-header px-4 dark:bg-surface-page/60">{Array.from({ length: Math.min(columns, 6) }, (_, index) => <div key={index} className="my-auto h-3 animate-pulse rounded bg-surface-muted dark:bg-surface" />)}</div>{Array.from({ length: rows }, (_, row) => <div key={row} className="grid h-14 grid-cols-6 gap-4 border-t border-hairline-row px-4 dark:border-hairline">{Array.from({ length: Math.min(columns, 6) }, (_, column) => <div key={column} className="my-auto h-3 animate-pulse rounded bg-surface-header dark:bg-surface/70" />)}</div>)}<span className="sr-only">กำลังโหลดข้อมูล...</span></div>;
 }
 
 export function TableEmpty({ title = 'ยังไม่มีข้อมูล', description = 'ยังไม่มีรายการในระบบ', action }: { title?: string; description?: string; action?: ReactNode }) {
-  return <div className="flex min-h-52 flex-col items-center justify-center rounded-xl border border-dashed border-slate-300 bg-slate-50/50 px-6 py-10 text-center dark:border-slate-700 dark:bg-slate-900/20"><Inbox className="mb-3 h-10 w-10 text-slate-300 dark:text-slate-600" aria-hidden="true" /><p className="font-bold text-slate-700 dark:text-slate-200">{title}</p><p className="mt-1 text-sm text-slate-500 dark:text-slate-400">{description}</p>{action && <div className="mt-4">{action}</div>}</div>;
+  return <div className="flex min-h-52 flex-col items-center justify-center rounded-xl border border-dashed border-hairline-control bg-surface-header/50 px-6 py-10 text-center dark:border-hairline dark:bg-surface-page/20"><Inbox className="mb-3 h-10 w-10 text-ink-muted dark:text-ink-secondary" aria-hidden="true" /><p className="font-bold text-ink dark:text-ink">{title}</p><p className="mt-1 text-sm text-ink-secondary dark:text-ink-muted">{description}</p>{action && <div className="mt-4">{action}</div>}</div>;
 }
 
 export function TableError({ message = 'ไม่สามารถโหลดข้อมูลได้', onRetry }: { message?: string; onRetry?: () => void }) {
@@ -833,5 +861,5 @@ export function TableError({ message = 'ไม่สามารถโหลด�
 }
 
 export function TableLoadingInline({ label = 'กำลังโหลดข้อมูล...' }: { label?: string }) {
-  return <div className="flex items-center justify-center gap-2 py-10 text-sm text-slate-500" role="status"><Loader2 className="h-5 w-5 animate-spin" aria-hidden="true" />{label}</div>;
+  return <div className="flex items-center justify-center gap-2 py-10 text-sm text-ink-secondary" role="status"><Loader2 className="h-5 w-5 animate-spin" aria-hidden="true" />{label}</div>;
 }

@@ -1,0 +1,20 @@
+/* Reserve space for the account selector instead of sharing all columns equally. */
+@media (min-width: 640px) {
+  .line-links-table .line-name-column { width: 16%; }
+  .line-links-table .line-state-column { width: 7%; }
+  .line-links-table .line-account-column { width: 28%; }
+  .line-links-table .line-date-column { width: 8%; }
+  .line-links-table .line-friend-column { width: 8%; }
+  .line-links-table .line-status-column { width: 11%; }
+  .line-links-table .line-actions-column { width: 14%; }
+  .line-links-container[data-fit-columns='true'] table.line-links-table > :is(thead, tbody) > tr > :is(th, td) { padding-inline: 6px; }
+}
+
+.line-account-editor { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; min-width: 0; }
+.line-account-editor > select { flex: 1 1 11rem; min-width: 0; width: 100%; max-width: 100%; height: var(--ui-control-height); }
+.line-links-container .line-account-editor > [data-ui='button'] { flex: 0 0 auto; min-width: max-content; white-space: nowrap; overflow-wrap: normal; }
+
+@media (max-width: 639px) {
+  .line-links-container[data-fit-columns='true'] table.line-links-table.data-table-cards > tbody > tr > td.line-account-cell { display: block; }
+  .line-links-table.data-table-cards td.line-account-cell::before { display: block; margin-bottom: 6px; }
+}

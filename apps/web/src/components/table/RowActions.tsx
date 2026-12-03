@@ -79,16 +79,16 @@ const ACTION_ORDER: Record<RowAction['kind'], number> = {
 };
 
 const PRESETS: Record<RowAction['kind'], { label: string; icon: LucideIcon; tone: string; needsConfirm: boolean }> = {
-  view: { label: 'ดู', icon: Eye, tone: 'text-slate-700 hover:bg-slate-100 dark:text-slate-200 dark:hover:bg-slate-700', needsConfirm: false },
+  view: { label: 'ดู', icon: Eye, tone: 'text-ink hover:bg-surface-header dark:text-ink dark:hover:bg-slate-700', needsConfirm: false },
   edit: { label: 'แก้ไข', icon: Pencil, tone: 'text-primary-700 hover:bg-primary-50 dark:text-primary-300 dark:hover:bg-primary-900/40', needsConfirm: false },
   cancel: { label: 'ยกเลิก', icon: Ban, tone: 'text-amber-700 hover:bg-amber-50 dark:text-amber-300 dark:hover:bg-amber-900/40', needsConfirm: true },
   archive: { label: 'เก็บถาวร', icon: Archive, tone: 'text-amber-700 hover:bg-amber-50 dark:text-amber-300 dark:hover:bg-amber-900/40', needsConfirm: true },
   delete: { label: 'ลบ', icon: Trash2, tone: 'text-rose-700 hover:bg-rose-50 dark:text-rose-300 dark:hover:bg-rose-900/40', needsConfirm: true },
-  custom: { label: '', icon: Eye, tone: 'text-slate-700 hover:bg-slate-100 dark:text-slate-200 dark:hover:bg-slate-700', needsConfirm: false },
+  custom: { label: '', icon: Eye, tone: 'text-ink hover:bg-surface-header dark:text-ink dark:hover:bg-slate-700', needsConfirm: false },
   node: { label: '', icon: Eye, tone: '', needsConfirm: false },
 };
 
-const BUTTON_CLASS = 'inline-flex min-h-11 min-w-11 max-w-full items-center justify-center gap-1.5 rounded-lg border border-transparent px-2.5 py-2 text-xs font-semibold leading-relaxed transition focus:outline-none focus-visible:ring-2 focus-visible:ring-primary-400 disabled:cursor-not-allowed disabled:opacity-40';
+const BUTTON_CLASS = 'relative inline-flex min-h-11 min-w-11 max-w-full shrink-0 items-center justify-center gap-1.5 whitespace-normal rounded-lg border border-transparent px-2.5 py-2 text-xs font-semibold leading-relaxed transition focus:outline-none focus-visible:ring-2 focus-visible:ring-primary-400 disabled:cursor-not-allowed disabled:opacity-40 sm:whitespace-nowrap';
 
 const DETAIL_LIST_PATHS = new Set(['/tickets', '/assets', '/incidents', '/problems', '/changes', '/cmdb', '/service-requests', '/access-requests']);
 
@@ -127,7 +127,7 @@ export function RowActions({ recordLabel, actions, className, iconOnly = false }
     .map((action, originalIndex) => ({ action, originalIndex }))
     .sort((left, right) => ACTION_ORDER[left.action.kind] - ACTION_ORDER[right.action.kind] || left.originalIndex - right.originalIndex)
     .map(({ action }) => action);
-  if (visible.length === 0) return <span className="text-xs text-slate-400">—</span>;
+  if (visible.length === 0) return <span className="text-xs text-ink-muted">—</span>;
 
   const preset = pending ? PRESETS[pending.kind] : null;
   const endpointRequiresReason = Boolean(pending?.deleteEndpoint || pending?.archiveEndpoint);
@@ -137,7 +137,8 @@ export function RowActions({ recordLabel, actions, className, iconOnly = false }
     <>
       <div
         data-ui="row-actions"
-        className={cn('flex max-w-full flex-wrap items-center justify-end gap-2', className)}
+        data-icon-only={iconOnly}
+        className={cn('inline-flex max-w-full flex-wrap items-center justify-start gap-2 sm:w-max sm:max-w-none sm:flex-nowrap', className)}
         role="group"
         aria-label={`การดำเนินการสำหรับ ${recordLabel}`}
       >
@@ -150,7 +151,7 @@ export function RowActions({ recordLabel, actions, className, iconOnly = false }
           const base = PRESETS[action.kind];
           const Icon = action.icon ?? base.icon;
           const label = action.label ?? base.label;
-          const content = <><Icon className="h-4 w-4 shrink-0" aria-hidden /><span className={iconOnly ? 'sr-only' : 'min-w-0 whitespace-normal text-left'}>{label}</span></>;
+          const content = <><Icon className="h-4 w-4 shrink-0" aria-hidden /><span className={iconOnly ? 'sr-only' : 'min-w-0 whitespace-normal text-left sm:whitespace-nowrap'}>{label}</span></>;
           const buttonClassName = cn(BUTTON_CLASS, iconOnly && 'w-11 px-0', base.tone);
 
           const button = action.to && !action.disabled
@@ -203,7 +204,7 @@ export function RowActions({ recordLabel, actions, className, iconOnly = false }
           onClose={() => setPending(null)}
         >
           {reasonRequired && (
-            <label className="block text-sm font-semibold text-slate-700 dark:text-slate-200">
+            <label className="block text-sm font-semibold text-ink dark:text-ink">
               {pending.reasonLabel ?? 'เหตุผล'} <span className="text-rose-600">*</span>
               <textarea
                 data-autofocus
@@ -212,7 +213,7 @@ export function RowActions({ recordLabel, actions, className, iconOnly = false }
                 value={reason}
                 onChange={(event) => setReason(event.target.value)}
                 placeholder={pending.reasonPlaceholder ?? 'ระบุเหตุผลอย่างน้อย 3 ตัวอักษร'}
-                className="mt-1 w-full rounded-lg border border-slate-300 px-3 py-2 text-sm font-normal outline-none focus:border-primary-500 dark:border-slate-600 dark:bg-slate-900 dark:text-slate-100"
+                className="mt-1 w-full rounded-lg border border-hairline-control px-3 py-2 text-sm font-normal outline-none focus:border-primary-500 dark:border-hairline-control dark:bg-surface-page dark:text-ink"
               />
             </label>
           )}

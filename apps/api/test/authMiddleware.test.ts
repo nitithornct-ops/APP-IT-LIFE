@@ -32,6 +32,8 @@ describe('requireAuth', () => {
     ['GET', '/api/v1/access-systems'],
     ['GET', '/api/v1/access-requests'],
     ['GET', '/api/v1/access-registry'],
+    ['GET', '/api/v1/access-registry/campaigns'],
+    ['GET', '/api/v1/access-registry/campaigns/options'],
     ['GET', '/api/v1/tasks'],
     ['GET', '/api/v1/assets'],
     ['GET', '/api/v1/maintenance-plans'],
