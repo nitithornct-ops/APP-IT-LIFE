@@ -18,8 +18,10 @@ for (const width of [390, 1440]) {
       rules: [{ id: 'rule-1', event: 'ticket.updated', channel: 'In-app Notification', recipients: 'operator', status: 'active', managedBy: 'database' }],
     } } }));
     await page.goto('/admin/integrations');
+    await page.getByRole('tab', { name: 'กฎและแม่แบบ', exact: true }).click();
     const panel = page.getByTestId('notification-rules-panel');
-    await expect(panel.getByText(/กฎและ Template ในส่วนนี้เป็นข้อมูลตั้งค่าที่ยังไม่เชื่อม/)).toBeVisible();
+    await expect(panel.getByRole('status')).toContainText('กฎมีผลกับเหตุการณ์ใหม่ที่แจ้งรายบุคคล');
+    await expect(panel.getByRole('status')).toContainText('การส่งเข้ากลุ่ม LINE โดยตรง, SMTP, Teams และ Webhook ยังไม่ใช้กฎชุดนี้');
     await expect(panel.getByRole('option', { name: /SMTP/ }).first()).toHaveAttribute('disabled', '');
     await panel.screenshot({ path: testInfo.outputPath(`notification-rules-${width}.png`) });
     expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(width);

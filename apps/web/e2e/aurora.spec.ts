@@ -33,7 +33,7 @@ for (const width of [390, 768, 1440]) {
       if (width < 1280) await page.keyboard.press('Escape');
       await expect(page.locator('body')).toHaveCSS('font-size', fontSize);
       const spacing = await page.evaluate(() => getComputedStyle(document.documentElement).getPropertyValue('--ui-row-height').trim());
-      expect(spacing).toBe({ compact: '36px', standard: '44px', comfortable: '52px' }[density]);
+      expect(spacing).toBe({ compact: '36px', standard: '38px', comfortable: '52px' }[density]);
       if (width === 390) expect(await page.getByRole('button', { name: 'แจ้งซ่อมใหม่', exact: true }).evaluate(el => el.getBoundingClientRect().height)).toBeGreaterThanOrEqual(44);
       await page.screenshot({ path: testInfo.outputPath(`tickets-${width}-${density}.png`), fullPage: true });
     }

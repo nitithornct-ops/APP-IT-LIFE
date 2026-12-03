@@ -43,8 +43,14 @@ export function RowActionsPopover({ recordLabel, actions }: Pick<ComponentProps<
       return;
     }
     if (!position || focusedForOpen.current) return;
-    focusedForOpen.current = true;
-    panelRef.current?.querySelector<HTMLElement>('a[href], button:not(:disabled)')?.focus({ preventScroll: true });
+    // Let WebKit apply the portal's visible layout before moving focus out of
+    // the trigger; doing this in the opening click can leave the link inactive.
+    const frame = requestAnimationFrame(() => {
+      const firstAction = panelRef.current?.querySelector<HTMLElement>('a[href], button:not(:disabled)');
+      firstAction?.focus({ preventScroll: true });
+      focusedForOpen.current = document.activeElement === firstAction;
+    });
+    return () => cancelAnimationFrame(frame);
   }, [open, position]);
 
   return <>

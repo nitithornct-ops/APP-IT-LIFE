@@ -297,4 +297,3 @@ export function buildUserNotificationFlexMessage(input: UserNotificationFlexMess
     flexFooter(accent, input.url ?? null, input.buttonLabel ?? 'เปิดดูในระบบ', trimmed(input.footnote, 160)),
   );
 }
-
