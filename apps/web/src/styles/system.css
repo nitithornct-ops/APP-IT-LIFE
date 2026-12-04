@@ -8,16 +8,17 @@
   --ui-label-size: 0.875rem;
   --ui-body-size: 0.9375rem;
   --ui-table-size: 0.875rem;
-  --ui-row-height: 44px;
-  --ui-row-action-height: 44px;
-  --ui-cell-padding: 10px;
+  --ui-row-height: 38px;
+  --ui-row-action-height: 36px;
+  --ui-row-action-size: 44px;
+  --ui-cell-padding: 6px;
   --ui-note-size: 0.8125rem;
   --ui-label-gap: 8px;
   --ui-field-gap: 16px;
-  --ui-section-gap: 24px;
-  --ui-card-gap: 24px;
-  --ui-card-padding: 24px;
-  --ui-page-gutter: 32px;
+  --ui-section-gap: 20px;
+  --ui-card-gap: 20px;
+  --ui-card-padding: 16px;
+  --ui-page-gutter: 24px;
   --ui-control-height: 44px;
   --ui-button-gap: 8px;
   --ui-modal-padding: 24px;
@@ -32,7 +33,7 @@
 /* Density changes spacing only; A−/A+ remains the sole font scale control. */
 :root[data-density='compact'] {
   --ui-row-height: 36px;
-  --ui-cell-padding: 6px;
+  --ui-cell-padding: 4px;
   --ui-card-padding: 12px;
   --ui-section-gap: 8px;
   --ui-field-gap: 12px;
@@ -41,6 +42,7 @@
 
 :root[data-density='comfortable'] {
   --ui-row-height: 52px;
+  --ui-row-action-height: 44px;
   --ui-cell-padding: 14px;
   --ui-card-padding: 24px;
   --ui-section-gap: 24px;
@@ -50,7 +52,7 @@
 }
 
 .aurora-sidebar { backdrop-filter: blur(16px); }
-.dashboard-overview { background: var(--color-glass); }
+.dashboard-overview { padding: var(--ui-card-padding); }
 .module-page-content > :where(.space-y-3, .space-y-4, .space-y-5, .space-y-6) > :not([hidden]) ~ :not([hidden]) {
   margin-top: var(--ui-section-gap);
 }
@@ -69,6 +71,12 @@
 [data-ui='filter-bar'] { gap: var(--ui-gap); padding: var(--ui-card-padding); }
 [data-ui='kpi-value'] { font-size: 1.875rem; font-variant-numeric: tabular-nums; }
 .density-control select { min-height: 44px; }
+
+@media (pointer: fine) and (min-width: 640px) {
+  :root { --ui-control-height: 36px; }
+  :root[data-density='comfortable'] { --ui-control-height: 44px; }
+  .density-control select { min-height: var(--ui-control-height); }
+}
 
 /* Pointer targets stay usable on touch screens regardless of density. */
 @media (pointer: coarse), (max-width: 639px) {
@@ -121,7 +129,7 @@
   --ui-tone-bg: var(--color-action-soft);
 }
 
-:is([data-tone='info'], [data-tone='teal']) {
+[data-tone='info'] {
   --ui-tone-text: var(--color-info);
   --ui-tone-bg: var(--color-info-soft);
 }
@@ -129,6 +137,11 @@
 [data-tone='success'] {
   --ui-tone-text: var(--color-success);
   --ui-tone-bg: var(--color-success-soft);
+}
+
+[data-tone='teal'] {
+  --ui-tone-text: var(--color-teal);
+  --ui-tone-bg: var(--color-teal-soft);
 }
 
 :is([data-tone='warning'], [data-tone='amber']) {
@@ -144,6 +157,15 @@
 [data-tone='purple'] {
   --ui-tone-text: var(--color-purple);
   --ui-tone-bg: var(--color-purple-soft);
+}
+
+/* Category color stays on small navigation details; active links stay white. */
+.life-nav-group-dot {
+  background-color: var(--ui-tone-text);
+}
+
+.life-nav-group a:not([aria-current='page']) .life-nav-icon {
+  color: var(--ui-tone-text);
 }
 
 [data-ui='badge'] {
@@ -167,6 +189,8 @@
 [data-ui='kpi-strip'] > * {
   min-width: 0;
   padding: var(--ui-card-padding);
+  border-color: var(--color-border);
+  background: var(--color-surface);
 }
 
 [data-ui='kpi-value'], [data-ui='kpi-label'], [data-ui='kpi-note'] { overflow-wrap: anywhere; }
@@ -182,6 +206,16 @@
   border-color: var(--color-border);
   border-bottom-color: var(--ui-tone-text);
   background: var(--color-surface);
+}
+
+/* A light wash at the corner adds color without competing with the values. */
+[data-ui='kpi-strip'] > *,
+[data-ui='stat'] {
+  background-image: linear-gradient(125deg, transparent 35%, color-mix(in srgb, var(--ui-tone-bg) 65%, transparent));
+}
+
+[data-ui='kpi-strip'][data-variant='executive'] > * {
+  border-bottom: 2px solid color-mix(in srgb, var(--ui-tone-text) 45%, var(--color-border));
 }
 
 [data-ui='kpi-icon'] {
@@ -201,7 +235,7 @@
 }
 
 [data-ui='card-header'] {
-  background: var(--color-surface-secondary);
+  background: linear-gradient(105deg, var(--color-surface-secondary), color-mix(in srgb, var(--color-purple-soft) 40%, var(--color-surface)));
   border-radius: var(--radius-card) var(--radius-card) 0 0;
 }
 
@@ -227,7 +261,16 @@
   line-height: 1.6;
   font-size: var(--ui-body-size);
   padding-block: 0.5rem;
+  background-color: var(--color-surface);
+  color: var(--color-text);
+  border-color: var(--color-border-strong);
 }
+
+:is(.life-app, .life-public, [data-ui='modal'], [data-ui='modal-discard']) :is(input, select, textarea)[aria-invalid='true'] {
+  border-color: var(--color-danger);
+}
+
+[data-ui='tooltip'] { font-family: var(--font-app); line-height: 1.6; }
 
 [data-ui='filter-bar'] .filter-bar-fields > * {
   flex: 1 1 160px;
@@ -289,6 +332,11 @@
 }
 
 @media (max-width: 639px) {
+  /* Summary cards share two columns instead of pushing the work down the page. */
+  .life-app .grid:has(> [data-ui='stat']) {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+
   [data-ui='kpi-strip'][data-variant='default'] > * {
     min-height: 100px;
     gap: 8px;

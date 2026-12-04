@@ -8,6 +8,7 @@ import {
   Clock3,
   FileText,
   Plus,
+  RefreshCw,
   Star,
   Tags,
   Ticket as TicketIcon,
@@ -19,7 +20,7 @@ import { useNavigate, useSearchParams } from 'react-router-dom';
 import { z } from 'zod';
 import { BulkActionModal, BulkResultSummary, bulkFieldClass, bulkTextareaClass, type BulkResult } from '../../components/table/BulkAction';
 import { ExportAllButton } from '../../components/table/ExportAllButton';
-import { RowActions } from '../../components/table/RowActions';
+import { RowActionsPopover } from '../../components/table/RowActionsPopover';
 import { RequirePermission } from '../../components/RequirePermission';
 import { Badge } from '../../components/ui/Badge';
 import { Button } from '../../components/ui/Button';
@@ -29,7 +30,7 @@ import { KpiStrip } from '../../components/ui/KpiStrip';
 import { LoadingState } from '../../components/ui/AsyncState';
 import { PageHeader } from '../../components/ui/PageHeader';
 import { QueryError } from '../../components/ui/QueryError';
-import { FormModal, Modal } from '../../components/ui/Modal';
+import { ConfirmModal, FormModal, Modal } from '../../components/ui/Modal';
 import { SlaBadge } from '../../components/ui/SlaBadge';
 import { StatusBadge } from '../../components/ui/StatusBadge';
 import { useDebouncedValue } from '../../hooks/useDebouncedValue';
@@ -40,6 +41,7 @@ import type { PaginatedResult } from '../../types/admin';
 import type { AssetOption } from '../../types/assets';
 import type { AssignableStaff, TicketListItem, TicketPriority, TicketQueueSummary, TicketStatus } from '../../types/tickets';
 import { formatThaiDate } from '../../utils/date';
+import { safeImagePreviewUrl } from '../../utils/imagePreview';
 import { cn } from '../../utils/cn';
 import { LOCKED_TICKET_STATUSES, ticketPriorityTone as priorityTone, ticketSlaBadge, ticketStatusLabel, ticketStatusTone } from './ticketDisplay';
 import './tickets.css';
@@ -60,117 +62,203 @@ const TICKET_STATUSES: TicketStatus[] = [
 const TICKET_PRIORITIES: TicketPriority[] = ['ต่ำ', 'ปานกลาง', 'สูง', 'วิกฤต'];
 
 const priorityRowClass: Record<TicketPriority, string> = {
-  ต่ำ: 'shadow-[inset_3px_0_0_#94a3b8]',
-  ปานกลาง: 'shadow-[inset_3px_0_0_#2454a6]',
-  สูง: 'shadow-[inset_3px_0_0_#d97706]',
-  วิกฤต: 'shadow-[inset_3px_0_0_#dc2626]',
+  ต่ำ: 'ticket-priority-low',
+  ปานกลาง: 'ticket-priority-medium',
+  สูง: 'ticket-priority-high',
+  วิกฤต: 'ticket-priority-critical',
 };
 
 /** สถานะที่เปลี่ยนทีละหลายใบได้ — ต้องตรงกับ BULK_TICKET_STATUSES ฝั่ง api */
 const BULK_STATUSES: TicketStatus[] = ['รับเรื่องแล้ว', 'กำลังดำเนินการ'];
 
-type TicketBulkResult = BulkResult<{ id: string; ticketNo: string; status: string }>;
+type TicketBulkResult = BulkResult<{ id: string }>;
+type TicketBulkAction = 'assign' | 'unassign' | 'status' | 'delete';
 
 /**
  * แผงดำเนินการกับ Ticket ที่เลือกไว้หลายใบ
- * ตั้งใจให้เลือกได้ทีละอย่าง (มอบหมาย หรือ เปลี่ยนสถานะ) เพื่อให้ worklog อ่านแล้วรู้ว่าเกิดอะไรขึ้น
+ * เลือกทำทีละอย่าง พร้อมยืนยันและระบุเหตุผลเมื่อต้องการลบใบงาน
  */
-function BulkTicketPanel({
+export function BulkTicketPanel({
   ids,
   staff,
+  staffLoading = false,
+  staffError = null,
+  canDelete = false,
+  ticketLabels = {},
+  onStaffRetry,
   onClose,
   onDone,
 }: {
   ids: string[];
   staff: AssignableStaff[];
+  staffLoading?: boolean;
+  staffError?: unknown;
+  canDelete?: boolean;
+  ticketLabels?: Record<string, string>;
+  onStaffRetry?: () => void;
   onClose: () => void;
   onDone: (result: TicketBulkResult) => void;
 }) {
-  const [action, setAction] = useState<'assign' | 'status'>('assign');
+  const [action, setAction] = useState<TicketBulkAction>('assign');
   const [assigneeId, setAssigneeId] = useState('');
   const [status, setStatus] = useState<TicketStatus>('กำลังดำเนินการ');
   const [note, setNote] = useState('');
+  const [deleteReason, setDeleteReason] = useState('');
+  const [confirmDelete, setConfirmDelete] = useState(false);
+  const [deleteProgress, setDeleteProgress] = useState(0);
   const [error, setError] = useState<string | null>(null);
+  const assignmentReady = !staffLoading && !staffError && staff.some((person) => person.id === assigneeId);
+  const uniqueIds = [...new Set(ids)];
+  const submitDisabled = uniqueIds.length === 0 || uniqueIds.length > 50 || (action === 'assign' && !assignmentReady)
+    || (action === 'delete' && (!canDelete || deleteReason.trim().length < 3));
+  const actions: Array<{ value: TicketBulkAction; label: string }> = [
+    { value: 'assign', label: 'มอบหมายผู้รับผิดชอบ' },
+    { value: 'unassign', label: 'นำกลับเข้าคิวทีม' },
+    { value: 'status', label: 'เปลี่ยนสถานะ' },
+    ...(canDelete ? [{ value: 'delete' as const, label: 'ลบรายการที่เลือก' }] : []),
+  ];
 
   const mutation = useMutation({
-    mutationFn: () => apiFetch<TicketBulkResult>('/api/v1/tickets/bulk', {
-      method: 'PATCH',
-      body: JSON.stringify({
-        ids,
-        note: note.trim() || undefined,
-        ...(action === 'assign' ? { assigneeId: assigneeId || null } : { status }),
-      }),
-    }),
-    onSuccess: onDone,
-    onError: (mutationError) => setError(mutationError instanceof ApiError ? mutationError.message : 'ดำเนินการไม่สำเร็จ'),
+    mutationFn: async () => {
+      if (action === 'delete') {
+        if (!canDelete || deleteReason.trim().length < 3 || uniqueIds.length === 0 || uniqueIds.length > 50) {
+          throw new Error('กรุณาตรวจสอบรายการและเหตุผลการลบ');
+        }
+        const result: TicketBulkResult = { succeeded: [], failed: [] };
+        setDeleteProgress(0);
+        // Reuse single-record deletion so permission checks, soft deletion and
+        // audit history remain identical for each selected ticket.
+        for (const id of uniqueIds) {
+          try {
+            await apiFetch(`/api/v1/record-deletions/tickets/${encodeURIComponent(id)}`, {
+              method: 'DELETE',
+              body: JSON.stringify({ reason: deleteReason.trim() }),
+            }, { silent: true });
+            result.succeeded.push({ id });
+          } catch (reason) {
+            result.failed.push({
+              id,
+              code: reason instanceof ApiError ? reason.code : 'TICKET_DELETE_FAILED',
+              message: `${ticketLabels[id] ?? id}: ${reason instanceof ApiError ? reason.message : 'ลบใบงานนี้ไม่สำเร็จ กรุณาลองใหม่อีกครั้ง'}`,
+            });
+          }
+          setDeleteProgress(result.succeeded.length + result.failed.length);
+        }
+        return result;
+      }
+      return apiFetch<TicketBulkResult>('/api/v1/tickets/bulk', {
+        method: 'PATCH',
+        body: JSON.stringify({
+          ids: uniqueIds,
+          note: note.trim() || undefined,
+          ...(action === 'status' ? { status } : { assigneeId: action === 'unassign' ? null : assigneeId }),
+        }),
+      });
+    },
+    onSuccess: (result) => onDone(result),
+    onError: (mutationError) => { setConfirmDelete(false); setError(mutationError instanceof ApiError ? mutationError.message : 'ดำเนินการไม่สำเร็จ'); },
   });
 
   return (
-    <BulkActionModal
-      count={ids.length}
+    <>{!confirmDelete && <BulkActionModal
+      count={uniqueIds.length}
       itemLabel="ใบงาน"
       isPending={mutation.isPending}
       error={error}
       onClose={onClose}
-      onSubmit={() => { setError(null); mutation.mutate(); }}
+      submitDisabled={submitDisabled}
+      submitLabel={action === 'delete' ? `ลบ ${uniqueIds.length} ใบงาน` : 'ดำเนินการ'}
+      destructive={action === 'delete'}
+      onSubmit={() => { if (!submitDisabled) { setError(null); if (action === 'delete') setConfirmDelete(true); else mutation.mutate(); } }}
     >
       <div className="space-y-4">
         <div className="flex flex-wrap gap-2">
-          {([['assign', 'มอบหมายผู้รับผิดชอบ'], ['status', 'เปลี่ยนสถานะ']] as const).map(([value, label]) => (
+          {actions.map(({ value, label }) => (
             <button
               key={value}
               type="button"
-              onClick={() => setAction(value)}
-              className={`h-9 rounded-lg px-3 text-sm font-semibold ${action === value ? 'bg-primary-600 text-white' : 'border border-slate-300 text-slate-600 dark:border-slate-600 dark:text-slate-300'}`}
+              disabled={mutation.isPending}
+              aria-pressed={action === value}
+              onClick={() => { setAction(value); setConfirmDelete(false); setError(null); }}
+              className={cn('min-h-[44px] rounded-lg px-3 py-2 text-sm font-semibold', action === value ? value === 'delete' ? 'bg-danger-600 text-white' : 'bg-primary-600 text-white' : value === 'delete' ? 'border border-danger-200 text-danger-700 dark:border-red-800 dark:text-red-300' : 'border border-hairline-control text-ink-secondary dark:border-hairline-control dark:text-ink-muted')}
             >
               {label}
             </button>
           ))}
         </div>
 
-        {action === 'assign' ? (
+        {uniqueIds.length > 50 && <p role="alert" className="text-sm font-semibold text-red-600">ดำเนินการได้ครั้งละไม่เกิน 50 ใบงาน กรุณาลดจำนวนรายการที่เลือก</p>}
+
+        {action === 'delete' ? (
+          <p className="rounded-life border border-red-200 bg-red-50 p-3 text-sm text-red-800 dark:border-red-800 dark:bg-red-950/40 dark:text-red-200">ลบ {uniqueIds.length} ใบงานที่เลือกออกจากรายการ โดยยังเก็บประวัติไว้ตรวจสอบ ระบบจะตรวจสิทธิ์และรายงานผลของแต่ละใบงานแยกกัน</p>
+        ) : action === 'assign' ? <div className="space-y-2">
+          {staffLoading && <p role="status" className="text-sm text-ink-secondary">กำลังโหลดรายชื่อผู้รับผิดชอบ...</p>}
+          {Boolean(staffError) && <QueryError title="โหลดรายชื่อผู้รับผิดชอบไม่สำเร็จ" error={staffError} onRetry={onStaffRetry} isRetrying={staffLoading} />}
           <label className="block text-sm">
-            <span className="font-semibold text-slate-700 dark:text-slate-200">ผู้รับผิดชอบ</span>
+            <span className="font-semibold text-ink dark:text-ink">ผู้รับผิดชอบ</span>
             <select
               aria-label="ผู้รับผิดชอบ"
               value={assigneeId}
+              disabled={staffLoading || Boolean(staffError) || mutation.isPending}
               onChange={(event) => setAssigneeId(event.target.value)}
-              className={bulkFieldClass}
+              className={`${bulkFieldClass} min-h-[44px]`}
             >
-              <option value="">ไม่มีผู้รับผิดชอบ</option>
+              <option value="">— เลือกผู้รับผิดชอบ —</option>
               {staff.map((person) => <option key={person.id} value={person.id}>{person.full_name}</option>)}
             </select>
           </label>
+          {!staffLoading && !staffError && staff.length === 0 && <p className="text-sm text-ink-secondary">ยังไม่มีรายชื่อผู้รับผิดชอบให้เลือก</p>}
+        </div> : action === 'unassign' ? (
+          <p className="rounded-life border border-amber-200 bg-amber-50 p-3 text-sm text-amber-900 dark:border-amber-800 dark:bg-amber-950 dark:text-amber-200">นำผู้รับผิดชอบออกจาก {ids.length} ใบงานที่เลือก แล้วนำงานกลับเข้าคิวทีม โดยยังคงสถานะงานเดิม</p>
         ) : (
           <label className="block text-sm">
-            <span className="font-semibold text-slate-700 dark:text-slate-200">สถานะใหม่</span>
+            <span className="font-semibold text-ink dark:text-ink">สถานะใหม่</span>
             <select
               aria-label="สถานะใหม่"
               value={status}
+              disabled={mutation.isPending}
               onChange={(event) => setStatus(event.target.value as TicketStatus)}
               className={bulkFieldClass}
             >
               {BULK_STATUSES.map((item) => <option key={item} value={item}>{ticketStatusLabel[item]}</option>)}
             </select>
-            <p className="mt-1 text-xs text-slate-500">
+            <p className="mt-1 text-xs text-ink-secondary">
               การปิดงาน ยกเลิก ส่งต่อ Outsource และยกระดับเป็น Incident ต้องทำทีละใบ เพราะแต่ละใบต้องระบุข้อมูลของตัวเอง
             </p>
           </label>
         )}
 
         <label className="block text-sm">
-          <span className="font-semibold text-slate-700 dark:text-slate-200">บันทึกการดำเนินงาน (ไม่บังคับ)</span>
+          <span className="font-semibold text-ink dark:text-ink">{action === 'delete' ? 'เหตุผลการลบ (จำเป็น)' : 'บันทึกการดำเนินงาน (ไม่บังคับ)'}</span>
           <textarea
-            aria-label="บันทึกการดำเนินงาน"
-            value={note}
-            onChange={(event) => setNote(event.target.value)}
+            aria-label={action === 'delete' ? 'เหตุผลการลบ' : 'บันทึกการดำเนินงาน'}
+            value={action === 'delete' ? deleteReason : note}
+            disabled={mutation.isPending}
+            onChange={(event) => action === 'delete' ? setDeleteReason(event.target.value) : setNote(event.target.value)}
+            minLength={action === 'delete' ? 3 : undefined}
+            required={action === 'delete'}
             maxLength={1000}
             rows={3}
             className={bulkTextareaClass}
           />
+          {action === 'delete' && <span className="mt-1 block text-xs text-ink-secondary">ระบุเหตุผลอย่างน้อย 3 ตัวอักษร โดยจะบันทึกเหตุผลนี้ให้ทุกใบงานที่ลบ</span>}
         </label>
       </div>
-    </BulkActionModal>
+    </BulkActionModal>}
+    {confirmDelete && <ConfirmModal
+      title={`ยืนยันลบ ${uniqueIds.length} ใบงานที่เลือก`}
+      description="ใบงานที่ลบจะถูกนำออกจากรายการ แต่ยังเก็บประวัติไว้ตรวจสอบ"
+      tone="danger"
+      confirmLabel={`ยืนยันลบ ${uniqueIds.length} ใบงาน`}
+      isPending={mutation.isPending}
+      confirmDisabled={submitDisabled}
+      onClose={() => setConfirmDelete(false)}
+      onConfirm={() => { if (!submitDisabled && action === 'delete' && !mutation.isPending) mutation.mutate(); }}
+    >
+      <p className="break-words text-sm text-ink-secondary">เหตุผล: {deleteReason.trim()}</p>
+      {mutation.isPending && <p role="status" className="mt-2 text-sm text-ink-secondary">กำลังลบ {deleteProgress} จาก {uniqueIds.length} ใบงาน</p>}
+    </ConfirmModal>}
+    </>
   );
 }
 
@@ -247,7 +335,7 @@ export function CreateTicketForm({
   useEffect(() => {
     if (!attachment?.type.startsWith('image/')) { setPreviewUrl(''); return; }
     const url = URL.createObjectURL(attachment);
-    setPreviewUrl(url);
+    setPreviewUrl(safeImagePreviewUrl(url));
     return () => URL.revokeObjectURL(url);
   }, [attachment]);
   const [createdTicket, setCreatedTicket] = useState<{ id: string } | null>(null);
@@ -313,8 +401,8 @@ export function CreateTicketForm({
   });
 
   const fieldClass =
-    'min-h-11 min-w-0 w-full rounded-xl border border-slate-300 bg-white px-3 text-sm text-slate-800 outline-none transition placeholder:text-slate-400 focus:border-primary-500 focus:ring-2 focus:ring-primary-100 dark:border-slate-600 dark:bg-slate-900 dark:text-slate-100 dark:focus:ring-primary-900/40';
-  const labelClass = 'mb-1.5 block text-[13px] font-semibold text-slate-600 dark:text-slate-300';
+    'min-h-11 min-w-0 w-full rounded-xl border border-hairline-control bg-surface px-3 text-sm text-ink outline-none transition placeholder:text-ink-muted focus:border-primary-500 focus:ring-2 focus:ring-primary-100 dark:border-hairline-control dark:bg-surface-page dark:text-ink dark:focus:ring-primary-900/40';
+  const labelClass = 'mb-1.5 block text-[13px] font-semibold text-ink-secondary dark:text-ink-muted';
 
   const titleField = register('title');
 
@@ -362,11 +450,11 @@ export function CreateTicketForm({
               {errors.description && <p id="tk-description-error" className="mt-1 text-xs text-red-600">{errors.description.message}</p>}
             </div>
           </fieldset>
-          <fieldset data-ui="form-grid" disabled={mutation.isPending || Boolean(createdTicket)} className="grid min-w-0 grid-cols-1 gap-4 border-t border-slate-100 pt-4 sm:grid-cols-2 dark:border-slate-700">
+          <fieldset data-ui="form-grid" disabled={mutation.isPending || Boolean(createdTicket)} className="grid min-w-0 grid-cols-1 gap-4 border-t border-hairline-row pt-4 sm:grid-cols-2 dark:border-hairline">
             <legend className="text-sm font-bold text-primary-800 dark:text-primary-200">2. สถานที่และข้อมูลติดต่อ</legend>
-            <section aria-label="ข้อมูลผู้แจ้ง" className="rounded-xl bg-slate-50 p-3 text-sm sm:col-span-2 dark:bg-slate-900/50">
-              <p className="font-semibold text-slate-800 dark:text-slate-100">ผู้แจ้ง: <span>{requester.fullName || '—'}</span></p>
-              <p className="mt-1 text-xs text-slate-500"><span>{requester.position || '—'}</span> · <span>{requester.department || '—'}</span></p>
+            <section aria-label="ข้อมูลผู้แจ้ง" className="rounded-xl bg-surface-header p-3 text-sm sm:col-span-2 dark:bg-surface-page/50">
+              <p className="font-semibold text-ink dark:text-ink">ผู้แจ้ง: <span>{requester.fullName || '—'}</span></p>
+              <p className="mt-1 text-xs text-ink-secondary"><span>{requester.position || '—'}</span> · <span>{requester.department || '—'}</span></p>
             </section>
             <div>
               <label htmlFor="tk-location" className={labelClass}>สถานที่ตั้งเครื่อง</label>
@@ -379,7 +467,7 @@ export function CreateTicketForm({
               {errors.requesterPhone && <p className="mt-1 text-xs text-red-600">{errors.requesterPhone.message}</p>}
             </div>
           </fieldset>
-          <fieldset data-ui="form-grid" disabled={mutation.isPending || Boolean(createdTicket)} className="grid min-w-0 grid-cols-1 gap-4 border-t border-slate-100 pt-4 sm:grid-cols-2 dark:border-slate-700">
+          <fieldset data-ui="form-grid" disabled={mutation.isPending || Boolean(createdTicket)} className="grid min-w-0 grid-cols-1 gap-4 border-t border-hairline-row pt-4 sm:grid-cols-2 dark:border-hairline">
             <legend className="text-sm font-bold text-primary-800 dark:text-primary-200">3. ข้อมูลเพิ่มเติม (ถ้ามี)</legend>
             <div>
               <label htmlFor="tk-priority" className={labelClass}>ระดับความรุนแรง</label>
@@ -401,16 +489,16 @@ export function CreateTicketForm({
               <input id="tk-erp-module" className={fieldClass} placeholder="เช่น Finance, Inventory" {...register('erpModule')} />
               {errors.erpModule && <p className="mt-1 text-xs text-red-600">{errors.erpModule.message}</p>}
             </div>}
-            <label className="flex min-h-11 cursor-pointer items-center gap-2 self-end text-sm text-slate-700 dark:text-slate-200">
-              <input type="checkbox" className="h-4 w-4 rounded border-slate-300 text-primary-600 focus:ring-primary-500" {...register('isSecurity')} />สงสัยภัยคุกคาม
+            <label className="flex min-h-11 cursor-pointer items-center gap-2 self-end text-sm text-ink dark:text-ink">
+              <input type="checkbox" className="h-4 w-4 rounded border-hairline-control text-primary-600 focus:ring-primary-500" {...register('isSecurity')} />สงสัยภัยคุกคาม
             </label>
           </fieldset>
           <div>
             <label htmlFor="tk-attachment" className={labelClass}>แนบหลักฐาน/ภาพหน้าจอ</label>
-            <input id="tk-attachment" type="file" disabled={mutation.isPending} accept="image/jpeg,image/png,image/gif,image/webp,application/pdf,.doc,.docx,.xls,.xlsx,.txt" onChange={(event) => setAttachment(event.target.files?.[0] ?? null)} className="block min-h-11 w-full min-w-0 cursor-pointer rounded-xl border border-slate-300 bg-white text-sm text-slate-600 file:mr-3 file:min-h-11 file:border-0 file:border-r file:border-slate-300 file:bg-slate-50 file:px-3 dark:border-slate-600 dark:bg-slate-900 dark:text-slate-300 dark:file:border-slate-600 dark:file:bg-slate-800 dark:file:text-slate-200" />
-            <p className="mt-1 text-xs text-slate-500">รองรับรูปภาพ เอกสาร และ PDF ขนาดไม่เกิน 10 MB</p>
+            <input id="tk-attachment" type="file" disabled={mutation.isPending} accept="image/jpeg,image/png,image/gif,image/webp,application/pdf,.doc,.docx,.xls,.xlsx,.txt" onChange={(event) => setAttachment(event.target.files?.[0] ?? null)} className="block min-h-11 w-full min-w-0 cursor-pointer rounded-xl border border-hairline-control bg-surface text-sm text-ink-secondary file:mr-3 file:min-h-11 file:border-0 file:border-r file:border-hairline-control file:bg-surface-header file:px-3 dark:border-hairline-control dark:bg-surface-page dark:text-ink-muted dark:file:border-hairline-control dark:file:bg-slate-800 dark:file:text-ink-muted" />
+            <p className="mt-1 text-xs text-ink-secondary">รองรับรูปภาพ เอกสาร และ PDF ขนาดไม่เกิน 10 MB</p>
             {previewUrl && <img src={previewUrl} alt="ตัวอย่างหลักฐานก่อนส่ง" className="mt-3 max-h-48 max-w-full rounded-lg object-contain" />}
-            {attachment && <p className="mt-1 break-words text-xs text-slate-500">{attachment.name} · {(attachment.size / 1024 / 1024).toFixed(2)} MB</p>}
+            {attachment && <p className="mt-1 break-words text-xs text-ink-secondary">{attachment.name} · {(attachment.size / 1024 / 1024).toFixed(2)} MB</p>}
           </div>
           {serverError && <div role="alert" className="rounded-lg border border-red-200 bg-red-50 p-3 text-sm text-red-700 dark:border-red-900 dark:bg-red-950/30 dark:text-red-300">{createdTicket ? 'สร้างใบแจ้งซ่อมแล้ว แต่แนบไฟล์ไม่สำเร็จ กดลองแนบไฟล์อีกครั้งโดยไม่สร้างใบงานซ้ำ หรือยกเลิกเพื่อกลับไปรายการ' : serverError}</div>}
         </div>
@@ -420,11 +508,16 @@ export function CreateTicketForm({
 }
 
 export function TicketsPage() {
-  const { me, hasPermission } = useAuth();
+  const { me, hasPermission, hasRole } = useAuth();
   const navigate = useNavigate();
   const queryClient = useQueryClient();
   const [showCreate, setShowCreate] = useState(false);
   const [createdResult, setCreatedResult] = useState<{ id: string; ticket_no?: string } | null>(null);
+  const [now, setNow] = useState(() => Date.now());
+  useEffect(() => {
+    const timer = window.setInterval(() => setNow(Date.now()), 30_000);
+    return () => window.clearInterval(timer);
+  }, []);
   const [searchParams, setSearchParams] = useSearchParams();
   /**
    * ลิงก์จากจอสแกนหน้างาน (/field/scan) เปิดฟอร์มแจ้งซ่อมพร้อมผูกเครื่องที่สแกนไว้แล้ว
@@ -458,18 +551,23 @@ export function TicketsPage() {
   // ค่าเริ่มต้นคือใบงานล่าสุดขึ้นก่อน เหมือนตารางทุกโมดูล — เรียงตามกำหนด SLA ได้จากหัวคอลัมน์
   const effectiveSort = sort ?? { key: 'created_at', order: 'desc' as const };
   const { status, categoryId, priority, search: searchInput, queue } = table.filters;
-  const mineOnly = table.filters.mine === 'true' || (!table.filters.scope && !searchParams.size && !hasPermission('ticket.view_all'));
-  const assignedId = table.filters.assigneeId || (!table.filters.scope && !searchParams.size && hasPermission('ticket.view_all') ? me?.profile.id ?? '' : '');
-  const search = useDebouncedValue(searchInput.trim(), 350);
   const canManageTicket = hasPermission('ticket.update') || hasPermission('ticket.assign') || hasPermission('ticket.close') || hasPermission('ticket.triage');
+  // ผู้ดูแลเริ่มจากภาพรวม ส่วนผู้รับผิดชอบงานและผู้แจ้งยังเริ่มจากงานของตนเอง
+  // ใช้ค่าเดียวกันตั้งแต่ request แรก และไม่แทนที่ตัวกรองจากลิงก์ที่ผู้ใช้เปิดมา
+  const defaultScope = hasRole('it_admin') || hasRole('super_admin') ? 'all' : canManageTicket ? 'assigned' : 'reported';
+  const mineOnly = table.filters.mine === 'true' || (!searchParams.size && defaultScope === 'reported');
+  const assignedId = table.filters.assigneeId || (!searchParams.size && defaultScope === 'assigned' ? me?.profile.id ?? '' : '');
+  const search = useDebouncedValue(searchInput.trim(), 350);
   const canCloseTicket = hasPermission('ticket.close');
   const setTicketFilters = table.setFilters;
   useEffect(() => {
     if (searchParams.size || !me?.profile.id) return;
-    setTicketFilters(canManageTicket
-      ? { scope: 'assigned', assigneeId: me.profile.id }
-      : { scope: 'reported', mine: 'true' }, { replace: true });
-  }, [searchParams.size, me?.profile.id, canManageTicket, setTicketFilters]);
+    setTicketFilters({
+      scope: defaultScope,
+      mine: defaultScope === 'reported' ? 'true' : '',
+      assigneeId: defaultScope === 'assigned' ? me.profile.id : '',
+    }, { replace: true });
+  }, [searchParams.size, me?.profile.id, defaultScope, setTicketFilters]);
 
   /**
    * แก้ไขและยกเลิกจากหน้ารายการ ใช้ปลายทางเดียวกับหน้ารายละเอียด จึงผ่านกฎการเปลี่ยนสถานะ
@@ -525,6 +623,8 @@ export function TicketsPage() {
   const ticketsQuery = useQuery({
     queryKey: ['tickets', ticketListParams],
     queryFn: () => apiFetch<PaginatedResult<TicketListItem>>(`/api/v1/tickets?${ticketListParams}`),
+    refetchInterval: 60_000,
+    refetchIntervalInBackground: false,
   });
 
   const kpiQuery = useQuery({
@@ -533,12 +633,16 @@ export function TicketsPage() {
       return { newTickets: await ticketFilterCount('status=' + encodeURIComponent('ใหม่')) };
     },
     staleTime: 60_000,
+    refetchInterval: 60_000,
+    refetchIntervalInBackground: false,
   });
 
   const queueQuery = useQuery({
     queryKey: ['tickets', 'queue-summary'],
     queryFn: () => apiFetch<TicketQueueSummary>('/api/v1/tickets/queue-summary'),
     staleTime: 30_000,
+    refetchInterval: 60_000,
+    refetchIntervalInBackground: false,
   });
 
   const staffQuery = useQuery({
@@ -546,6 +650,24 @@ export function TicketsPage() {
     queryFn: () => apiFetch<AssignableStaff[]>('/api/v1/tickets/assignable-staff'),
     enabled: showBulk,
   });
+
+  const refreshing = ticketsQuery.isFetching || kpiQuery.isFetching || queueQuery.isFetching;
+  const refreshTickets = () => Promise.allSettled([ticketsQuery.refetch(), kpiQuery.refetch(), queueQuery.refetch()]);
+  const refreshedAt = Math.min(ticketsQuery.dataUpdatedAt || Infinity, kpiQuery.dataUpdatedAt || Infinity, queueQuery.dataUpdatedAt || Infinity);
+  const correctingPage = Boolean(ticketsQuery.data && page > Math.max(1, ticketsQuery.data.pagination.totalPages));
+  useEffect(() => {
+    const data = ticketsQuery.data;
+    if (!data || ticketsQuery.isFetching || ticketsQuery.isError) return;
+    const lastPage = Math.max(1, data.pagination.totalPages);
+    if (page <= lastPage) return;
+    setSearchParams((current) => {
+      const next = new URLSearchParams(current);
+      if (lastPage === 1) next.delete('page'); else next.set('page', String(lastPage));
+      return next;
+    }, { replace: true });
+  }, [page, ticketsQuery.data, ticketsQuery.isFetching, ticketsQuery.isError, setSearchParams]);
+  // Keep cross-page selection, but never carry hidden selections into a different work scope/filter.
+  useEffect(() => { setSelectedIds([]); setBulkResult(null); }, [status, categoryId, priority, searchInput, queue, mineOnly, assignedId]);
 
   function resetFilters() {
     table.setFilters({ status: '', categoryId: '', priority: '', search: '', mine: '', queue: '', assigneeId: '', scope: 'all' });
@@ -570,6 +692,9 @@ export function TicketsPage() {
         description="รับเรื่อง จัดคิว ติดตาม SLA และสื่อสารความคืบหน้าในหน้าจอเดียว"
         leading={<TicketIcon className="h-5 w-5" />}
         secondaryActions={<>
+          <Button variant="outline" size="sm" disabled={refreshing} onClick={() => { setNow(Date.now()); void refreshTickets(); }} aria-label="รีเฟรช Ticket">
+            <RefreshCw className={cn('h-4 w-4', refreshing && 'animate-spin')} aria-hidden="true" />รีเฟรช
+          </Button>
           <RequirePermission permission="report.view">
             <Button variant="outline" size="sm" onClick={() => navigate('/reports')}>
               <BarChart3 className="h-4 w-4" aria-hidden="true" /> วิเคราะห์ผล
@@ -594,13 +719,18 @@ export function TicketsPage() {
         <BulkTicketPanel
           ids={selectedIds}
           staff={staffQuery.data ?? []}
+          staffLoading={staffQuery.isPending || staffQuery.isFetching}
+          staffError={staffQuery.error}
+          canDelete={canCloseTicket}
+          ticketLabels={Object.fromEntries((ticketsQuery.data?.items ?? []).map((ticket) => [ticket.id, ticket.ticket_no]))}
+          onStaffRetry={() => void staffQuery.refetch()}
           onClose={() => setShowBulk(false)}
           onDone={(result) => {
             setShowBulk(false);
             setBulkResult(result);
             // เอาเฉพาะใบที่ทำไม่สำเร็จไว้ให้เลือกต่อ ผู้ใช้จะได้ลองแก้เฉพาะที่เหลือ
             setSelectedIds(result.failed.map((item) => item.id));
-            void queryClient.invalidateQueries({ queryKey: ['tickets'] });
+            void queryClient.invalidateQueries();
           }}
         />
       )}
@@ -643,7 +773,9 @@ export function TicketsPage() {
         { key: 'follow-up', label: 'รอติดตาม', value: queueQuery.data?.waitingFollowUp ?? '—', tone: 'amber', note: 'ถึงวันนัดติดตามแล้ว', icon: <Clock3 className="h-5 w-5" />, active: queue === 'waiting_follow_up', onClick: () => selectGlobalQueue({ queue: queue === 'waiting_follow_up' ? '' : 'waiting_follow_up' }) },
         { key: 'acceptance', label: 'รอตรวจรับ', value: queueQuery.data?.awaitingAcceptance ?? '—', tone: 'teal', note: 'รอผู้แจ้งยืนยันผลซ่อม', icon: <Star className="h-5 w-5" />, active: queue === 'awaiting_acceptance', onClick: () => selectGlobalQueue({ queue: queue === 'awaiting_acceptance' ? '' : 'awaiting_acceptance' }) },
       ]} />
-      <p className="-mt-3 text-xs text-slate-500">ยอดสรุปตามสิทธิ์ที่เข้าถึงได้ · ขอบเขตและตัวกรองด้านล่างใช้กับรายการงาน</p>
+      <p className="-mt-3 text-xs text-ink-secondary">ยอดสรุปตามสิทธิ์ที่เข้าถึงได้ · ขอบเขตและตัวกรองด้านล่างใช้กับรายการงาน</p>
+      <p className="-mt-3 text-xs text-ink-secondary">รีเฟรชคิวทุก 60 วินาที · {Number.isFinite(refreshedAt) ? `อัปเดตล่าสุด ${formatThaiDate(refreshedAt, 'd MMM yyyy HH:mm:ss')} (เวลาไทย)` : 'กำลังโหลดข้อมูลคิวงาน'}</p>
+      {(kpiQuery.isError || queueQuery.isError) && <QueryError title="โหลดสรุปคิวงานไม่สำเร็จ" error={kpiQuery.error ?? queueQuery.error} onRetry={() => void refreshTickets()} isRetrying={refreshing} />}
 
       <section className="space-y-3" aria-label="รายการ Ticket">
         <FilterBar
@@ -696,10 +828,10 @@ export function TicketsPage() {
           }
         />
 
-        {ticketsQuery.isLoading && <div data-ui="card" className="rounded-card border border-slate-200 bg-white shadow-card dark:border-slate-700 dark:bg-slate-800"><LoadingState label="กำลังโหลดรายการ Ticket..." /></div>}
+        {ticketsQuery.isLoading && <div data-ui="card" className="rounded-card border border-hairline bg-surface shadow-card dark:border-hairline dark:bg-surface"><LoadingState label="กำลังโหลดรายการ Ticket..." /></div>}
 
         {ticketsQuery.isError && (
-          <div data-ui="card" className="rounded-card border border-slate-200 bg-white shadow-card dark:border-slate-700 dark:bg-slate-800">
+          <div data-ui="card" className="rounded-card border border-hairline bg-surface shadow-card dark:border-hairline dark:bg-surface">
             <QueryError
               title="โหลดรายการ Ticket ไม่สำเร็จ"
               error={ticketsQuery.error}
@@ -709,13 +841,14 @@ export function TicketsPage() {
           </div>
         )}
 
-        {ticketsQuery.data && ticketsQuery.data.items.length === 0 && (
-          <div data-ui="card" className="rounded-card border border-slate-200 bg-white shadow-card dark:border-slate-700 dark:bg-slate-800">
+        {correctingPage && !ticketsQuery.isError && <LoadingState label="กำลังเปิดหน้าที่มีรายการ..." />}
+        {ticketsQuery.data && !correctingPage && ticketsQuery.data.items.length === 0 && (
+          <div data-ui="card" className="rounded-card border border-hairline bg-surface shadow-card dark:border-hairline dark:bg-surface">
             <EmptyState
               icon={<TicketIcon className="h-10 w-10" aria-hidden="true" />}
               title="ไม่พบรายการแจ้งซ่อม"
               description={activeFilterCount > 0 ? 'ไม่มี Ticket ที่ตรงกับคำค้นหาและตัวกรองปัจจุบัน' : 'เมื่อมีการเปิด Ticket รายการใหม่จะแสดงที่นี่'}
-              action={activeFilterCount > 0 ? <Button variant="outline" onClick={resetFilters}>ล้างตัวกรองทั้งหมด</Button> : undefined}
+              action={activeFilterCount > 0 ? <Button variant="outline" onClick={resetFilters}>ล้างตัวกรองทั้งหมด</Button> : canCreateTicket ? <Button onClick={() => setShowCreate(true)}>แจ้งซ่อมใหม่</Button> : null}
             />
           </div>
         )}
@@ -735,58 +868,60 @@ export function TicketsPage() {
                 selectedIds={selectedIds}
                 onSelectionChange={setSelectedIds}
                 selectionActions={<Button type="button" size="sm" onClick={() => setShowBulk(true)}>ดำเนินการกับที่เลือก</Button>}
-                containerClassName="rounded-card"
+                containerClassName="ticket-list-container rounded-card"
                 className="ticket-list-table min-w-[920px] w-full text-left"
               >
-                <thead className="bg-slate-50 text-xs font-semibold text-slate-600 dark:bg-slate-900/70 dark:text-slate-300">
+                <thead className="bg-surface-header text-xs font-semibold text-ink-secondary dark:bg-surface-page/70 dark:text-ink-muted">
                   <tr>
-                    <th className="px-3 py-3" data-sort-key="ticket_no">เลขที่</th>
-                    <th className="px-3 py-3" data-sort-key="title">เรื่อง</th>
-                    <th className="px-3 py-3" data-sort-key="due_at" data-sort-label="เรียงตามวันครบกำหนด SLA">สถานะ/SLA</th>
-                    <th className="px-3 py-3">ผู้แจ้ง</th>
-                    <th className="px-3 py-3">ผู้รับผิดชอบ / Outsource</th>
-                    <th className="px-3 py-3 text-center">ดำเนินการ</th>
+                    <th className="ticket-number-cell px-3 py-3" data-sort-key="ticket_no">เลขที่</th>
+                    <th className="ticket-title-cell px-3 py-3" data-sort-key="title">เรื่อง</th>
+                    <th className="ticket-status-cell px-3 py-3" data-sort-key="due_at" data-sort-label="เรียงตามวันครบกำหนด SLA">สถานะ/SLA</th>
+                    <th className="ticket-person-cell px-3 py-3">ผู้แจ้ง</th>
+                    <th className="ticket-person-cell px-3 py-3">ผู้รับผิดชอบ / Outsource</th>
+                    <th className="ticket-actions-cell px-3 py-3 text-left">ดำเนินการ</th>
                   </tr>
                 </thead>
-                <tbody className="divide-y divide-slate-100 dark:divide-slate-700">
+                <tbody>
                   {ticketsQuery.data.items.map((ticket) => (
                     <tr
                       key={ticket.id}
                       data-row-id={ticket.id}
                       className={cn(
-                        'align-top transition hover:bg-primary-50/60 dark:hover:bg-white/[.05]',
+                        'ticket-list-row align-top',
                         priorityRowClass[ticket.priority],
                       )}
                     >
-                      <td className="px-3 py-3" data-label="เลขที่">
-                        <p className="whitespace-nowrap font-mono text-xs text-slate-700 dark:text-slate-200">{ticket.ticket_no}</p>
+                      <td className="ticket-number-cell px-3 py-3" data-label="เลขที่">
+                        <p className="whitespace-nowrap font-mono text-xs text-ink dark:text-ink">{ticket.ticket_no}</p>
                         <div className="mt-1"><Badge variant={priorityTone[ticket.priority]}>{ticket.priority}</Badge></div>
                       </td>
-                      <td className="max-w-[260px] px-3 py-3" data-label="เรื่อง">
-                        <Link to={`/tickets/${ticket.id}`} state={ticketNavigationState} className="font-semibold text-slate-800 hover:text-primary-700 hover:underline dark:text-slate-100 dark:hover:text-primary-300">
+                      <td className="ticket-title-cell px-3 py-3" data-label="เรื่อง">
+                        <Link to={`/tickets/${ticket.id}`} state={ticketNavigationState} className="font-semibold text-ink hover:text-primary-700 hover:underline dark:text-ink dark:hover:text-primary-300">
                           {ticket.title}
                         </Link>
                         {ticket.is_security && <AlertTriangle className="ml-1 inline h-3.5 w-3.5 text-red-500" aria-label="Security" />}
-                        <p className="mt-1 truncate text-xs text-slate-500 dark:text-slate-400">{ticket.ticket_categories?.name ?? 'ไม่ระบุประเภท'} · {ticket.priority}</p>
+                        <p className="mt-1 truncate text-xs text-ink-secondary dark:text-ink-muted">{ticket.ticket_categories?.name ?? 'ไม่ระบุประเภท'}</p>
                       </td>
-                      <td className="px-3 py-3" data-label="สถานะ/SLA">
+                      <td className="ticket-status-cell px-3 py-3" data-label="สถานะ/SLA">
                         <StatusBadge display={{ label: ticketStatusLabel[ticket.status], tone: ticketStatusTone[ticket.status] }} />
-                        <div className="mt-1"><SlaBadge display={ticketSlaBadge(ticket.due_at, ticket.status, new Date(), ticket.is_sla_paused || ticket.sla_state === 'paused')} fallback={ticket.due_at ? `ครบกำหนด ${formatThaiDate(ticket.due_at, 'd/MM/yyyy HH:mm')}` : 'ไม่กำหนด SLA'} /></div>
+                        <div className="mt-1"><SlaBadge display={ticketSlaBadge(ticket.due_at, ticket.status, new Date(now), ticket.is_sla_paused || ticket.sla_state === 'paused')} fallback={ticket.due_at ? `ครบกำหนด ${formatThaiDate(ticket.due_at, 'd/MM/yyyy HH:mm')}` : 'ไม่กำหนด SLA'} /></div>
                       </td>
-                      <td className="px-3 py-3" data-label="ผู้แจ้ง">
-                        <p className="font-medium text-slate-700 dark:text-slate-200">{requesterName(ticket)}{ticket.requester_id === me?.profile.id ? ' (ของฉัน)' : ''}</p>
-                        <p className="mt-1 text-xs text-slate-500 dark:text-slate-400">{requesterDepartment(ticket)}</p>
-                        <div className="mt-1"><Badge variant="secondary">{sourceLabel(ticket.source_channel)}</Badge></div>
+                      <td className="ticket-person-cell px-3 py-3" data-label="ผู้แจ้ง">
+                        <p className="font-medium text-ink dark:text-ink">{requesterName(ticket)}{ticket.requester_id === me?.profile.id ? ' (ของฉัน)' : ''}</p>
+                        <div className="mt-1 flex flex-wrap items-center gap-1.5 text-xs text-ink-secondary dark:text-ink-muted">
+                          {requesterDepartment(ticket) !== '—' && <span>{requesterDepartment(ticket)}</span>}
+                          <Badge variant="secondary">{sourceLabel(ticket.source_channel)}</Badge>
+                        </div>
                       </td>
-                      <td className="px-3 py-3 text-slate-600 dark:text-slate-300" data-label="ผู้รับผิดชอบ / Outsource">
+                      <td className="ticket-person-cell px-3 py-3 text-ink-secondary dark:text-ink-muted" data-label="ผู้รับผิดชอบ / Outsource">
                         <p>{ticket.assignee?.full_name ?? ticket.assignee_name_snapshot ?? 'ยังไม่ได้มอบหมาย'}</p>
-                        <p className="mt-1 text-xs text-slate-400">{ticket.outsource_name ? `Outsource: ${ticket.outsource_name}` : 'ทีมภายใน'}</p>
+                        <p className="mt-1 text-xs text-ink-muted">{ticket.outsource_name ? `Outsource: ${ticket.outsource_name}` : 'ทีมภายใน'}</p>
                       </td>
-                      <td className="px-3 py-3 text-right">
-                        <div className="flex flex-wrap items-center justify-end gap-2"><Link to={`/tickets/${ticket.id}`} state={ticketNavigationState} className="inline-flex min-h-11 items-center whitespace-nowrap rounded-lg border border-[var(--color-border-strong)] px-3 text-sm font-semibold text-[var(--color-action)]">เปิดรายละเอียด</Link><details className="relative"><summary className="min-h-11 cursor-pointer px-3 py-3 text-sm">เพิ่มเติม</summary><div data-ui="card" className="rounded-lg border border-slate-200 bg-white p-2 dark:bg-slate-800">
-                        <RowActions
+                      <td className="ticket-actions-cell px-3 py-3 text-left">
+                        <div className="ticket-row-actions flex items-center gap-2">
+                          <Link to={`/tickets/${ticket.id}`} state={ticketNavigationState} className="inline-flex min-h-11 items-center whitespace-nowrap rounded-lg border border-[var(--color-border-strong)] px-3 text-sm font-semibold text-[var(--color-action)]">เปิดรายละเอียด</Link>
+                        <RowActionsPopover
                           recordLabel={ticket.ticket_no}
-                          iconOnly
                           actions={[
                             { kind: 'view', to: `/tickets/${ticket.id}`, state: ticketNavigationState, label: 'รายละเอียด' },
                             { kind: 'custom', icon: FileText, to: `/tickets/${ticket.id}/form`, state: ticketNavigationState, label: 'ดูแบบฟอร์ม' },
@@ -814,7 +949,7 @@ export function TicketsPage() {
                             },
                           ]}
                         />
-                        </div></details></div>
+                        </div>
                       </td>
                     </tr>
                   ))}
@@ -824,7 +959,7 @@ export function TicketsPage() {
         </div>
 
         {ticketsQuery.data && (
-          <div className="border border-t-0 border-slate-200 bg-white px-3 pb-3 dark:border-slate-700 dark:bg-slate-800">
+          <div className="mt-4 rounded-card border border-hairline bg-surface px-4 pb-4 shadow-card">
             <TablePagination page={ticketsQuery.data.pagination.page} pageSize={pageSize} totalItems={totalItems} totalPages={ticketsQuery.data.pagination.totalPages} onPageChange={table.setPage} onPageSizeChange={table.setPageSize} />
           </div>
         )}

@@ -102,8 +102,9 @@ app.route('/api/v1/settings', settingsRoute);
 app.route('/api/v1/access-systems', accessSystemsRoute);
 app.route('/api/v1/access-control-items', accessControlItemsRoute);
 app.route('/api/v1/access-requests', accessRequestsRoute);
-app.route('/api/v1/access-registry', accessRegistryRoute);
+// Match the named collection before the registry's /:id UUID route.
 app.route('/api/v1/access-registry/campaigns', accessCertificationCampaignsRoute);
+app.route('/api/v1/access-registry', accessRegistryRoute);
 app.route('/api/v1/tasks', tasksRoute);
 app.route('/api/v1/assets', assetsRoute);
 app.route('/api/v1/maintenance-plans', maintenancePlansRoute);

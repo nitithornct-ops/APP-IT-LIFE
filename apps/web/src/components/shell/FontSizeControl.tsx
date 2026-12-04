@@ -9,7 +9,7 @@ export function FontSizeControl({ mobile = false }: { mobile?: boolean }) {
       <button
         type="button"
         onClick={decreaseFontScale}
-        disabled={fontScale <= 0.9}
+        disabled={fontScale <= 0.85}
         className="flex h-11 min-h-[44px] w-11 min-w-[44px] items-center justify-center rounded-lg text-sm font-bold text-primary-700 hover:bg-primary-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary-500 dark:text-primary-300 dark:hover:bg-white/[.08]"
         aria-label="ลดขนาดตัวอักษร"
       >

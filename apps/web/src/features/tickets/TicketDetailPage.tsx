@@ -1,6 +1,6 @@
 import { DetailLink as Link } from '../../components/ui/DetailLink';
 import { zodResolver } from '@hookform/resolvers/zod';
-import { TICKET_RATING_CRITERIA, type TicketRatingCriterion } from '@itlife/shared';
+import { normalizeBangkokDateTime, toBangkokDateTimeInput, TICKET_RATING_CRITERIA, type TicketRatingCriterion } from '@itlife/shared';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { AlertTriangle, ArrowLeft, FileText, History, Paperclip, RotateCcw, Star, Ticket as TicketIcon, Wrench } from 'lucide-react';
 import { useEffect, useRef, useState } from 'react';
@@ -34,14 +34,15 @@ import { TicketSignaturePanel } from './TicketSignaturePanel';
 import { canSubmitTicketFeedback } from './ticketFeedback';
 import { LOCKED_TICKET_STATUSES, ticketPriorityTone, ticketSlaBadge, ticketStatusLabel, ticketStatusTone } from './ticketDisplay';
 import { getTicketReturnTo } from './ticketNavigation';
-import { getTicketFlowIndex, isTicketFlowInterrupted, TICKET_FLOW_STEPS, ticketNextAction, ticketWorkAction, ticketWorkStatuses } from './ticketFlow';
+import { ticketWorkAction, ticketWorkStatuses } from './ticketFlow';
+import { TicketProgress } from './TicketProgress';
 import './tickets.css';
 
 function InfoRow({ label, value }: { label: string; value: React.ReactNode }) {
   return (
     <div className="flex justify-between gap-4 py-1.5 text-sm">
-      <span className="text-slate-500 dark:text-slate-400">{label}</span>
-      <span className="text-right font-medium text-slate-800 dark:text-slate-200">{value ?? '—'}</span>
+      <span className="text-ink-secondary dark:text-ink-muted">{label}</span>
+      <span className="text-right font-medium text-ink dark:text-ink">{value ?? '—'}</span>
     </div>
   );
 }
@@ -63,13 +64,6 @@ const updateSchema = z.object({
 
 type TicketWorkUpdate = z.infer<typeof updateSchema>;
 
-function localDateTime(value: string | null | undefined): string {
-  if (!value) return '';
-  const date = new Date(value);
-  if (Number.isNaN(date.getTime())) return '';
-  return new Date(date.getTime() - date.getTimezoneOffset() * 60_000).toISOString().slice(0, 16);
-}
-
 function ticketWorkDefaults(ticket: Pick<TicketDetail, 'status' | 'assignee_id' | 'resolution' | 'root_cause' | 'outsource_vendor_id' | 'outsource_name' | 'outsource_issue_no' | 'waiting_reason' | 'waiting_owner_id' | 'waiting_follow_up_at'>): TicketWorkUpdate {
   return {
     status: ticket.status,
@@ -83,7 +77,7 @@ function ticketWorkDefaults(ticket: Pick<TicketDetail, 'status' | 'assignee_id' 
     outsourceIssueNo: ticket.outsource_issue_no ?? '',
     waitingReason: ticket.waiting_reason ?? '',
     waitingOwnerId: ticket.waiting_owner_id ?? '',
-    waitingFollowUpAt: localDateTime(ticket.waiting_follow_up_at),
+    waitingFollowUpAt: ticket.waiting_follow_up_at ? toBangkokDateTimeInput(ticket.waiting_follow_up_at) : '',
   };
 }
 
@@ -110,13 +104,14 @@ function validateTicketWorkUpdateRequirements(
 export function UpdateWorkPanel({ ticket, staff, vendors, focusOnLoad = false, canRecommend = false, canTriage = false }: { ticket: TicketDetail; staff: AssignableStaff[]; vendors: ContractVendorRef[]; focusOnLoad?: boolean; canRecommend?: boolean; canTriage?: boolean }) {
   const queryClient = useQueryClient();
   const [serverError, setServerError] = useState<string | null>(null);
+  const [serverChanged, setServerChanged] = useState(false);
   const {
     register,
     handleSubmit,
     watch,
     setValue,
     reset,
-    formState: { isSubmitting },
+    formState: { isSubmitting, dirtyFields },
   } = useForm<TicketWorkUpdate>({
     resolver: zodResolver(updateSchema),
     defaultValues: ticketWorkDefaults(ticket),
@@ -124,18 +119,21 @@ export function UpdateWorkPanel({ ticket, staff, vendors, focusOnLoad = false, c
   const selectedStatus = watch('status');
   const workStatuses = ticketWorkStatuses(ticket.status).filter(status => canTriage || ticket.status !== 'ใหม่' || (status !== 'รับเรื่องแล้ว' && status !== 'กำลังดำเนินการ'));
   const selectedAssigneeId = watch('assigneeId');
-  const lastServerDefaults = useRef('');
+  const hasDraft = Object.keys(dirtyFields).length > 0;
+  const editable = ticket.status !== 'เสร็จสิ้น' && !LOCKED_TICKET_STATUSES.includes(ticket.status);
+  const lastServerDefaults = useRef({ id: ticket.id, signature: '' });
 
   useEffect(() => {
     const defaults = ticketWorkDefaults(ticket);
     const signature = JSON.stringify([ticket.id, defaults]);
-    // Polling returns a new object every 15 seconds, even when nothing changed.
-    // Only reset when the server's saved work values actually change.
-    if (signature !== lastServerDefaults.current) {
-      reset(defaults);
-      lastServerDefaults.current = signature;
+    if (signature !== lastServerDefaults.current.signature) {
+      // Refresh untouched fields, preserving the user's draft even if another staff member saved changes.
+      const preserveDraft = hasDraft && lastServerDefaults.current.id === ticket.id;
+      reset(defaults, { keepDirtyValues: preserveDraft });
+      setServerChanged(preserveDraft);
+      lastServerDefaults.current = { id: ticket.id, signature };
     }
-  }, [reset, ticket]);
+  }, [hasDraft, reset, ticket]);
 
   useEffect(() => {
     if (!focusOnLoad) return;
@@ -148,13 +146,13 @@ export function UpdateWorkPanel({ ticket, staff, vendors, focusOnLoad = false, c
         method: 'PATCH',
         body: JSON.stringify({
           ...values,
-          assigneeId: values.assigneeId || undefined,
+          assigneeId: values.assigneeId === (ticket.assignee_id ?? '') ? undefined : values.assigneeId || null,
           minutesSpent: values.minutesSpent ? Number(values.minutesSpent) : undefined,
           // These fields are only shown for waiting statuses. Do not send the
           // empty select/date values for ordinary updates: the API accepts a
           // UUID/date here, not an empty string.
           waitingOwnerId: values.waitingOwnerId || undefined,
-          waitingFollowUpAt: values.waitingFollowUpAt || undefined,
+          waitingFollowUpAt: values.waitingFollowUpAt ? normalizeBangkokDateTime(values.waitingFollowUpAt) : undefined,
         }),
       }),
     onSuccess: (_data, values) => {
@@ -162,19 +160,26 @@ export function UpdateWorkPanel({ ticket, staff, vendors, focusOnLoad = false, c
       void queryClient.invalidateQueries({ queryKey: ['tickets', ticket.id] });
       void queryClient.invalidateQueries({ queryKey: ['tickets'] });
       setServerError(null);
+      setServerChanged(false);
     },
     onError: (error) => setServerError(error instanceof ApiError ? error.message : 'อัปเดต Ticket ไม่สำเร็จ'),
   });
+
+  // Keep a mounted draft when another person completes/closes the Ticket, without allowing a stale save.
+  if (!editable && !hasDraft) return null;
 
   return (
     <Card id="ticket-work-panel" data-testid="ticket-work-panel" className={focusOnLoad ? 'scroll-mt-4 ring-2 ring-primary-300 dark:ring-primary-700' : 'scroll-mt-4'}>
       <CardHeader>
         <p>ดำเนินการ / แก้ไข Ticket</p>
-        <p className="mt-0.5 text-xs font-normal text-slate-500 dark:text-slate-400">อัปเดตผู้รับผิดชอบ สถานะ เวลา และผลการแก้ไขจากจุดนี้</p>
+        <p className="mt-0.5 text-xs font-normal text-ink-secondary dark:text-ink-muted">อัปเดตผู้รับผิดชอบ สถานะ เวลา และผลการแก้ไขจากจุดนี้</p>
       </CardHeader>
       <CardBody>
+        {serverChanged && <p role="status" className="mb-3 rounded-life border border-amber-200 bg-amber-50 p-3 text-sm text-amber-900 dark:border-amber-800 dark:bg-amber-950 dark:text-amber-200">มีข้อมูลใหม่จากระบบ ช่องที่คุณกำลังแก้ไขยังเก็บไว้ กรุณาตรวจสอบก่อนบันทึก</p>}
+        {!editable && <p role="status" className="mb-3 text-sm text-ink-secondary">Ticket เปลี่ยนเป็น “{ticketStatusLabel[ticket.status]}” แล้ว จึงบันทึกต่อไม่ได้ ข้อความที่ยังไม่ได้ส่งยังอยู่ให้คัดลอกได้</p>}
         <form data-ui="form-grid"
           onSubmit={handleSubmit((values) => {
+            if (!editable) return;
             const requirementError = validateTicketWorkUpdateRequirements(values, ticket);
             if (requirementError) {
               setServerError(requirementError);
@@ -184,20 +189,26 @@ export function UpdateWorkPanel({ ticket, staff, vendors, focusOnLoad = false, c
               setServerError('สถานะงานเปลี่ยนแล้ว กรุณาเลือกการดำเนินการอีกครั้ง');
               return;
             }
+            if ((values.status === 'รออะไหล่' || values.status === 'รอผู้ใช้งาน') && values.waitingFollowUpAt && !normalizeBangkokDateTime(values.waitingFollowUpAt)) {
+              setServerError('วันติดตามไม่ถูกต้อง กรุณาระบุวันและเวลาไทย');
+              return;
+            }
             mutation.mutate(values);
           })}
           className="grid grid-cols-1 gap-3"
           noValidate
         >
+          <fieldset className="contents" aria-label="ข้อมูลการดำเนินงาน" disabled={mutation.isPending}>
           <div>
-            <label htmlFor="upd-status" className="mb-1 block text-xs font-semibold text-slate-600 dark:text-slate-300">
+            <label htmlFor="upd-status" className="mb-1 block text-xs font-semibold text-ink-secondary dark:text-ink-muted">
               สถานะ
             </label>
             <select
               id="upd-status"
-              className="w-full rounded-lg border border-slate-300 px-3 py-1.5 text-sm dark:border-slate-600 dark:bg-slate-900"
+              className="w-full rounded-lg border border-hairline-control px-3 py-1.5 text-sm dark:border-hairline-control dark:bg-surface-page"
               {...register('status')}
             >
+              {!workStatuses.includes(selectedStatus as TicketStatus) && <option value={selectedStatus}>{ticketStatusLabel[selectedStatus as TicketStatus]} (กำลังแก้ไข)</option>}
               {workStatuses.map((s) => (
                 <option key={s} value={s}>
                   {ticketStatusLabel[s]}
@@ -213,15 +224,16 @@ export function UpdateWorkPanel({ ticket, staff, vendors, focusOnLoad = false, c
           </div>
 
           <div>
-            <label htmlFor="upd-assignee" className="mb-1 block text-xs font-semibold text-slate-600 dark:text-slate-300">
+            <label htmlFor="upd-assignee" className="mb-1 block text-xs font-semibold text-ink-secondary dark:text-ink-muted">
               ผู้รับผิดชอบ
             </label>
             <select
               id="upd-assignee"
-              className="w-full rounded-lg border border-slate-300 px-3 py-1.5 text-sm dark:border-slate-600 dark:bg-slate-900"
+              className="w-full rounded-lg border border-hairline-control px-3 py-1.5 text-sm dark:border-hairline-control dark:bg-surface-page"
               {...register('assigneeId')}
             >
-              <option value="">— ไม่ระบุ —</option>
+              <option value="">— ไม่มีผู้รับผิดชอบ —</option>
+              {ticket.assignee_id && !staff.some((person) => person.id === ticket.assignee_id) && <option value={ticket.assignee_id}>{ticket.assignee?.full_name ?? ticket.assignee_name_snapshot ?? 'ผู้รับผิดชอบเดิม'}</option>}
               {staff.map((s) => (
                 <option key={s.id} value={s.id}>
                   {s.full_name}
@@ -240,42 +252,42 @@ export function UpdateWorkPanel({ ticket, staff, vendors, focusOnLoad = false, c
           />
 
           <div className="col-span-full">
-            <label htmlFor="upd-note" className="mb-1 block text-xs font-semibold text-slate-600 dark:text-slate-300">
+            <label htmlFor="upd-note" className="mb-1 block text-xs font-semibold text-ink-secondary dark:text-ink-muted">
               บันทึกเพิ่มเติม
             </label>
             <textarea
               id="upd-note"
               rows={2}
-              className="w-full rounded-lg border border-slate-300 px-3 py-1.5 text-sm dark:border-slate-600 dark:bg-slate-900"
+              className="w-full rounded-lg border border-hairline-control px-3 py-1.5 text-sm dark:border-hairline-control dark:bg-surface-page"
               {...register('note')}
             />
           </div>
 
           <div>
-            <label htmlFor="upd-minutes" className="mb-1 block text-xs font-semibold text-slate-600 dark:text-slate-300">
+            <label htmlFor="upd-minutes" className="mb-1 block text-xs font-semibold text-ink-secondary dark:text-ink-muted">
               เวลาที่ใช้ (นาที)
             </label>
             <input
               id="upd-minutes"
               type="number"
               min={0}
-              className="w-full rounded-lg border border-slate-300 px-3 py-1.5 text-sm dark:border-slate-600 dark:bg-slate-900"
+              className="w-full rounded-lg border border-hairline-control px-3 py-1.5 text-sm dark:border-hairline-control dark:bg-surface-page"
               {...register('minutesSpent')}
             />
           </div>
 
-          <label className="text-xs font-semibold text-slate-600 dark:text-slate-300">สาเหตุของปัญหา
-            <textarea rows={2} maxLength={500} className="mt-1 w-full rounded-lg border border-slate-300 px-3 py-2 text-sm dark:border-slate-600 dark:bg-slate-900" {...register('rootCause')} />
+          <label className="text-xs font-semibold text-ink-secondary dark:text-ink-muted">สาเหตุของปัญหา
+            <textarea rows={2} maxLength={500} className="mt-1 w-full rounded-lg border border-hairline-control px-3 py-2 text-sm dark:border-hairline-control dark:bg-surface-page" {...register('rootCause')} />
           </label>
           {selectedStatus === 'เสร็จสิ้น' && (
             <div className="col-span-full">
-              <label htmlFor="upd-resolution" className="mb-1 block text-xs font-semibold text-slate-600 dark:text-slate-300">
+              <label htmlFor="upd-resolution" className="mb-1 block text-xs font-semibold text-ink-secondary dark:text-ink-muted">
                 ผลการแก้ไข (จำเป็นก่อนส่งให้ผู้แจ้งตรวจรับ)
               </label>
               <textarea
                 id="upd-resolution"
                 rows={2}
-                className="w-full rounded-lg border border-slate-300 px-3 py-1.5 text-sm dark:border-slate-600 dark:bg-slate-900"
+                className="w-full rounded-lg border border-hairline-control px-3 py-1.5 text-sm dark:border-hairline-control dark:bg-surface-page"
                 {...register('resolution')}
               />
             </div>
@@ -284,26 +296,26 @@ export function UpdateWorkPanel({ ticket, staff, vendors, focusOnLoad = false, c
           {selectedStatus === 'ส่งต่อ Outsource' && (
             <>
               <div>
-                <label htmlFor="upd-outsource-vendor" className="mb-1 block text-xs font-semibold text-slate-600 dark:text-slate-300">เลือกจากทะเบียน Vendor</label>
-                <select id="upd-outsource-vendor" className="w-full rounded-lg border border-slate-300 px-3 py-1.5 text-sm dark:border-slate-600 dark:bg-slate-900" {...register('outsourceVendorId')}><option value="">— ระบุชื่อเอง —</option>{vendors.filter((vendor) => vendor.status === 'Active').map((vendor) => <option key={vendor.id} value={vendor.id}>{vendor.vendor_code} — {vendor.name}</option>)}</select>
+                <label htmlFor="upd-outsource-vendor" className="mb-1 block text-xs font-semibold text-ink-secondary dark:text-ink-muted">เลือกจากทะเบียน Vendor</label>
+                <select id="upd-outsource-vendor" className="w-full rounded-lg border border-hairline-control px-3 py-1.5 text-sm dark:border-hairline-control dark:bg-surface-page" {...register('outsourceVendorId')}><option value="">— ระบุชื่อเอง —</option>{vendors.filter((vendor) => vendor.status === 'Active').map((vendor) => <option key={vendor.id} value={vendor.id}>{vendor.vendor_code} — {vendor.name}</option>)}</select>
               </div>
               <div>
-                <label htmlFor="upd-outsource-name" className="mb-1 block text-xs font-semibold text-slate-600 dark:text-slate-300">
+                <label htmlFor="upd-outsource-name" className="mb-1 block text-xs font-semibold text-ink-secondary dark:text-ink-muted">
                   ชื่อผู้ให้บริการภายนอก (กรณีไม่มีในทะเบียน)
                 </label>
                 <input
                   id="upd-outsource-name"
-                  className="w-full rounded-lg border border-slate-300 px-3 py-1.5 text-sm dark:border-slate-600 dark:bg-slate-900"
+                  className="w-full rounded-lg border border-hairline-control px-3 py-1.5 text-sm dark:border-hairline-control dark:bg-surface-page"
                   {...register('outsourceName')}
                 />
               </div>
               <div>
-                <label htmlFor="upd-outsource-issue" className="mb-1 block text-xs font-semibold text-slate-600 dark:text-slate-300">
+                <label htmlFor="upd-outsource-issue" className="mb-1 block text-xs font-semibold text-ink-secondary dark:text-ink-muted">
                   เลขแจ้งปัญหา (ถ้ามี)
                 </label>
                 <input
                   id="upd-outsource-issue"
-                  className="w-full rounded-lg border border-slate-300 px-3 py-1.5 text-sm dark:border-slate-600 dark:bg-slate-900"
+                  className="w-full rounded-lg border border-hairline-control px-3 py-1.5 text-sm dark:border-hairline-control dark:bg-surface-page"
                   {...register('outsourceIssueNo')}
                 />
               </div>
@@ -313,21 +325,21 @@ export function UpdateWorkPanel({ ticket, staff, vendors, focusOnLoad = false, c
           {(selectedStatus === 'รออะไหล่' || selectedStatus === 'รอผู้ใช้งาน') && (
             <div className="col-span-full rounded-lg border border-amber-200 bg-amber-50/60 p-3 dark:border-amber-800 dark:bg-amber-950/20">
               <p className="mb-2 text-xs font-bold text-amber-900 dark:text-amber-200">ข้อมูลการพัก SLA</p>
-              <div data-ui="form-grid" className="grid gap-3 sm:grid-cols-2">
-                <label className="sm:col-span-2 text-xs font-semibold text-slate-700 dark:text-slate-200">
+              <div data-ui="form-grid" className="grid gap-3">
+                <label className="text-xs font-semibold text-ink dark:text-ink">
                   รออะไร <span className="text-red-600">*</span>
-                  <textarea rows={2} maxLength={1000} className="mt-1 w-full rounded-lg border border-slate-300 px-3 py-1.5 text-sm dark:border-slate-600 dark:bg-slate-900" {...register('waitingReason')} />
+                  <textarea rows={2} maxLength={1000} className="mt-1 w-full rounded-lg border border-hairline-control px-3 py-1.5 text-sm dark:border-hairline-control dark:bg-surface-page" {...register('waitingReason')} />
                 </label>
-                <label className="text-xs font-semibold text-slate-700 dark:text-slate-200">
+                <label className="text-xs font-semibold text-ink dark:text-ink">
                   ผู้ติดตาม <span className="text-red-600">*</span>
-                  <select className="mt-1 w-full rounded-lg border border-slate-300 px-3 py-1.5 text-sm dark:border-slate-600 dark:bg-slate-900" {...register('waitingOwnerId')}>
+                  <select className="mt-1 w-full rounded-lg border border-hairline-control px-3 py-1.5 text-sm dark:border-hairline-control dark:bg-surface-page" {...register('waitingOwnerId')}>
                     <option value="">— เลือกผู้ติดตาม —</option>
                     {staff.map((member) => <option key={member.id} value={member.id}>{member.full_name}</option>)}
                   </select>
                 </label>
-                <label className="text-xs font-semibold text-slate-700 dark:text-slate-200">
-                  วันติดตาม <span className="text-red-600">*</span>
-                  <input type="datetime-local" className="mt-1 w-full rounded-lg border border-slate-300 px-3 py-1.5 text-sm dark:border-slate-600 dark:bg-slate-900" {...register('waitingFollowUpAt')} />
+                <label className="text-xs font-semibold text-ink dark:text-ink">
+                  วันติดตาม (เวลาไทย) <span className="text-red-600">*</span>
+                  <input type="datetime-local" className="mt-1 w-full rounded-lg border border-hairline-control px-3 py-1.5 text-sm dark:border-hairline-control dark:bg-surface-page" {...register('waitingFollowUpAt')} />
                 </label>
               </div>
             </div>
@@ -340,10 +352,11 @@ export function UpdateWorkPanel({ ticket, staff, vendors, focusOnLoad = false, c
           {serverError && <p className="col-span-full text-xs text-red-600">{serverError}</p>}
 
           <div className="col-span-full">
-            <Button type="submit" size="sm" isLoading={isSubmitting || mutation.isPending}>
+            <Button type="submit" size="sm" disabled={!editable} isLoading={isSubmitting || mutation.isPending}>
               บันทึก
             </Button>
           </div>
+          </fieldset>
         </form>
       </CardBody>
     </Card>
@@ -378,12 +391,12 @@ function ReopenButton({ ticketId }: { ticketId: string }) {
   }
 
   return (
-    <div className="flex flex-col gap-2 rounded-lg border border-slate-200 p-3 dark:border-slate-700">
+    <div className="flex flex-col gap-2 rounded-lg border border-hairline p-3 dark:border-hairline">
       <input
         placeholder="เหตุผลการเปิดงานซ้ำ"
         value={reason}
         onChange={(e) => setReason(e.target.value)}
-        className="rounded-lg border border-slate-300 px-3 py-1.5 text-sm dark:border-slate-600 dark:bg-slate-900"
+        className="rounded-lg border border-hairline-control px-3 py-1.5 text-sm dark:border-hairline-control dark:bg-surface-page"
       />
       <div className="flex gap-2">
         <Button size="sm" disabled={!reason.trim()} isLoading={mutation.isPending} onClick={() => mutation.mutate()}>
@@ -414,7 +427,7 @@ function EscalateIncidentPanel({ ticket }: { ticket: TicketDetail }) {
     },
     onError: (error) => setServerError(error instanceof ApiError ? error.message : 'ยกระดับเป็น Incident ไม่สำเร็จ'),
   });
-  const fieldClass = 'w-full rounded-lg border border-slate-300 px-3 py-1.5 text-sm dark:border-slate-600 dark:bg-slate-900';
+  const fieldClass = 'w-full rounded-lg border border-hairline-control px-3 py-1.5 text-sm dark:border-hairline-control dark:bg-surface-page';
   return (
     <Card>
       <CardHeader>ยกระดับเป็น Incident</CardHeader>
@@ -481,7 +494,7 @@ export function TicketDetailPage() {
     return <LoadingState label="กำลังโหลดรายละเอียด Ticket..." />;
   }
 
-  if (ticketQuery.isError) {
+  if (ticketQuery.isError && !ticketQuery.data) {
     return <QueryError title="โหลดรายละเอียด Ticket ไม่สำเร็จ" error={ticketQuery.error} onRetry={() => void ticketQuery.refetch()} isRetrying={ticketQuery.isFetching} />;
   }
 
@@ -491,7 +504,7 @@ export function TicketDetailPage() {
         icon={<TicketIcon className="h-10 w-10" aria-hidden="true" />}
         title="ไม่พบ Ticket นี้"
         description="Ticket อาจไม่มีอยู่แล้ว หรือบัญชีของคุณไม่มีสิทธิ์เข้าถึง"
-        action={<Link to={returnTo} className="inline-flex min-h-11 items-center rounded-lg border border-slate-300 px-3 text-sm font-semibold text-primary-700 dark:border-slate-600 dark:text-primary-300">กลับไปรายการ Ticket</Link>}
+        action={<Link to={returnTo} className="inline-flex min-h-11 items-center rounded-lg border border-hairline-control px-3 text-sm font-semibold text-primary-700 dark:border-hairline-control dark:text-primary-300">กลับไปรายการ Ticket</Link>}
       />
     );
   }
@@ -525,6 +538,7 @@ export function TicketDetailPage() {
 
   return (
     <div className="ticket-detail-workspace flex min-w-0 flex-col gap-4">
+      {ticketQuery.isError && <QueryError title="อัปเดตข้อมูล Ticket ไม่สำเร็จ แสดงข้อมูลล่าสุดที่โหลดได้" error={ticketQuery.error} onRetry={() => void ticketQuery.refetch()} isRetrying={ticketQuery.isFetching} />}
       <PageHeader
         eyebrow={`Ticket / ${ticket.ticket_no}`}
         title={<span className="inline-flex items-center gap-2">{ticket.title}{ticket.is_security && <AlertTriangle className="h-5 w-5 text-danger-700" aria-label="Security" />}</span>}
@@ -536,28 +550,21 @@ export function TicketDetailPage() {
           <SlaBadge display={ticketSlaBadge(ticket.due_at, ticket.status, new Date(), ticket.is_sla_paused || ticket.sla_state === 'paused')} fallback={ticket.due_at ? `ครบกำหนด ${formatThaiDate(ticket.due_at, 'd MMM yyyy HH:mm')}` : 'ไม่กำหนด SLA'} />
         </>}
         secondaryActions={<>
-          <Link to={returnTo} className="inline-flex min-h-11 items-center justify-center gap-2 rounded-lg border border-slate-300 bg-white px-3 text-sm font-semibold text-primary-700 hover:bg-primary-50 dark:border-slate-600 dark:bg-slate-800 dark:text-primary-300">
+          {!(location.state as { backgroundLocation?: unknown } | null)?.backgroundLocation && <Link to={returnTo} className="inline-flex min-h-11 items-center justify-center gap-2 rounded-lg border border-hairline-control bg-surface px-3 text-sm font-semibold text-primary-700 hover:bg-primary-50 dark:border-hairline-control dark:bg-surface dark:text-primary-300">
             <ArrowLeft className="h-4 w-4" aria-hidden="true" />กลับไปรายการ
-          </Link>
-          <Link to={`/tickets/${ticket.id}/form`} state={{ ticketReturnTo: returnTo }} className="inline-flex min-h-11 items-center justify-center gap-2 rounded-lg border border-slate-300 bg-white px-3 text-sm font-semibold text-primary-700 hover:bg-primary-50 dark:border-slate-600 dark:bg-slate-800 dark:text-primary-300">
+          </Link>}
+          <Link to={`/tickets/${ticket.id}/form`} state={{ ticketReturnTo: returnTo }} className="inline-flex min-h-11 items-center justify-center gap-2 rounded-lg border border-hairline-control bg-surface px-3 text-sm font-semibold text-primary-700 hover:bg-primary-50 dark:border-hairline-control dark:bg-surface dark:text-primary-300">
             <FileText className="h-4 w-4" aria-hidden="true" />ดูแบบฟอร์ม
           </Link>
         </>}
         primaryAction={canReopen ? <ReopenButton ticketId={ticket.id} /> : undefined}
       />
 
-      <section data-ui="card" aria-label="ความคืบหน้าการแจ้งซ่อม" className="rounded-xl border border-slate-200 bg-white p-4 dark:border-slate-700 dark:bg-slate-800">
-        <ol className="grid grid-cols-2 gap-2 sm:grid-cols-5">
-          {TICKET_FLOW_STEPS.map((step, index) => <li key={step.label} aria-current={!isTicketFlowInterrupted(ticket.status) && index === getTicketFlowIndex(ticket.status, ticket.worklogs) ? 'step' : undefined} className={`rounded-lg px-3 py-2 text-sm ${index <= getTicketFlowIndex(ticket.status, ticket.worklogs) ? 'bg-primary-50 text-primary-800 dark:bg-primary-950 dark:text-primary-200' : 'bg-slate-50 text-slate-500 dark:bg-slate-900'}`}><span className="font-semibold">{index + 1}. {step.label}</span></li>)}
-        </ol>
-        <p className="mt-3 font-semibold text-slate-800 dark:text-slate-100">{ticketNextAction(ticket.status)}</p>
-        <p className="mt-1 text-sm text-slate-500">ผู้รับผิดชอบ: {ticket.assignee?.full_name ?? ticket.assignee_name_snapshot ?? 'รอมอบหมาย'} · กำหนดแก้ไข: {ticket.due_at ? formatThaiDate(ticket.due_at, 'd MMM yyyy HH:mm') : 'ยังไม่กำหนด'}</p>
-        {ticket.waiting_reason && <p className="mt-2 text-sm text-amber-700 dark:text-amber-300">{ticket.waiting_reason}{ticket.waiting_follow_up_at ? ` · ติดตาม ${formatThaiDate(ticket.waiting_follow_up_at, 'd MMM yyyy HH:mm')}` : ''}</p>}
-      </section>
+      <TicketProgress key={ticket.id} ticket={ticket} />
       <Card>
         <CardHeader>รายละเอียด</CardHeader>
         <CardBody>
-          <p className="whitespace-pre-wrap break-words text-sm text-slate-700 dark:text-slate-200">{ticket.description}</p>
+          <p className="whitespace-pre-wrap break-words text-sm text-ink dark:text-ink">{ticket.description}</p>
           {ticket.resolution && (
             <div className="mt-3 rounded-lg bg-emerald-50 p-3 text-sm text-emerald-800 dark:bg-emerald-900/30 dark:text-emerald-200">
               <strong>ผลการแก้ไข:</strong> {ticket.resolution}
@@ -597,12 +604,12 @@ export function TicketDetailPage() {
       <DetailLayout
         asideFirstOnMobile={canUpdateWork}
         aside={<>
-          {canUpdateWork && <UpdateWorkPanel ticket={ticket} staff={staffQuery.data ?? []} vendors={vendorOptionsQuery.data ?? []} focusOnLoad={focusOnWork} canRecommend={canRecommendTechnician} canTriage={hasPermission('ticket.triage')} />}
+          {canManage && <UpdateWorkPanel key={ticket.id} ticket={ticket} staff={staffQuery.data ?? []} vendors={vendorOptionsQuery.data ?? []} focusOnLoad={focusOnWork} canRecommend={canRecommendTechnician} canTriage={hasPermission('ticket.triage')} />}
           {/* ทางลัดไปจอมือถือหน้างาน — บันทึกผล ตัดอะไหล่ และแนบรูปในหน้าเดียวโดยไม่ต้องสลับหลายหน้า */}
           {canUpdateWork && (
             <Link
               to={`/field/tickets/${ticket.id}/close`}
-              className="flex min-h-11 items-center justify-center gap-2 rounded-[7px] border border-slate-300 bg-white px-4 text-[13.5px] font-semibold text-slate-700 hover:border-primary-300 hover:bg-primary-50 dark:border-slate-600 dark:bg-slate-800 dark:text-slate-200"
+              className="flex min-h-11 items-center justify-center gap-2 rounded-[7px] border border-hairline-control bg-surface px-4 text-[13.5px] font-semibold text-ink hover:border-primary-300 hover:bg-primary-50 dark:border-hairline-control dark:bg-surface dark:text-ink"
             >
               <Wrench className="h-4 w-4" aria-hidden="true" />ปิดงานหน้างาน (มือถือ)
             </Link>
@@ -645,23 +652,23 @@ export function TicketDetailPage() {
             <CardHeader><span className="flex items-center gap-2"><History className="h-4 w-4" aria-hidden="true" />ประวัติการดำเนินงาน</span></CardHeader>
             <CardBody>
               {timelineLogs.length === 0 ? (
-                <p className="rounded-lg border border-dashed border-slate-200 px-3 py-6 text-center text-xs text-slate-500 dark:border-slate-700 dark:text-slate-400">
+                <p className="rounded-lg border border-dashed border-hairline px-3 py-6 text-center text-xs text-ink-secondary dark:border-hairline dark:text-ink-muted">
                   ยังไม่มีบันทึกการดำเนินงาน
                 </p>
               ) : (
                 <ol className="flex flex-col gap-3">
                   {timelineLogs.map((w) => (
-                    <li key={w.id} className="border-l-2 border-slate-200 pl-3 text-sm dark:border-slate-700">
-                      <p className="font-semibold text-slate-800 dark:text-slate-200">
+                    <li key={w.id} className="border-l-2 border-hairline pl-3 text-sm dark:border-hairline">
+                      <p className="font-semibold text-ink dark:text-ink">
                         {w.action}
                         {w.status_from && w.status_to && w.status_from !== w.status_to && (
-                          <span className="ml-1 font-normal text-slate-400">
+                          <span className="ml-1 font-normal text-ink-muted">
                             ({ticketStatusLabel[w.status_from]} → {ticketStatusLabel[w.status_to]})
                           </span>
                         )}
                       </p>
-                      {w.detail && <p className="text-slate-600 dark:text-slate-300">{w.detail}</p>}
-                      <p className="text-xs text-slate-400">
+                      {w.detail && <p className="text-ink-secondary dark:text-ink-muted">{w.detail}</p>}
+                      <p className="text-xs text-ink-muted">
                         {w.actor?.full_name ?? w.actor_label ?? '—'} · {formatThaiDate(w.created_at, 'd MMM yyyy HH:mm')}
                         {w.minutes_spent ? ` · ${w.minutes_spent} นาที` : ''}
                       </p>
@@ -696,14 +703,14 @@ export function TicketDetailPage() {
                       href={attachment.signed_url ?? undefined}
                       target="_blank"
                       rel="noreferrer"
-                      className={`overflow-hidden rounded-lg border border-slate-200 bg-white transition hover:border-primary-300 hover:bg-primary-50 dark:border-slate-700 dark:bg-slate-900 ${attachment.signed_url ? '' : 'pointer-events-none opacity-60'}`}
+                      className={`overflow-hidden rounded-lg border border-hairline bg-surface transition hover:border-primary-300 hover:bg-primary-50 dark:border-hairline dark:bg-surface-page ${attachment.signed_url ? '' : 'pointer-events-none opacity-60'}`}
                     >
                       {attachment.mime_type.startsWith('image/') && attachment.signed_url && (
                         <img src={attachment.signed_url} alt={attachment.original_filename} className="h-36 w-full object-cover" />
                       )}
                       <div className="p-3">
                         <p className="truncate text-sm font-semibold text-primary-700 dark:text-primary-300">{attachment.original_filename}</p>
-                        <p className="mt-1 text-xs text-slate-400">{(attachment.size_bytes / (1024 * 1024)).toFixed(1)} MB{attachment.uploader_label ? ` · ${attachment.uploader_label}` : ''}</p>
+                        <p className="mt-1 text-xs text-ink-muted">{(attachment.size_bytes / (1024 * 1024)).toFixed(1)} MB{attachment.uploader_label ? ` · ${attachment.uploader_label}` : ''}</p>
                       </div>
                     </a>
                   ))}
@@ -720,7 +727,7 @@ export function TicketDetailPage() {
             <Card>
               <CardHeader>ปัญหาที่เกิดซ้ำ / Problem ที่เชื่อมโยง</CardHeader>
               <CardBody className="space-y-2">
-                {ticket.related_problems?.map((problem) => <Link key={problem.id} to={`/problems/${problem.id}`} className="block rounded-lg border border-slate-200 p-3 hover:border-primary-300 dark:border-slate-700"><p className="text-xs font-mono text-primary-700 dark:text-primary-300">{problem.problem_number}</p><p className="mt-1 text-sm font-semibold">{problem.title}</p><p className="mt-1 text-xs text-slate-500">สถานะ {problem.status}</p></Link>)}
+                {ticket.related_problems?.map((problem) => <Link key={problem.id} to={`/problems/${problem.id}`} className="block rounded-lg border border-hairline p-3 hover:border-primary-300 dark:border-hairline"><p className="text-xs font-mono text-primary-700 dark:text-primary-300">{problem.problem_number}</p><p className="mt-1 text-sm font-semibold">{problem.title}</p><p className="mt-1 text-xs text-ink-secondary">สถานะ {problem.status}</p></Link>)}
               </CardBody>
             </Card>
           )}
@@ -732,7 +739,7 @@ export function TicketDetailPage() {
                   <div className="rounded-lg border border-dashed border-primary-200 bg-primary-50/50 p-3 dark:border-primary-800 dark:bg-primary-950/20">
                     <p className="text-xs font-semibold text-primary-800 dark:text-primary-200">ผูก Ticket กับรอบ PM ที่พบปัญหา</p>
                     <div className="mt-2 flex flex-wrap gap-2">
-                      <select aria-label="เลือกรอบ PM ที่จะผูก" value={pmToLink} onChange={(event) => setPmToLink(event.target.value)} className="min-h-10 min-w-[220px] flex-1 rounded-lg border border-slate-300 bg-white px-3 text-sm dark:border-slate-600 dark:bg-slate-900">
+                      <select aria-label="เลือกรอบ PM ที่จะผูก" value={pmToLink} onChange={(event) => setPmToLink(event.target.value)} className="min-h-10 min-w-[220px] flex-1 rounded-lg border border-hairline-control bg-surface px-3 text-sm dark:border-hairline-control dark:bg-surface-page">
                         <option value="">เลือกรอบ PM</option>
                         {ticket.related_pm?.filter((pm) => !ticket.related_pm_links?.some((link) => link.maintenance_plan_id === pm.id)).map((pm) => <option key={pm.id} value={pm.id}>{formatThaiDate(pm.plan_date, 'd MMM yyyy')} · {pm.status}</option>)}
                       </select>
@@ -746,7 +753,7 @@ export function TicketDetailPage() {
                     {ticket.related_pm_links?.map((link) => <div key={link.maintenance_plan_id} className="flex items-center justify-between gap-2 text-sm"><span>{link.maintenance_plan ? `${formatThaiDate(link.maintenance_plan.plan_date, 'd MMM yyyy')} · ${link.maintenance_plan.status} · ${link.maintenance_plan.result || 'ยังไม่มีผลตรวจ'}` : link.maintenance_plan_id}</span>{canLinkPm && <Button size="sm" variant="ghost" disabled={pmLinkMutation.isPending} onClick={() => pmLinkMutation.mutate({ ticketId: ticket.id, planId: link.maintenance_plan_id, method: 'DELETE' })}>ยกเลิกการผูก</Button>}</div>)}
                   </div>
                 )}
-                {ticket.related_pm?.slice(0, 5).map((pm) => <div key={pm.id} className="rounded-lg border border-slate-200 p-3 text-sm dark:border-slate-700"><p className="font-semibold">{formatThaiDate(pm.plan_date, 'd MMM yyyy')} · {pm.status}</p><p className="mt-1 text-xs text-slate-500">ผลตรวจ: {pm.result || 'ยังไม่มีผลตรวจ'}{pm.actual_date ? ` · ทำเมื่อ ${formatThaiDate(pm.actual_date, 'd MMM yyyy')}` : ''}</p></div>)}
+                {ticket.related_pm?.slice(0, 5).map((pm) => <div key={pm.id} className="rounded-lg border border-hairline p-3 text-sm dark:border-hairline"><p className="font-semibold">{formatThaiDate(pm.plan_date, 'd MMM yyyy')} · {pm.status}</p><p className="mt-1 text-xs text-ink-secondary">ผลตรวจ: {pm.result || 'ยังไม่มีผลตรวจ'}{pm.actual_date ? ` · ทำเมื่อ ${formatThaiDate(pm.actual_date, 'd MMM yyyy')}` : ''}</p></div>)}
               </CardBody>
             </Card>
           )}
@@ -754,7 +761,7 @@ export function TicketDetailPage() {
             <Card>
               <CardHeader>ประวัติ SLA แยกตามรอบ</CardHeader>
               <CardBody className="space-y-2">
-                {ticket.sla_rounds?.map((round) => <div key={round.id} className="flex flex-wrap items-center justify-between gap-2 rounded-lg bg-slate-50 px-3 py-2 text-xs dark:bg-slate-900/50"><span className="font-semibold">รอบที่ {round.round_no} · {round.status}</span><span className="text-slate-500">พัก {round.paused_minutes} นาที · {round.resolution_sla_met === null ? 'ยังไม่สรุปผล' : round.resolution_sla_met ? 'ไม่เกิน SLA' : 'เกิน SLA'}</span></div>)}
+                {ticket.sla_rounds?.map((round) => <div key={round.id} className="flex flex-wrap items-center justify-between gap-2 rounded-lg bg-surface-header px-3 py-2 text-xs dark:bg-surface-page/50"><span className="font-semibold">รอบที่ {round.round_no} · {round.status}</span><span className="text-ink-secondary">พัก {round.paused_minutes} นาที · {round.resolution_sla_met === null ? 'ยังไม่สรุปผล' : round.resolution_sla_met ? 'ไม่เกิน SLA' : 'เกิน SLA'}</span></div>)}
               </CardBody>
             </Card>
           )}
@@ -764,21 +771,21 @@ export function TicketDetailPage() {
               <CardHeader>ผลประเมินการบริการ</CardHeader>
               <CardBody>
                 <p className="flex items-center gap-2 text-amber-500">
-                  <span className="flex gap-0.5" aria-label={`${ticket.rating} จาก 5 คะแนน`}>{Array.from({ length: 5 }, (_, index) => <Star key={index} className={`h-4 w-4 ${index < ticket.rating! ? 'fill-current' : 'text-slate-200 dark:text-slate-700'}`} />)}</span>
-                  <strong className="text-sm text-slate-700 dark:text-slate-200">คะแนนรวม {ticket.rating}/5</strong>
+                  <span className="flex gap-0.5" aria-label={`${ticket.rating} จาก 5 คะแนน`}>{Array.from({ length: 5 }, (_, index) => <Star key={index} className={`h-4 w-4 ${index < ticket.rating! ? 'fill-current' : 'text-ink-muted dark:text-ink'}`} />)}</span>
+                  <strong className="text-sm text-ink dark:text-ink">คะแนนรวม {ticket.rating}/5</strong>
                 </p>
                 {ratingBreakdown.length > 0 && (
                   <dl className="mt-3 grid gap-2 sm:grid-cols-2">
                     {ratingBreakdown.map((criterion) => (
-                      <div key={criterion.key} className="flex items-center justify-between gap-3 rounded-lg bg-slate-50 px-3 py-2 text-sm dark:bg-slate-900/50">
-                        <dt className="text-slate-600 dark:text-slate-300">{criterion.label}</dt>
+                      <div key={criterion.key} className="flex items-center justify-between gap-3 rounded-lg bg-surface-header px-3 py-2 text-sm dark:bg-surface-page/50">
+                        <dt className="text-ink-secondary dark:text-ink-muted">{criterion.label}</dt>
                         <dd className="font-extrabold text-amber-600">{criterion.score}/5</dd>
                       </div>
                     ))}
                   </dl>
                 )}
-                {ticket.feedback && <p className="mt-1 text-sm text-slate-600 dark:text-slate-300">{ticket.feedback}</p>}
-                {ticket.feedback_at && <p className="mt-2 text-xs text-slate-400">ประเมินเมื่อ {formatThaiDate(ticket.feedback_at, 'd MMM yyyy HH:mm')}</p>}
+                {ticket.feedback && <p className="mt-1 text-sm text-ink-secondary dark:text-ink-muted">{ticket.feedback}</p>}
+                {ticket.feedback_at && <p className="mt-2 text-xs text-ink-muted">ประเมินเมื่อ {formatThaiDate(ticket.feedback_at, 'd MMM yyyy HH:mm')}</p>}
               </CardBody>
             </Card>
           )}

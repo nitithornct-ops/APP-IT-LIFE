@@ -1,0 +1,81 @@
+.employees-page { container: employees / inline-size; }
+
+.employees-overview {
+  display: grid;
+  grid-template-columns: repeat(5, minmax(0, 1fr));
+  align-items: stretch;
+  gap: 12px;
+}
+
+.employees-overview > [data-ui='stat'] { min-height: 80px; gap: 10px; padding: 12px 14px; border-radius: 16px; }
+.employees-overview [data-ui='kpi-value'] { font-size: 1.625rem; line-height: 1.3; }
+.employees-overview [data-ui='kpi-icon'] { width: 32px; min-width: 32px; height: 32px; border-radius: 10px; }
+.employees-register-note { display: flex; align-items: center; gap: 8px; padding-inline: 4px; color: var(--color-text-secondary); font-size: var(--ui-note-size); }
+
+.employees-filter-bar { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; }
+.employees-filter-fields { display: grid; flex: 1 1 700px; grid-template-columns: minmax(180px, 1.4fr) minmax(130px, 0.8fr) minmax(160px, 1fr) minmax(160px, 1fr); gap: 8px; min-width: 0; }
+.employees-filter-fields > :is(label, select) { width: 100%; min-width: 0; max-width: none; }
+.employees-filter-fields :is(input, select) { height: var(--ui-control-height); min-height: var(--ui-control-height); }
+.employees-filter-fields input[type='search'] { padding-left: 36px; }
+.employees-filter-actions { align-items: center; margin-left: auto; }
+.employees-filter-actions > span { min-height: var(--ui-control-height); }
+
+.employees-register .employees-table-container { border: 0; box-shadow: none; }
+.employees-list-table .employee-code-column { width: 8%; }
+.employees-list-table .employee-name-column { width: 17%; }
+.employees-list-table .employee-position-column { width: 8%; }
+.employees-list-table .employee-department-column { width: 9%; }
+.employees-list-table .employee-account-column { width: 14%; }
+.employees-list-table .employee-ownership-column { width: 11%; }
+.employees-list-table .employee-count-column { width: 6%; }
+.employees-list-table .employee-status-column { width: 10%; }
+.employees-list-table .employee-actions-column { width: 17%; }
+.employees-list-table > tbody > tr > td:last-child > .data-table-cell-content { display: flex; align-items: center; justify-content: flex-start; gap: 4px; }
+.employees-table-container[data-fit-columns='true'] .employees-list-table [data-ui='row-actions'] { width: auto; flex-shrink: 0; flex-wrap: nowrap; gap: 4px; }
+
+@container employees (min-width: 901px) {
+  .employees-register .employees-table-container[data-fit-columns='true'] table.employees-list-table > :is(thead, tbody) > tr > :is(th, td) { padding-inline: 6px; }
+}
+
+@container employees (max-width: 1000px) {
+  .employees-filter-fields { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+}
+
+@container employees (max-width: 900px) {
+  /* Give the total its own summary row, with the four related metrics below. */
+  .employees-overview { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .employees-overview > :first-child { grid-column: 1 / -1; }
+
+  .employees-table-container > [data-ui='table-viewport'] { overflow: visible; max-height: none; }
+  .employees-table-container table.employees-list-table { display: block; min-width: 0; }
+  .employees-list-table > thead { display: none; }
+  .employees-list-table > tbody { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; padding-block: 8px; }
+  .employees-list-table > tbody > tr { display: block; min-width: 0; padding: 4px 12px; border: 1px solid var(--color-border); border-radius: 16px; }
+  .employees-table-container[data-fit-columns='true'] table.employees-list-table > tbody > tr > td {
+    display: grid;
+    position: static;
+    width: 100%;
+    min-width: 0;
+    max-width: none;
+    height: auto;
+    grid-template-columns: minmax(84px, 32%) minmax(0, 1fr);
+    gap: 10px;
+    padding: 9px 0;
+    text-align: left;
+  }
+  .employees-list-table > tbody > tr > td[data-label]::before { content: attr(data-label); color: var(--color-text-secondary); font-size: var(--ui-note-size); font-weight: 600; }
+  .employees-list-table .data-table-cell-content { grid-column: 2; }
+  .employees-table-container[data-fit-columns='true'] table.employees-list-table > tbody > tr > td:not([data-label]),
+  .employees-table-container[data-fit-columns='true'] table.employees-list-table > tbody > tr > td:has([data-ui='row-actions']) { display: block; }
+  .employees-list-table > tbody > tr > td:has([data-ui='row-actions'])::before { display: none; }
+}
+
+@container employees (max-width: 740px) {
+  .employees-list-table > tbody { grid-template-columns: minmax(0, 1fr); }
+}
+
+@container employees (max-width: 600px) {
+  .employees-filter-fields { grid-template-columns: minmax(0, 1fr); }
+  .employees-overview { gap: 8px; }
+  .employees-overview > [data-ui='stat'] { min-height: 76px; gap: 8px; padding: 12px; }
+}

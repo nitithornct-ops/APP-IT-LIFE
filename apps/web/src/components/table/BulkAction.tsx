@@ -22,8 +22,8 @@ export interface BulkResult<T = { id: string }> {
 }
 
 /** หน้าตาของช่องกรอกในแผงนี้ — รวมไว้จุดเดียวเพื่อให้ทุกโมดูลเหมือนกัน */
-export const bulkFieldClass = 'mt-1 h-10 w-full rounded-lg border border-slate-300 bg-white px-3 text-sm dark:border-slate-600 dark:bg-slate-900 dark:text-white';
-export const bulkTextareaClass = 'mt-1 w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm dark:border-slate-600 dark:bg-slate-900 dark:text-white';
+export const bulkFieldClass = 'mt-1 h-10 w-full rounded-lg border border-hairline-control bg-surface px-3 text-sm dark:border-hairline-control dark:bg-surface-page dark:text-white';
+export const bulkTextareaClass = 'mt-1 w-full rounded-lg border border-hairline-control bg-surface px-3 py-2 text-sm dark:border-hairline-control dark:bg-surface-page dark:text-white';
 
 interface BulkActionModalProps {
   /** จำนวนรายการที่เลือกไว้ ใช้ประกอบหัวเรื่องให้ผู้ใช้เห็นชัดว่ากำลังจะกระทบกี่รายการ */
@@ -33,10 +33,13 @@ interface BulkActionModalProps {
   error: string | null;
   onClose: () => void;
   onSubmit: () => void;
+  submitDisabled?: boolean;
+  submitLabel?: string;
+  destructive?: boolean;
   children: ReactNode;
 }
 
-export function BulkActionModal({ count, itemLabel, isPending, error, onClose, onSubmit, children }: BulkActionModalProps) {
+export function BulkActionModal({ count, itemLabel, isPending, error, onClose, onSubmit, submitDisabled = false, submitLabel = 'ดำเนินการ', destructive = false, children }: BulkActionModalProps) {
   return (
     <FormModal
       title={`ดำเนินการ ${count.toLocaleString('th-TH')} ${itemLabel}`}
@@ -51,7 +54,7 @@ export function BulkActionModal({ count, itemLabel, isPending, error, onClose, o
 
         <div className="flex justify-end gap-2">
           <Button type="button" variant="outline" disabled={isPending} onClick={onClose}>ยกเลิก</Button>
-          <Button type="button" isLoading={isPending} onClick={onSubmit}>ดำเนินการ</Button>
+          <Button type="button" variant={destructive ? 'danger' : 'primary'} isLoading={isPending} disabled={submitDisabled} onClick={onSubmit}>{submitLabel}</Button>
         </div>
       </div>
     </FormModal>
@@ -64,10 +67,10 @@ export function BulkActionModal({ count, itemLabel, isPending, error, onClose, o
  */
 export function BulkResultSummary({ result, itemLabel, onDismiss }: { result: BulkResult<unknown>; itemLabel: string; onDismiss: () => void }) {
   return (
-    <div className="rounded-xl border border-slate-200 bg-white p-4 text-sm dark:border-slate-700 dark:bg-slate-800" role="status">
+    <div className="rounded-xl border border-hairline bg-surface p-4 text-sm dark:border-hairline dark:bg-surface" role="status">
       <div className="flex items-start justify-between gap-3">
         <div>
-          <p className="font-bold text-slate-800 dark:text-slate-100">
+          <p className="font-bold text-ink dark:text-ink">
             สำเร็จ {result.succeeded.length.toLocaleString('th-TH')} {itemLabel}
             {result.failed.length > 0 && ` · ไม่สำเร็จ ${result.failed.length.toLocaleString('th-TH')} ${itemLabel}`}
           </p>

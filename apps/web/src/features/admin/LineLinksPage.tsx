@@ -9,6 +9,7 @@ import { Card, CardBody, CardHeader, StatCard } from '../../components/ui/Card';
 import { EmptyState } from '../../components/ui/EmptyState';
 import { PageTitle } from '../../components/ui/PageTitle';
 import { apiFetch } from '../../services/apiClient';
+import './line-links.css';
 
 interface LineUserRow {
   id: string;
@@ -52,7 +53,7 @@ const LINK_STATE_FILTERS = [
   { value: 'Linked', label: 'Linked' },
   { value: 'Unlinked', label: 'Unlinked' },
 ];
-const selectClass = 'h-10 min-w-64 rounded-lg border border-slate-300 bg-white px-3 text-sm text-slate-800 shadow-sm focus:border-primary-500 focus:ring-2 focus:ring-primary-100 disabled:cursor-not-allowed disabled:opacity-60 dark:border-slate-600 dark:bg-slate-900 dark:text-slate-100 dark:focus:ring-primary-900/40';
+const selectClass = 'h-10 min-w-0 rounded-lg border border-hairline-control bg-surface px-3 text-sm text-ink shadow-sm focus:border-primary-500 focus:ring-2 focus:ring-primary-100 disabled:cursor-not-allowed disabled:opacity-60 dark:border-hairline-control dark:bg-surface-page dark:text-ink dark:focus:ring-primary-900/40';
 
 function optionLabel(option: LinkOption) {
   return [option.employee_code, option.full_name, option.email].filter(Boolean).join(' · ') || option.id;
@@ -120,29 +121,28 @@ export function LineLinksPage() {
 
       <Card>
         <CardHeader className="flex flex-wrap items-center gap-2">
-          {FILTERS.map((filter) => <button key={filter.value} type="button" onClick={() => setStatus(filter.value)} className={`rounded-full px-3 py-1 text-xs font-medium ${status === filter.value ? 'bg-primary-700 text-white' : 'bg-slate-100 text-slate-600 dark:bg-slate-700 dark:text-slate-300'}`}>{filter.label}</button>)}
-          <span className="mx-1 h-5 w-px bg-slate-200 dark:bg-slate-700" aria-hidden="true" />
-          {LINK_STATE_FILTERS.map((filter) => <button key={filter.value} type="button" onClick={() => setLinkState(filter.value)} className={`rounded-full px-3 py-1 text-xs font-medium ${linkState === filter.value ? 'bg-primary-700 text-white' : 'bg-slate-100 text-slate-600 dark:bg-slate-700 dark:text-slate-300'}`}>{filter.label}</button>)}
+          {FILTERS.map((filter) => <button key={filter.value} type="button" onClick={() => setStatus(filter.value)} className={`rounded-full px-3 py-1 text-xs font-medium ${status === filter.value ? 'bg-primary-700 text-white' : 'bg-surface-header text-ink-secondary dark:bg-surface dark:text-ink-muted'}`}>{filter.label}</button>)}
+          <span className="mx-1 h-5 w-px bg-surface-muted dark:bg-surface" aria-hidden="true" />
+          {LINK_STATE_FILTERS.map((filter) => <button key={filter.value} type="button" onClick={() => setLinkState(filter.value)} className={`rounded-full px-3 py-1 text-xs font-medium ${linkState === filter.value ? 'bg-primary-700 text-white' : 'bg-surface-header text-ink-secondary dark:bg-surface dark:text-ink-muted'}`}>{filter.label}</button>)}
         </CardHeader>
         <CardBody>
-          {loading && <div className="flex justify-center py-8" role="status"><Loader2 className="h-5 w-5 animate-spin text-slate-400" aria-hidden="true" /></div>}
+          {loading && <div className="flex justify-center py-8" role="status"><Loader2 className="h-5 w-5 animate-spin text-ink-muted" aria-hidden="true" /></div>}
           {(linksQuery.isError || optionsQuery.isError) && <p className="rounded-lg bg-red-50 px-4 py-3 text-sm text-red-700 dark:bg-red-950/30 dark:text-red-300">โหลดข้อมูลการเชื่อม LINE ไม่สำเร็จ กรุณาลองใหม่</p>}
           {!loading && linksQuery.data?.length === 0 && <EmptyState icon={<MessageCircle className="h-10 w-10" aria-hidden="true" />} title="ไม่มีรายการในสถานะนี้" />}
 
           {!loading && rows.length > 0 && (
-            <div className="overflow-x-auto">
-              <DataTable className="w-full min-w-[1280px] text-left text-sm">
-                <thead className="text-xs uppercase text-slate-500 dark:text-slate-400"><tr><th className="px-2 py-2">ชื่อ LINE / ID</th><th className="px-2 py-2">สถานะการเชื่อม</th><th className="px-2 py-2">เชื่อมกับผู้ใช้ระบบ</th><th className="px-2 py-2">วันที่ Link</th><th className="px-2 py-2">ใช้ล่าสุด</th><th className="px-2 py-2">สถานะเพื่อน LINE OA</th><th className="px-2 py-2">สถานะบัญชี</th><th className="px-2 py-2 text-right">ดำเนินการ</th></tr></thead>
+              <DataTable containerClassName="line-links-container" className="line-links-table w-full text-left text-sm">
+                <thead className="text-xs uppercase text-ink-secondary dark:text-ink-muted"><tr><th className="line-name-column px-2 py-2">ชื่อ LINE / ID</th><th className="line-state-column px-2 py-2">สถานะการเชื่อม</th><th className="line-account-column px-2 py-2">เชื่อมกับผู้ใช้ระบบ</th><th className="line-date-column px-2 py-2">วันที่ Link</th><th className="line-date-column px-2 py-2">ใช้ล่าสุด</th><th className="line-friend-column px-2 py-2">สถานะเพื่อน LINE OA</th><th className="line-status-column px-2 py-2">สถานะบัญชี</th><th className="line-actions-column px-2 py-2 text-right">ดำเนินการ</th></tr></thead>
                 <tbody>
                   {rows.map((row) => {
                     const selectedUserId = selectedUserIds[row.id] ?? row.linked_user_id ?? '';
                     const isSavingThisRow = updateLinkMutation.isPending && updateLinkMutation.variables?.id === row.id;
                     return (
-                      <tr key={row.id} className="border-t border-slate-100 dark:border-slate-700">
-                        <td className="px-2 py-3 font-medium text-slate-800 dark:text-slate-200">{row.full_name ?? row.display_name ?? '-'}{row.full_name && row.display_name && row.full_name !== row.display_name && <p className="text-xs font-normal text-slate-400">LINE: {row.display_name}</p>}<p className="mt-1 font-mono text-[11px] font-normal text-slate-400">ID: {row.line_user_id_masked ?? '-'}</p></td>
+                      <tr key={row.id} className="border-t border-hairline-row dark:border-hairline">
+                        <td className="px-2 py-3 font-medium text-ink dark:text-ink">{row.full_name ?? row.display_name ?? '-'}{row.full_name && row.display_name && row.full_name !== row.display_name && <p className="text-xs font-normal text-ink-muted">LINE: {row.display_name}</p>}<p className="mt-1 font-mono text-[11px] font-normal text-ink-muted">ID: {row.line_user_id_masked ?? '-'}</p></td>
                         <td className="px-2 py-3"><Badge variant={row.link_state === 'Linked' ? 'success' : 'secondary'}>{row.link_state}</Badge></td>
-                        <td className="px-2 py-3">
-                          <div className="flex items-center gap-2">
+                        <td className="line-account-cell px-2 py-3">
+                          <div className="line-account-editor">
                             <select aria-label={`เลือกผู้ใช้สำหรับ ${row.full_name ?? row.display_name ?? 'บัญชี LINE'}`} className={selectClass} value={selectedUserId} disabled={isSavingThisRow} onChange={(event) => setSelectedUserIds((current) => ({ ...current, [row.id]: event.target.value }))}>
                               <option value="">— ยังไม่เชื่อมผู้ใช้ —</option>
                               {options.map((option) => {
@@ -154,9 +154,9 @@ export function LineLinksPage() {
                             <Button size="sm" variant={selectedUserId ? 'primary' : 'outline'} isLoading={isSavingThisRow} disabled={selectedUserId === (row.linked_user_id ?? '')} onClick={() => updateLinkMutation.mutate({ id: row.id, userId: selectedUserId || null })}>{selectedUserId ? 'บันทึก' : 'ยกเลิกเชื่อม'}</Button>
                           </div>
                         </td>
-                        <td className="px-2 py-3 text-xs text-slate-500 dark:text-slate-400">{formatDate(row.linked_at)}</td>
-                        <td className="px-2 py-3 text-xs text-slate-500 dark:text-slate-400">{formatDate(row.last_used_at ?? row.last_login_at)}</td>
-                        <td className="px-2 py-3 text-slate-600 dark:text-slate-300">{row.friend_status ?? '-'}</td>
+                        <td className="px-2 py-3 text-xs text-ink-secondary dark:text-ink-muted">{formatDate(row.linked_at)}</td>
+                        <td className="px-2 py-3 text-xs text-ink-secondary dark:text-ink-muted">{formatDate(row.last_used_at ?? row.last_login_at)}</td>
+                        <td className="px-2 py-3 text-ink-secondary dark:text-ink-muted">{row.friend_status ?? '-'}</td>
                         <td className="px-2 py-3"><Badge variant={row.link_status ? STATUS_VARIANT[row.link_status] : 'secondary'}>{row.link_status ? STATUS_LABEL[row.link_status] : '-'}</Badge></td>
                         <td className="px-2 py-3 text-right"><RowActions recordLabel={row.full_name ?? row.display_name ?? 'บัญชี LINE'} actions={[
                           { kind: 'custom', icon: RotateCcw, label: 'ยกเลิกระงับ', hidden: row.link_status !== 'Suspended', onClick: () => updateStatusMutation.mutate({ id: row.id, nextStatus: 'Active' }) },
@@ -168,7 +168,6 @@ export function LineLinksPage() {
                   })}
                 </tbody>
               </DataTable>
-            </div>
           )}
         </CardBody>
       </Card>

@@ -7,13 +7,13 @@ type Size = 'sm' | 'md';
 
 const variantClasses: Record<Variant, string> = {
   primary: 'border border-primary-600 bg-primary-600 text-white shadow-action hover:border-primary-700 hover:bg-primary-700',
-  secondary: 'border border-primary-950 bg-primary-950 text-white hover:bg-primary-900',
+  secondary: 'border border-[var(--color-action)] bg-surface text-[var(--color-action)] hover:bg-surface-header',
   outline:
-    'bg-white text-slate-700 border border-slate-300 hover:border-primary-300 hover:bg-primary-50 hover:text-primary-800 dark:bg-slate-800 dark:text-slate-200 dark:border-slate-600 dark:hover:bg-slate-700',
-  success: 'border border-success-600 bg-success-600 text-white hover:bg-success-700 dark:border-emerald-500 dark:bg-emerald-500 dark:text-slate-950 dark:hover:bg-emerald-400',
-  danger: 'border border-danger-700 bg-danger-700 text-white hover:bg-danger-600 dark:border-red-400 dark:bg-red-400 dark:text-slate-950 dark:hover:bg-red-300',
+    'border border-hairline-control bg-surface text-[var(--color-action)] hover:border-[var(--color-action)] hover:bg-surface-header',
+  success: 'border border-success-600 bg-success-600 text-white hover:bg-success-700 dark:border-emerald-500 dark:bg-emerald-500 dark:text-primary-950 dark:hover:bg-emerald-400',
+  danger: 'border border-danger-700 bg-danger-700 text-white hover:bg-danger-600 dark:border-red-400 dark:bg-red-400 dark:text-primary-950 dark:hover:bg-red-300',
   ghost:
-    'bg-transparent text-slate-600 border border-transparent hover:bg-slate-100 dark:text-slate-300 dark:hover:bg-slate-700',
+    'border border-transparent bg-transparent text-ink-secondary hover:bg-surface-header hover:text-ink',
 };
 
 const sizeClasses: Record<Size, string> = {
@@ -42,6 +42,7 @@ export function Button({
       type="button"
       data-ui="button"
       data-variant={variant}
+      aria-busy={isLoading || undefined}
       disabled={disabled || isLoading}
       className={cn(
         'inline-flex items-center justify-center gap-2 font-semibold transition-[background-color,border-color,color,box-shadow,transform] duration-150 active:scale-[0.98] disabled:cursor-not-allowed disabled:opacity-60',

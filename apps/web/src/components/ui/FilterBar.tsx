@@ -78,7 +78,7 @@ export function FilterBar({
             ล้างตัวกรอง{activeFilterCount > 0 ? ` (${activeFilterCount})` : ''}
           </Button>
           {resultCount !== undefined && (
-            <span className="rounded-[5px] border border-hairline bg-surface-header px-3 py-1.5 font-mono text-xs font-semibold text-slate-500 dark:border-white/[.08] dark:bg-white/[.035] dark:text-slate-300" role="status">
+            <span className="rounded-[5px] border border-hairline bg-surface-header px-3 py-1.5 font-mono text-xs font-semibold text-ink-secondary dark:border-white/[.08] dark:bg-white/[.035] dark:text-slate-300" role="status">
               {resultCount.toLocaleString('th-TH')} {itemLabel}
             </span>
           )}

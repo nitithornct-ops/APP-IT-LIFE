@@ -22,6 +22,11 @@ for (const width of [390, 1440]) {
       await route.fulfill({ json: { success: true, data } });
     });
     await page.goto('/admin/users');
+    await expect(page.getByRole('button', { name: 'ลบผู้ใช้งาน somchai', exact: true })).toBeVisible();
+    expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(width);
+    const viewport = page.locator('[data-ui="table-viewport"]:has(> .users-list-table)');
+    expect(await viewport.evaluate(element => element.scrollWidth - element.clientWidth)).toBeLessThanOrEqual(1);
+    if (width >= 1366) await expect(page.getByRole('button', { name: 'ลบผู้ใช้งาน somchai', exact: true })).toBeInViewport();
     await page.getByRole('button', { name: 'ลบผู้ใช้งาน somchai', exact: true }).click();
     await expect(page.getByText('ใบแจ้งงาน: 3 รายการ')).toBeVisible();
     await expect(page.getByRole('radio', { name: /ลบถาวร/ })).toBeDisabled();

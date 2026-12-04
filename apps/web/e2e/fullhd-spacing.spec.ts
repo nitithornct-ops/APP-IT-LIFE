@@ -51,13 +51,13 @@ for (const [width, height] of viewports) {
         });
         expect(geometry.overflow).toBeLessThanOrEqual(1);
         expect(Math.abs(geometry.left - geometry.right)).toBeLessThanOrEqual(1);
-        expect(geometry.gutter).toBe(width >= 1024 ? 32 : width >= 640 ? 24 : 16);
+        expect(geometry.gutter).toBe(width >= 640 ? 24 : 16);
         expect(geometry.headerFilterOverlap).toBeLessThanOrEqual(0);
         expect(geometry.controlsOutside).toBe(0);
         expect(geometry.kpiOverlaps).toBe(0);
         expect(geometry.cellContentOverflow).toBe(0);
-        expect(geometry.filterPadding).toBe(width >= 640 ? 24 : 16);
-        expect(geometry.controlHeights.every(value => value >= 44)).toBe(true);
+        expect(geometry.filterPadding).toBe(16);
+        expect(geometry.controlHeights.every(value => value >= (width < 768 ? 44 : 36))).toBe(true);
 
         await page.getByRole('button', { name: 'แจ้งซ่อมใหม่', exact: true }).click();
         const modal = page.getByRole('dialog', { name: 'เปิด Ticket แจ้งซ่อม' });

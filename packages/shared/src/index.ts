@@ -12,6 +12,7 @@ export * from './serviceRequests';
 export * from './utils/csv';
 export * from './utils/vulnerabilityRisk';
 export * from './utils/bangkokDateTime';
+export * from './lineFlex';
 
 export { FORM_DOCUMENT_CSS, TICKET_REFERENCE_FORM_CSS, formDocumentHtml } from './formDocument';
 export { FORM_FONT_CSS } from './formFont';

@@ -2,10 +2,12 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import { ChevronDown, ChevronsLeft, ChevronsRight, Star, X } from 'lucide-react';
 import { NavLink, useLocation } from 'react-router-dom';
+import type { NavGroup } from '../../config/navigation';
 import { useNavItems } from '../../hooks/useNavItems';
 import { apiFetch } from '../../services/apiClient';
 import type { BrandingSettings } from '../../types/settings';
 import { cn } from '../../utils/cn';
+import { Tooltip } from '../ui/Tooltip';
 
 interface SidebarProps {
   collapsed: boolean;
@@ -58,7 +60,7 @@ export function Sidebar({ collapsed, onToggleCollapsed, mobileOpen, onCloseMobil
   const currentPinned = currentItem ? favorites.includes(currentItem.path) : false;
   // Move pins rather than duplicating navigation entries. Both groups use the
   // existing permission-filtered items, so removed permissions remove pins too.
-  const displayGroups = [
+  const displayGroups: NavGroup[] = [
     ...(pinnedItems.length ? [{ title: 'รายการโปรด', items: pinnedItems }] : []),
     ...groups.map(group => ({ ...group, items: group.items.filter(item => !favorites.includes(item.path)) })).filter(group => group.items.length),
   ];
@@ -170,7 +172,7 @@ export function Sidebar({ collapsed, onToggleCollapsed, mobileOpen, onCloseMobil
         role={mobileOpen && !desktop ? 'dialog' : undefined}
         aria-modal={mobileOpen && !desktop ? true : undefined}
         className={cn(
-          'fixed inset-y-0 left-0 flex w-[244px] max-w-[calc(100vw-48px)] flex-col aurora-sidebar border-r border-[var(--color-glass-border)] bg-[var(--color-sidebar)] text-[var(--color-text)] shadow-card transition-[transform,width] duration-200 motion-reduce:transition-none lg:z-sidebar',
+          'fixed inset-y-0 left-0 flex w-[244px] max-w-[calc(100vw-48px)] flex-col aurora-sidebar border-r border-hairline bg-sidebar text-ink transition-[transform,width] duration-200 motion-reduce:transition-none lg:z-sidebar',
           collapsed && 'lg:w-[68px]',
           mobileOpen ? 'visible z-mobile-drawer translate-x-0' : 'invisible -translate-x-full lg:visible lg:translate-x-0',
         )}
@@ -178,7 +180,7 @@ export function Sidebar({ collapsed, onToggleCollapsed, mobileOpen, onCloseMobil
         <div className="flex min-h-[var(--app-header-height,64px)] items-center gap-2.5 border-b border-[var(--color-border)] px-3">
           <div className={cn(
             'flex h-9 w-9 min-w-9 items-center justify-center overflow-hidden rounded-xl border text-xs font-bold shadow-nav',
-            logoUrl && !logoFailed ? 'border-white/20 bg-white p-1' : 'border-primary-500 bg-primary-700 text-white',
+            logoUrl && !logoFailed ? 'border-white/20 bg-surface p-1' : 'border-primary-500 bg-primary-700 text-white',
           )}>
             {logoUrl && !logoFailed
               ? <img src={logoUrl} alt="" className="h-full w-full object-contain" onError={() => setLogoFailed(true)} />
@@ -188,7 +190,7 @@ export function Sidebar({ collapsed, onToggleCollapsed, mobileOpen, onCloseMobil
             <p className="truncate text-sm font-bold leading-6 text-[var(--color-heading)]" title={organizationName}>{organizationName}</p>
             <p className="truncate text-xs font-medium leading-5 text-[var(--color-text-muted)]">IT Smart Service Center</p>
           </div>
-          <button type="button" data-drawer-close onClick={onCloseMobile} aria-label="ปิดเมนูหลัก" className="ml-auto flex h-11 min-h-[44px] w-11 min-w-[44px] shrink-0 items-center justify-center rounded-xl text-[var(--color-text-secondary)] hover:bg-[var(--color-sidebar-active)] hover:text-[var(--color-heading)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary-500 lg:hidden"><X className="h-5 w-5" aria-hidden="true" /></button>
+          <button type="button" data-drawer-close onClick={onCloseMobile} aria-label="ปิดเมนูหลัก" className="ml-auto flex h-11 min-h-[44px] w-11 min-w-[44px] shrink-0 items-center justify-center rounded-xl text-[var(--color-text-secondary)] hover:bg-sidebar-hover hover:text-[var(--color-heading)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary-500 lg:hidden"><X className="h-5 w-5" aria-hidden="true" /></button>
         </div>
 
         <div className="relative min-h-0 flex-1">
@@ -202,7 +204,7 @@ export function Sidebar({ collapsed, onToggleCollapsed, mobileOpen, onCloseMobil
               const groupClosed = closedGroups.includes(group.title);
               const groupActive = group.items.some((item) => pathMatches(location.pathname, item.path));
               return (
-              <section key={group.title} className="mb-2">
+              <section key={group.title} data-tone="primary" className="life-nav-group mb-2">
                 <button
                   type="button"
                   onClick={() => toggleGroup(group.title)}
@@ -212,7 +214,7 @@ export function Sidebar({ collapsed, onToggleCollapsed, mobileOpen, onCloseMobil
                     collapsed && 'lg:hidden',
                   )}
                 >
-                  <span className={cn('h-1.5 w-1.5 shrink-0 rounded-full', groupActive ? 'bg-primary-400' : 'bg-[var(--color-border-strong)]')} aria-hidden="true" />
+                  <span className={cn('life-nav-group-dot h-1.5 w-1.5 shrink-0 rounded-full', !groupActive && 'opacity-50')} aria-hidden="true" />
                   <span className="min-w-0 flex-1 break-words">{group.title}</span>
                   <ChevronDown className={cn('h-3 w-3 shrink-0 transition-transform duration-200', groupClosed && '-rotate-90')} aria-hidden="true" />
                 </button>
@@ -223,8 +225,8 @@ export function Sidebar({ collapsed, onToggleCollapsed, mobileOpen, onCloseMobil
                 )}>
                   <div className="min-h-0 overflow-hidden">
                   {group.items.map((item) => (
+                  <Tooltip key={item.path} label={item.label} enabled={collapsed && desktop}>
                   <NavLink
-                    key={item.path}
                     to={item.path}
                     end={item.path === '/'}
                     onClick={onCloseMobile}
@@ -235,15 +237,16 @@ export function Sidebar({ collapsed, onToggleCollapsed, mobileOpen, onCloseMobil
                         'group/nav my-0.5 flex min-h-[44px] items-center gap-2.5 rounded-xl px-2.5 py-2 text-sm font-medium leading-5 transition-colors duration-150 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary-500',
                         collapsed && 'lg:mx-auto lg:w-11 lg:justify-center lg:px-0',
                         isActive
-                          ? 'bg-[var(--color-sidebar-active)] font-semibold text-[var(--color-heading)] shadow-sm'
-                          : 'text-[var(--color-text-secondary)] hover:bg-[var(--color-sidebar-active)] hover:text-[var(--color-heading)]',
+                          ? 'bg-sidebar-active font-semibold text-white shadow-nav'
+                          : 'text-ink-secondary hover:bg-sidebar-hover hover:text-ink',
                       )
                     }
                   >
-                    <item.icon className="h-[18px] w-[18px] shrink-0 text-current transition-colors" aria-hidden="true" />
+                    <item.icon className="life-nav-icon h-[18px] w-[18px] shrink-0 text-current transition-colors" aria-hidden="true" />
                     <span className={cn('min-w-0 break-words', collapsed && 'lg:hidden')}>{item.label}</span>
-                    <span className={cn('ml-auto h-1.5 w-1.5 shrink-0 rounded-full bg-primary-500 opacity-0', collapsed && 'lg:hidden', groupActive && pathMatches(location.pathname, item.path) && 'opacity-100')} aria-hidden="true" />
+                    <span className={cn('ml-auto h-1.5 w-1.5 shrink-0 rounded-full bg-white opacity-0', collapsed && 'lg:hidden', groupActive && pathMatches(location.pathname, item.path) && 'opacity-100')} aria-hidden="true" />
                   </NavLink>
+                  </Tooltip>
                   ))}
                   </div>
                 </div>
@@ -269,11 +272,11 @@ export function Sidebar({ collapsed, onToggleCollapsed, mobileOpen, onCloseMobil
 
         <div className="hidden min-h-16 items-center border-t border-[var(--color-border)] px-2 lg:flex">
           <span className={cn('flex-1 px-1 text-xs font-medium text-[var(--color-text-muted)]', collapsed && 'hidden')}>LIFE IT · พร้อมให้บริการ</span>
-          {currentItem && !collapsed && <button type="button" onClick={toggleCurrentPin} aria-pressed={currentPinned} aria-label={currentPinned ? 'นำหน้านี้ออกจากรายการโปรด' : 'เพิ่มหน้านี้ในรายการโปรด'} title={currentPinned ? 'นำหน้านี้ออกจากรายการโปรด' : 'เพิ่มหน้านี้ในรายการโปรด'} className="grid h-11 w-11 shrink-0 place-items-center rounded-xl text-[var(--color-action)] hover:bg-[var(--color-sidebar-active)]"><Star className="h-4 w-4" fill={currentPinned ? 'currentColor' : 'none'} aria-hidden="true" /></button>}
+          {currentItem && !collapsed && <button type="button" onClick={toggleCurrentPin} aria-pressed={currentPinned} aria-label={currentPinned ? 'นำหน้านี้ออกจากรายการโปรด' : 'เพิ่มหน้านี้ในรายการโปรด'} title={currentPinned ? 'นำหน้านี้ออกจากรายการโปรด' : 'เพิ่มหน้านี้ในรายการโปรด'} className="grid h-11 w-11 shrink-0 place-items-center rounded-xl text-[var(--color-action)] hover:bg-sidebar-hover"><Star className="h-4 w-4" fill={currentPinned ? 'currentColor' : 'none'} aria-hidden="true" /></button>}
           <button
             type="button"
             onClick={onToggleCollapsed}
-            className="flex h-11 min-h-[44px] w-11 min-w-[44px] items-center justify-center rounded-xl text-[var(--color-text-muted)] hover:bg-[var(--color-sidebar-active)] hover:text-[var(--color-heading)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary-500"
+            className="flex h-11 min-h-[44px] w-11 min-w-[44px] items-center justify-center rounded-xl text-[var(--color-text-muted)] hover:bg-sidebar-hover hover:text-[var(--color-heading)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary-500"
             aria-label={collapsed ? 'ขยายเมนู' : 'ย่อเมนู'}
             title={collapsed ? 'ขยายเมนู' : 'ย่อเมนู'}
           >

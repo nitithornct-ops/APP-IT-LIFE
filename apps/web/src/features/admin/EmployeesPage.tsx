@@ -18,6 +18,7 @@ import { DataTable, TablePagination } from '../../components/table/DataTable';
 import { BulkActionModal, BulkResultSummary, bulkFieldClass, type BulkResult } from '../../components/table/BulkAction';
 import { ExportAllButton } from '../../components/table/ExportAllButton';
 import { RowActions } from '../../components/table/RowActions';
+import { RowActionsPopover } from '../../components/table/RowActionsPopover';
 import { RequirePermission } from '../../components/RequirePermission';
 import { Badge } from '../../components/ui/Badge';
 import { Button } from '../../components/ui/Button';
@@ -25,6 +26,7 @@ import { Card, CardBody, StatCard } from '../../components/ui/Card';
 import { EmptyState } from '../../components/ui/EmptyState';
 import { FormModal, Modal } from '../../components/ui/Modal';
 import { PageTitle } from '../../components/ui/PageTitle';
+import { QueryError } from '../../components/ui/QueryError';
 import { useDebouncedValue } from '../../hooks/useDebouncedValue';
 import { ApiError, apiFetch } from '../../services/apiClient';
 import { useAuth } from '../../stores/authContext';
@@ -35,8 +37,9 @@ import {
   type AssetOption,
   type EmployeeAssignment,
 } from '../../types/assets';
+import './employees.css';
 
-const fieldClass = 'h-11 w-full rounded-lg border border-slate-300 bg-white px-3 text-sm text-slate-800 shadow-sm transition placeholder:text-slate-400 focus:border-primary-500 focus:ring-2 focus:ring-primary-100 dark:border-slate-600 dark:bg-slate-900 dark:text-slate-100 dark:focus:ring-primary-900/40';
+const fieldClass = 'h-11 w-full rounded-lg border border-hairline-control bg-surface px-3 text-sm text-ink shadow-sm transition placeholder:text-ink-muted focus:border-primary-500 focus:ring-2 focus:ring-primary-100 dark:border-hairline-control dark:bg-surface-page dark:text-ink dark:focus:ring-primary-900/40';
 const textareaClass = `${fieldClass} h-auto min-h-24 py-2`;
 
 interface EmployeesOverview {
@@ -91,7 +94,7 @@ function englishName(employee: Employee): string {
 
 function Label({ htmlFor, required, children }: { htmlFor: string; required?: boolean; children: ReactNode }) {
   return (
-    <label htmlFor={htmlFor} className="mb-1.5 block text-xs font-bold text-slate-600 dark:text-slate-300">
+    <label htmlFor={htmlFor} className="mb-1.5 block text-xs font-bold text-ink-secondary dark:text-ink-muted">
       {children}{required && <span className="ml-0.5 text-red-500">*</span>}
     </label>
   );
@@ -223,7 +226,7 @@ function AssignmentModal({ employee, assets, canUseAssetRegister, onClose }: { e
   return (
     <FormModal title={`เพิ่มทรัพย์สิน · ${employeeName(employee)}`} size="xl" onClose={onClose} testId="employee-assignment-dialog" contentClassName="px-5 py-5" footer={<><Button type="button" variant="outline" disabled={mutation.isPending} onClick={onClose}>ยกเลิก</Button><Button type="submit" form={formId} isLoading={mutation.isPending}>เพิ่มรายการ</Button></>}>
       <form data-ui="form-grid" id={formId} onSubmit={(event) => { event.preventDefault(); if (!form.itemName.trim() && !form.assetId) { setServerError('กรุณาระบุชื่อรายการหรือเลือกจาก Asset Register'); return; } mutation.mutate(); }} className="grid grid-cols-1 gap-x-4 gap-y-4 md:grid-cols-12">
-        <div className="md:col-span-6"><Label htmlFor={`${formId}-asset`}>เชื่อมกับ Asset Register</Label><select id={`${formId}-asset`} disabled={!canUseAssetRegister} className={fieldClass} value={form.assetId} onChange={(event) => { const value = event.target.value; const asset = assets.find((item) => item.id === value); setForm((current) => ({ ...current, assetId: value, itemName: asset?.name ?? current.itemName, assetNumber: asset?.asset_code ?? current.assetNumber })); }}><option value="">— เลือก —</option>{assets.map((asset) => <option key={asset.id} value={asset.id}>{asset.asset_code} · {asset.name}</option>)}</select><p className="mt-1 text-xs text-slate-400">{canUseAssetRegister ? 'ไม่บังคับ; เลือกเมื่อรายการนี้มีอยู่ในทะเบียน IT Asset' : 'บัญชีนี้ไม่มีสิทธิ์อ่านทะเบียน IT Asset'}</p></div>
+        <div className="md:col-span-6"><Label htmlFor={`${formId}-asset`}>เชื่อมกับ Asset Register</Label><select id={`${formId}-asset`} disabled={!canUseAssetRegister} className={fieldClass} value={form.assetId} onChange={(event) => { const value = event.target.value; const asset = assets.find((item) => item.id === value); setForm((current) => ({ ...current, assetId: value, itemName: asset?.name ?? current.itemName, assetNumber: asset?.asset_code ?? current.assetNumber })); }}><option value="">— เลือก —</option>{assets.map((asset) => <option key={asset.id} value={asset.id}>{asset.asset_code} · {asset.name}</option>)}</select><p className="mt-1 text-xs text-ink-muted">{canUseAssetRegister ? 'ไม่บังคับ; เลือกเมื่อรายการนี้มีอยู่ในทะเบียน IT Asset' : 'บัญชีนี้ไม่มีสิทธิ์อ่านทะเบียน IT Asset'}</p></div>
         <div className="md:col-span-3"><Label htmlFor={`${formId}-category`} required>Category</Label><select id={`${formId}-category`} className={fieldClass} value={form.category} onChange={(event) => set('category', event.target.value)}>{EMPLOYEE_ASSET_CATEGORIES.map((value) => <option key={value}>{value}</option>)}</select></div>
         <div className="md:col-span-3"><Label htmlFor={`${formId}-status`} required>สถานะ</Label><select id={`${formId}-status`} className={fieldClass} value={form.status} onChange={(event) => set('status', event.target.value)}>{EMPLOYEE_ASSIGNMENT_STATUSES.map((value) => <option key={value}>{value}</option>)}</select></div>
         <div className="md:col-span-6"><Label htmlFor={`${formId}-name`} required>Name_Device / ชื่อรายการ</Label><input id={`${formId}-name`} className={fieldClass} value={form.itemName} onChange={(event) => set('itemName', event.target.value)} /></div>
@@ -320,12 +323,16 @@ function BulkEmployeePanel({
   ids,
   departments,
   holdersSelected,
+  onRetryOverview,
+  isOverviewFetching,
   onClose,
   onDone,
 }: {
   ids: string[];
   departments: Department[];
-  holdersSelected: number;
+  holdersSelected: number | null;
+  onRetryOverview: () => void;
+  isOverviewFetching: boolean;
   onClose: () => void;
   onDone: (result: EmployeeBulkResult) => void;
 }) {
@@ -349,6 +356,7 @@ function BulkEmployeePanel({
       itemLabel="คน"
       isPending={mutation.isPending}
       error={error}
+      submitDisabled={action === 'status' && status === 'inactive' && holdersSelected === null}
       onClose={onClose}
       onSubmit={() => {
         if (action === 'department' && !departmentId) {
@@ -366,7 +374,7 @@ function BulkEmployeePanel({
               key={value}
               type="button"
               onClick={() => setAction(value)}
-              className={`h-9 rounded-lg px-3 text-sm font-semibold ${action === value ? 'bg-primary-600 text-white' : 'border border-slate-300 text-slate-600 dark:border-slate-600 dark:text-slate-300'}`}
+              className={`h-9 rounded-lg px-3 text-sm font-semibold ${action === value ? 'bg-primary-600 text-white' : 'border border-hairline-control text-ink-secondary dark:border-hairline-control dark:text-ink-muted'}`}
             >
               {label}
             </button>
@@ -375,7 +383,7 @@ function BulkEmployeePanel({
 
         {action === 'status' ? (
           <label className="block text-sm">
-            <span className="font-semibold text-slate-700 dark:text-slate-200">สถานะใหม่</span>
+            <span className="font-semibold text-ink dark:text-ink">สถานะใหม่</span>
             <select aria-label="สถานะใหม่" value={status} onChange={(event) => setStatus(event.target.value as 'active' | 'inactive')} className={bulkFieldClass}>
               <option value="active">Active</option>
               <option value="inactive">Inactive</option>
@@ -383,7 +391,7 @@ function BulkEmployeePanel({
           </label>
         ) : (
           <label className="block text-sm">
-            <span className="font-semibold text-slate-700 dark:text-slate-200">Department ปลายทาง</span>
+            <span className="font-semibold text-ink dark:text-ink">Department ปลายทาง</span>
             <select aria-label="Department ปลายทาง" value={departmentId} onChange={(event) => setDepartmentId(event.target.value)} className={bulkFieldClass}>
               <option value="">เลือก Department</option>
               {departments.map((department) => <option key={department.id} value={department.id}>{department.name_th}</option>)}
@@ -391,7 +399,13 @@ function BulkEmployeePanel({
           </label>
         )}
 
-        {action === 'status' && status === 'inactive' && holdersSelected > 0 && (
+        {action === 'status' && status === 'inactive' && holdersSelected === null && (
+          <div role="alert" className="rounded-lg border border-amber-300 bg-amber-50 p-3 text-sm text-amber-800 dark:border-amber-700 dark:bg-amber-900/30 dark:text-amber-200">
+            <p>ยังตรวจสอบทรัพย์สินที่ครอบครองไม่ได้ กรุณาโหลดข้อมูลสรุปก่อนปิดสถานะ</p>
+            <Button type="button" size="sm" variant="outline" className="mt-2" onClick={onRetryOverview} isLoading={isOverviewFetching}>ลองโหลดข้อมูลสรุปใหม่</Button>
+          </div>
+        )}
+        {action === 'status' && status === 'inactive' && holdersSelected !== null && holdersSelected > 0 && (
           <p className="rounded-lg border border-amber-300 bg-amber-50 p-3 text-xs font-semibold text-amber-800 dark:border-amber-700 dark:bg-amber-900/30 dark:text-amber-200" role="alert">
             {holdersSelected.toLocaleString('th-TH')} คนที่เลือกไว้ยังมีทรัพย์สินครอบครองอยู่ — เมื่อปิดสถานะ ระบบจะคืนรายการและ Asset ที่ยังค้างโดยอัตโนมัติ พร้อมบันทึกเป็น Offboarding batch
           </p>
@@ -427,8 +441,8 @@ export function EmployeesPage() {
   if (departmentId) queryString.set('departmentId', departmentId);
   if (ownership) queryString.set('ownership', ownership);
 
-  const employeesQuery = useQuery({ queryKey: ['admin', 'employees', page, pageSize, debouncedSearch, status, departmentId, ownership], queryFn: () => apiFetch<PaginatedResult<Employee>>(`/api/v1/employees?${queryString.toString()}`) });
-  const overviewQuery = useQuery({ queryKey: ['admin', 'employees-overview'], queryFn: () => apiFetch<EmployeesOverview>('/api/v1/employees/overview') });
+  const employeesQuery = useQuery({ queryKey: ['admin', 'employees', page, pageSize, debouncedSearch, status, departmentId, ownership], queryFn: () => apiFetch<PaginatedResult<Employee>>(`/api/v1/employees?${queryString.toString()}`, undefined, { silent: true }) });
+  const overviewQuery = useQuery({ queryKey: ['admin', 'employees-overview'], queryFn: () => apiFetch<EmployeesOverview>('/api/v1/employees/overview', undefined, { silent: true }) });
   const departmentsQuery = useQuery({ queryKey: ['admin', 'departments'], queryFn: () => apiFetch<Department[]>('/api/v1/departments') });
   const positionsQuery = useQuery({ queryKey: ['admin', 'positions'], queryFn: () => apiFetch<Position[]>('/api/v1/positions') });
   const employeeOptionsQuery = useQuery({ queryKey: ['admin', 'employee-options'], queryFn: () => apiFetch<EmployeeOption[]>('/api/v1/employees/options') });
@@ -437,8 +451,10 @@ export function EmployeesPage() {
   const departments = departmentsQuery.data ?? [];
   const positions = positionsQuery.data ?? [];
   const employeeOptions = employeeOptionsQuery.data ?? [];
-  const rows = employeesQuery.data?.items ?? [];
-  const overview = overviewQuery.data;
+  const employeesResult = employeesQuery.isError ? undefined : employeesQuery.data;
+  const rows = employeesResult?.items ?? [];
+  const overview = overviewQuery.isError ? undefined : overviewQuery.data;
+  const overviewState = overviewQuery.isError ? 'โหลดไม่สำเร็จ' : 'กำลังโหลด…';
 
   const toggleStatusMutation = useMutation({
     mutationFn: ({ id, nextStatus }: { id: string; nextStatus: 'active' | 'inactive' }) => apiFetch(`/api/v1/employees/${id}`, { method: 'PATCH', body: JSON.stringify({ status: nextStatus }) }),
@@ -447,47 +463,44 @@ export function EmployeesPage() {
 
   const canManageEmployee = hasPermission('employee.manage');
   // นับจาก assignmentCounts ของทั้งระบบ ไม่ใช่แค่หน้าปัจจุบัน เพราะรายการที่เลือกข้ามหน้าได้
-  const holdersSelected = selectedIds.filter((id) => (overview?.assignmentCounts[id] ?? 0) > 0).length;
+  const holdersSelected = overview ? selectedIds.filter((id) => (overview.assignmentCounts[id] ?? 0) > 0).length : null;
 
   const resetFilters = () => { setSearch(''); setStatus(''); setDepartmentId(''); setOwnership(''); setPage(1); };
   const refresh = () => { void employeesQuery.refetch(); void overviewQuery.refetch(); };
 
   return (
-    <div className="flex flex-col gap-4" data-testid="employees-page">
+    <div className="employees-page flex flex-col gap-4" data-testid="employees-page">
       <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
         <PageTitle eyebrow="บุคลากรและสิทธิ์ / พนักงาน" title="รายชื่อพนักงานและทรัพย์สินที่ครอบครอง" description="ทะเบียนพนักงาน อุปกรณ์ Software และสิทธิ์ใช้งานที่อยู่กับแต่ละคน" />
         <RequirePermission permission="employee.manage"><Button size="sm" onClick={() => setShowCreate(true)} data-testid="employee-create-toggle"><Plus className="h-4 w-4" aria-hidden="true" />เพิ่มพนักงาน</Button></RequirePermission>
       </div>
 
-      <div className="grid grid-cols-2 gap-3 xl:grid-cols-4">
-        <StatCard icon={<UsersRound className="h-5 w-5" />} label="พนักงานทั้งหมด" value={overview?.total ?? 0} tone="primary" />
-        <StatCard icon={<UserRoundCog className="h-5 w-5" />} label="Active" value={overview?.active ?? 0} tone="teal" />
-        <StatCard icon={<Boxes className="h-5 w-5" />} label="มีทรัพย์สินครอบครอง" value={overview?.employeesWithAssignments ?? 0} tone="gray" />
-        <StatCard icon={<GitBranch className="h-5 w-5" />} label="Lifecycle ค้าง" value={overview?.pendingLifecycle ?? 0} tone={overview?.pendingLifecycle ? 'amber' : 'gray'} />
-        <StatCard icon={<Box className="h-5 w-5" />} label="รายการที่ครอบครอง" value={overview?.assignmentTotal ?? 0} tone="gray" />
+      <div className="employees-overview" aria-busy={overviewQuery.isLoading} data-testid="employees-overview">
+        <StatCard icon={<UsersRound className="h-5 w-5" />} label="พนักงานทั้งหมด" value={overview?.total ?? '—'} note={overview ? undefined : overviewState} tone="primary" />
+        <StatCard icon={<UserRoundCog className="h-5 w-5" />} label="Active" value={overview?.active ?? '—'} note={overview ? undefined : overviewState} tone="teal" />
+        <StatCard icon={<Boxes className="h-5 w-5" />} label="มีทรัพย์สินครอบครอง" value={overview?.employeesWithAssignments ?? '—'} note={overview ? undefined : overviewState} tone="gray" />
+        <StatCard icon={<GitBranch className="h-5 w-5" />} label="Lifecycle ค้าง" value={overview?.pendingLifecycle ?? '—'} note={overview ? undefined : overviewState} tone={overview?.pendingLifecycle ? 'amber' : 'gray'} />
+        <StatCard icon={<Box className="h-5 w-5" />} label="รายการที่ครอบครอง" value={overview?.assignmentTotal ?? '—'} note={overview ? undefined : overviewState} tone="gray" />
       </div>
+      {overviewQuery.isError && <QueryError title="โหลดข้อมูลสรุปพนักงานและ Lifecycle ไม่สำเร็จ" error={overviewQuery.error} onRetry={() => void overviewQuery.refetch()} isRetrying={overviewQuery.isFetching} />}
 
-      <div data-ui="card" className="rounded-lg border border-slate-200 bg-white px-4 py-3 text-xs text-slate-600 shadow-sm dark:border-slate-700 dark:bg-slate-800 dark:text-slate-300"><span className="inline-flex items-center gap-2"><GitBranch className="h-4 w-4 text-primary-600" aria-hidden="true" />ข้อมูลจากโมดูลนี้จะรวมรายการใน Employee Assignments, เจ้าของใน Asset Register และผู้ใช้ใน Software Licenses ไว้ในหน้ารายคน</span></div>
+      <p className="employees-register-note"><GitBranch className="h-4 w-4 shrink-0" aria-hidden="true" />ทะเบียนพนักงานหลักขององค์กร รวมทรัพย์สิน Software และสิทธิ์ของแต่ละคนไว้ในหน้ารายละเอียด</p>
 
-      <div className="rounded-lg border border-primary-200 bg-primary-50 px-4 py-3 text-sm text-primary-900 shadow-sm dark:border-primary-800 dark:bg-primary-950/30 dark:text-primary-100">
-        <p className="font-semibold">Employee directory is the personnel source of truth.</p>
-        <p className="mt-1 text-xs opacity-80">Accounts are optional links. Joiner, Mover and Leaver events update the employee record and create follow-up actions for User, Access, Asset, License and Approval Group.</p>
-      </div>
-
-      <Card>
+      <Card className="employees-register">
         <CardBody>
-          <div className="mb-3 flex flex-col gap-2 rounded-lg border border-slate-200 bg-slate-50/70 p-3 xl:flex-row xl:items-center xl:justify-between dark:border-slate-700 dark:bg-slate-900/40">
-            <div className="flex min-w-0 flex-1 flex-col gap-2 md:flex-row">
-              <label className="relative min-w-0 flex-1 md:max-w-xs"><span className="sr-only">ค้นหาพนักงาน</span><Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-400" aria-hidden="true" /><input type="search" value={search} onChange={(event) => { setSearch(event.target.value); setPage(1); }} placeholder="ค้นหาในรายการ..." className={`${fieldClass} pl-9`} /></label>
+          <div className="employees-filter-bar mb-3 rounded-lg border border-hairline bg-surface-header/70 p-3 dark:border-hairline dark:bg-surface-page/40">
+            <div className="employees-filter-fields">
+              <label className="relative min-w-0 flex-1 md:max-w-xs"><span className="sr-only">ค้นหาพนักงาน</span><Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-ink-muted" aria-hidden="true" /><input type="search" value={search} onChange={(event) => { setSearch(event.target.value); setPage(1); }} placeholder="ค้นหาในรายการ..." className={`${fieldClass} pl-9`} /></label>
               <select aria-label="กรองสถานะ" value={status} onChange={(event) => { setStatus(event.target.value); setPage(1); }} className={`${fieldClass} md:max-w-40`}><option value="">สถานะ: ทั้งหมด</option><option value="active">Active</option><option value="inactive">Inactive</option></select>
               <select aria-label="กรอง Department" value={departmentId} onChange={(event) => { setDepartmentId(event.target.value); setPage(1); }} className={`${fieldClass} md:max-w-52`}><option value="">Department: ทั้งหมด</option>{departments.map((department) => <option key={department.id} value={department.id}>{department.name_th}</option>)}</select>
               <select aria-label="กรองการครอบครอง" value={ownership} onChange={(event) => { setOwnership(event.target.value); setPage(1); }} className={`${fieldClass} md:max-w-48`}><option value="">การครอบครอง: ทั้งหมด</option><option value="with">มีรายการครอบครอง</option><option value="without">ไม่มีรายการครอบครอง</option></select>
             </div>
-            <div className="flex flex-wrap gap-2"><Button size="sm" variant="outline" onClick={refresh}><RefreshCw className="h-4 w-4" aria-hidden="true" />รีเฟรช</Button><ExportAllButton disabled={!rows.length} url={`/api/v1/employees/export?${queryString.toString()}`} />{(search || status || departmentId || ownership) && <Button size="sm" variant="ghost" onClick={resetFilters}>ล้างตัวกรอง</Button>}<span className="inline-flex items-center rounded-full border border-slate-200 bg-white px-3 text-xs font-semibold text-slate-500 dark:border-slate-600 dark:bg-slate-800">{employeesQuery.data?.pagination.totalItems ?? 0} รายการ</span></div>
+            <div className="employees-filter-actions flex flex-wrap gap-2"><Button size="sm" variant="outline" onClick={refresh}><RefreshCw className="h-4 w-4" aria-hidden="true" />รีเฟรช</Button><ExportAllButton disabled={!rows.length} url={`/api/v1/employees/export?${queryString.toString()}`} />{(search || status || departmentId || ownership) && <Button size="sm" variant="ghost" onClick={resetFilters}>ล้างตัวกรอง</Button>}<span className="inline-flex items-center rounded-full border border-hairline bg-surface px-3 text-xs font-semibold text-ink-secondary dark:border-hairline-control dark:bg-surface">{employeesResult?.pagination.totalItems ?? '—'} รายการ</span></div>
           </div>
 
-          {employeesQuery.isLoading && <div className="flex justify-center py-12" role="status"><Loader2 className="h-6 w-6 animate-spin text-slate-400" aria-hidden="true" /></div>}
-          {employeesQuery.data && rows.length === 0 && <EmptyState icon={<UsersRound className="h-10 w-10" aria-hidden="true" />} title="ไม่พบพนักงาน" description="ลองเปลี่ยนคำค้นหาหรือตัวกรอง" />}
+          {employeesQuery.isLoading && <div className="flex justify-center py-12" role="status"><Loader2 className="h-6 w-6 animate-spin text-ink-muted" aria-hidden="true" /></div>}
+          {employeesQuery.isError && <QueryError title="โหลดรายชื่อพนักงานไม่สำเร็จ" error={employeesQuery.error} onRetry={() => void employeesQuery.refetch()} isRetrying={employeesQuery.isFetching} />}
+          {employeesResult && rows.length === 0 && <EmptyState icon={<UsersRound className="h-10 w-10" aria-hidden="true" />} title="ไม่พบพนักงาน" description="ลองเปลี่ยนคำค้นหาหรือตัวกรอง" />}
           {rows.length > 0 && <DataTable
             toolbar={false}
             pagination={false}
@@ -497,19 +510,24 @@ export function EmployeesPage() {
             selectedIds={selectedIds}
             onSelectionChange={setSelectedIds}
             selectionActions={<Button type="button" size="sm" onClick={() => setShowBulk(true)}>ดำเนินการกับที่เลือก</Button>}
-            className="min-w-[1180px] text-xs"
-            containerClassName="rounded-lg"
+            className="employees-list-table text-xs"
+            containerClassName="employees-table-container"
           >
-            <thead><tr><th>รหัสพนักงาน</th><th>ชื่อพนักงาน</th><th>ตำแหน่ง</th><th>Department</th><th>บัญชีผู้ใช้งาน</th><th>ทรัพย์สินที่ครอบครอง</th><th>จำนวน</th><th>สถานะ</th><th>จัดการ</th></tr></thead>
+            <thead><tr><th className="employee-code-column">รหัสพนักงาน</th><th className="employee-name-column">ชื่อพนักงาน</th><th className="employee-position-column">ตำแหน่ง</th><th className="employee-department-column">Department</th><th className="employee-account-column">บัญชีผู้ใช้งาน</th><th className="employee-ownership-column">ทรัพย์สินที่ครอบครอง</th><th className="employee-count-column">จำนวน</th><th className="employee-status-column">สถานะ</th><th className="employee-actions-column">จัดการ</th></tr></thead>
             <tbody>{rows.map((employee) => {
-              const count = overview?.assignmentCounts[employee.id] ?? 0;
+              const count = overview ? (overview.assignmentCounts[employee.id] ?? 0) : null;
               const department = departments.find((item) => item.id === employee.department_id)?.name_th ?? '—';
               const position = positions.find((item) => item.id === employee.position_id)?.name_th ?? '—';
-              return <tr key={employee.id} data-row-id={employee.id}><td className="font-mono font-semibold text-slate-600 dark:text-slate-300">{employee.employee_code}</td><td><p className="font-bold text-slate-700 dark:text-slate-100">{employeeName(employee)}</p>{employee.nickname && <p className="text-slate-400">ชื่อเล่น: {employee.nickname}</p>}{englishName(employee) && <p className="text-slate-400">{englishName(employee)}</p>}</td><td className="max-w-56 text-slate-600 dark:text-slate-300">{position}</td><td className="max-w-48 text-slate-600 dark:text-slate-300">{department}</td><td><p className="font-mono text-[11px] text-slate-500">AD: {employee.username_ad || '—'}</p><p className="max-w-44 break-all text-[11px] text-slate-400">{employee.upn || employee.email || '—'}</p></td><td className={count ? 'font-semibold text-slate-700 dark:text-slate-200' : 'text-slate-400'}>{count ? `${count} รายการ` : 'ยังไม่มีรายการ'}</td><td><span className="inline-flex min-w-7 justify-center rounded-full bg-slate-100 px-2 py-1 font-bold text-slate-500 dark:bg-slate-700">{count}</span></td><td><Badge variant={employee.status === 'active' ? 'success' : 'secondary'}>{employee.status === 'active' ? 'Active' : 'Inactive'}</Badge></td><td className="text-right"><RowActions
+              return <tr key={employee.id} data-row-id={employee.id}><td className="font-mono font-semibold text-ink-secondary dark:text-ink-muted">{employee.employee_code}</td><td><p className="font-bold text-ink dark:text-ink">{employeeName(employee)}</p>{employee.nickname && <p className="text-ink-muted">ชื่อเล่น: {employee.nickname}</p>}{englishName(employee) && <p className="text-ink-muted">{englishName(employee)}</p>}</td><td className="max-w-56 text-ink-secondary dark:text-ink-muted">{position}</td><td className="max-w-48 text-ink-secondary dark:text-ink-muted">{department}</td><td><p className="font-mono text-[11px] text-ink-secondary">AD: {employee.username_ad || '—'}</p><p className="max-w-44 break-all text-[11px] text-ink-muted">{employee.upn || employee.email || '—'}</p></td><td className={count ? 'font-semibold text-ink dark:text-ink' : 'text-ink-muted'}>{count === null ? overviewState : count ? `${count} รายการ` : 'ยังไม่มีรายการ'}</td><td><span className="inline-flex min-w-7 justify-center rounded-full bg-surface-header px-2 py-1 font-bold text-ink-secondary dark:bg-surface">{count ?? '—'}</span></td><td><Badge variant={employee.status === 'active' ? 'success' : 'secondary'}>{employee.status === 'active' ? 'Active' : 'Inactive'}</Badge></td><td className="text-right"><RowActions
                     recordLabel={employeeName(employee)}
+                    iconOnly
                     actions={[
                       { kind: 'view', onClick: () => setViewingEmployee(employee) },
                       { kind: 'edit', onClick: () => setEditingEmployee(employee) },
+                    ]}
+                  /><RowActionsPopover
+                    recordLabel={employeeName(employee)}
+                    actions={[
                       { kind: 'custom', icon: Box, label: 'เพิ่มทรัพย์สิน', onClick: () => setAssetEmployee(employee) },
                       { kind: 'custom', icon: GitBranch, label: 'Lifecycle', permission: 'employee.manage', onClick: () => setLifecycleEmployee(employee) },
                       { kind: 'delete', permission: 'employee.manage', deleteEndpoint: `/api/v1/record-deletions/employees/${employee.id}` },
@@ -517,15 +535,15 @@ export function EmployeesPage() {
                         kind: 'cancel',
                         label: employee.status === 'active' ? 'ระงับ' : 'เปิดใช้งาน',
                         confirmDescription: employee.status === 'active'
-                          ? 'พนักงานคนนี้จะถูกระงับ ประวัติการถือครองทรัพย์สินและงานที่เคยแจ้งยังอยู่ครบ'
-                          : 'พนักงานคนนี้จะกลับมาใช้งานระบบได้ตามเดิม',
+                          ? 'ระบบจะระงับบัญชีและสิทธิ์ของพนักงาน คืนทรัพย์สิน และเรียกคืนสิทธิ์ซอฟต์แวร์ทันที โดยเก็บประวัติเดิมไว้'
+                          : 'เปิดทะเบียนพนักงานอีกครั้ง บัญชีเข้าสู่ระบบต้องเปิดผ่านขั้นตอนรับเข้าทำงานหรือผู้ดูแลบัญชี',
                         onConfirm: () => toggleStatusMutation.mutate({ id: employee.id, nextStatus: employee.status === 'active' ? 'inactive' : 'active' }),
                       },
                     ]}
                   /></td></tr>;
             })}</tbody>
           </DataTable>}
-          {employeesQuery.data && <TablePagination page={employeesQuery.data.pagination.page} pageSize={pageSize} totalItems={employeesQuery.data.pagination.totalItems} totalPages={employeesQuery.data.pagination.totalPages} onPageChange={setPage} onPageSizeChange={(value) => { setPageSize(value); setPage(1); }} />}
+          {employeesResult && <TablePagination page={employeesResult.pagination.page} pageSize={pageSize} totalItems={employeesResult.pagination.totalItems} totalPages={employeesResult.pagination.totalPages} onPageChange={setPage} onPageSizeChange={(value) => { setPageSize(value); setPage(1); }} />}
         </CardBody>
       </Card>
 
@@ -536,6 +554,8 @@ export function EmployeesPage() {
           ids={selectedIds}
           departments={departments}
           holdersSelected={holdersSelected}
+          onRetryOverview={() => void overviewQuery.refetch()}
+          isOverviewFetching={overviewQuery.isFetching}
           onClose={() => setShowBulk(false)}
           onDone={(result) => {
             setShowBulk(false);

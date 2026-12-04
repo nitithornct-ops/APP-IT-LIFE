@@ -1,3 +1,4 @@
+import { PageSections } from '../../components/ui/PageSections';
 import { DataTable } from '../../components/table/DataTable';
 import { RowActions } from '../../components/table/RowActions';
 import { zodResolver } from '@hookform/resolvers/zod';
@@ -16,6 +17,7 @@ import { useAuth } from '../../stores/authContext';
 import type { AccessRegistryEntry } from '../../types/accessRequests';
 import { formatThaiDate } from '../../utils/date';
 import { AccessCertificationCampaigns } from './AccessCertificationCampaigns';
+import { DashboardRecordPreview } from '../dashboard/DashboardRecordPreview';
 
 function StatusBadge({ status }: { status: AccessRegistryEntry['status'] }) {
   const tone = status === 'active' ? 'success' : status === 'scheduled' || status === 'suspended' ? 'warning' : 'secondary';
@@ -51,7 +53,7 @@ function RevokeButton({ entryId }: { entryId: string }) {
         placeholder="เหตุผล"
         value={reason}
         onChange={(e) => setReason(e.target.value)}
-        className="w-32 rounded-md border border-slate-300 px-2 py-1 text-xs dark:border-slate-600 dark:bg-slate-900"
+        className="w-32 rounded-md border border-hairline-control px-2 py-1 text-xs dark:border-hairline-control dark:bg-surface-page"
       />
       <button
         type="button"
@@ -61,7 +63,7 @@ function RevokeButton({ entryId }: { entryId: string }) {
       >
         ยืนยัน
       </button>
-      <button type="button" onClick={() => setShowInput(false)} className="text-xs text-slate-400 hover:underline">
+      <button type="button" onClick={() => setShowInput(false)} className="text-xs text-ink-muted hover:underline">
         ยกเลิก
       </button>
     </div>
@@ -86,7 +88,7 @@ function RegistrySection() {
       <CardBody>
         {query.isLoading && (
           <div className="flex justify-center py-8" role="status">
-            <Loader2 className="h-5 w-5 animate-spin text-slate-400" aria-hidden="true" />
+            <Loader2 className="h-5 w-5 animate-spin text-ink-muted" aria-hidden="true" />
           </div>
         )}
 
@@ -99,7 +101,7 @@ function RegistrySection() {
         {query.data && query.data.length > 0 && (
           <div className="overflow-x-auto">
             <DataTable className="w-full text-left text-sm">
-              <thead className="text-xs uppercase text-slate-500 dark:text-slate-400">
+              <thead className="text-xs uppercase text-ink-secondary dark:text-ink-muted">
                 <tr>
                   <th className="px-2 py-2">ผู้ใช้</th>
                   <th className="px-2 py-2">ระบบงาน</th>
@@ -113,22 +115,22 @@ function RegistrySection() {
               </thead>
               <tbody>
                 {query.data.map((entry) => (
-                  <tr key={entry.id} className="border-t border-slate-100 dark:border-slate-700">
-                    <td className="px-2 py-2 text-slate-800 dark:text-slate-200">{entry.user?.full_name ?? '—'}</td>
-                    <td className="px-2 py-2 text-slate-500 dark:text-slate-400">{entry.access_systems?.name ?? '—'}</td>
+                  <tr key={entry.id} className="border-t border-hairline-row dark:border-hairline">
+                    <td className="px-2 py-2 text-ink dark:text-ink">{entry.user?.full_name ?? '—'}</td>
+                    <td className="px-2 py-2 text-ink-secondary dark:text-ink-muted">{entry.access_systems?.name ?? '—'}</td>
                       <td className="px-2 py-2">
                         <Badge variant="secondary">{entry.access_control_item?.name ?? entry.access_level ?? '—'}</Badge>
-                        <div className="mt-1 text-xs text-slate-500 dark:text-slate-400">{entry.permission_actions.join(', ') || 'legacy'}</div>
+                        <div className="mt-1 text-xs text-ink-secondary dark:text-ink-muted">{entry.permission_actions.join(', ') || 'legacy'}</div>
                         {entry.temporary_access && <div className="mt-1 text-xs font-semibold text-amber-700 dark:text-amber-300">Temporary · {entry.expires_at ? formatThaiDate(entry.expires_at, 'd MMM yyyy HH:mm') : 'ไม่มีวันหมดอายุ'}</div>}
                       </td>
-                      <td className="px-2 py-2 text-xs text-slate-500 dark:text-slate-400">
+                      <td className="px-2 py-2 text-xs text-ink-secondary dark:text-ink-muted">
                         {entry.data_classification ?? '—'}{entry.privileged_access && <div className="font-semibold text-red-600">Privileged</div>}
                       </td>
-                      <td className="px-2 py-2 text-xs text-slate-500 dark:text-slate-400">
+                      <td className="px-2 py-2 text-xs text-ink-secondary dark:text-ink-muted">
                         <div>{entry.approver?.full_name ?? '—'}</div>
                         <div>→ {entry.operator?.full_name ?? entry.user?.full_name ?? '—'}</div>
                       </td>
-                    <td className="px-2 py-2 text-slate-500 dark:text-slate-400">
+                    <td className="px-2 py-2 text-ink-secondary dark:text-ink-muted">
                       {entry.next_review_due ? formatThaiDate(entry.next_review_due, 'd MMM yyyy') : '—'}
                     </td>
                     <td className="px-2 py-2">
@@ -220,15 +222,15 @@ function DeactivateEmployeeSection() {
           noValidate
         >
           <div>
-            <label htmlFor="dea-search" className="mb-1 block text-xs font-semibold text-slate-600 dark:text-slate-300">ค้นหาชื่อ อีเมล ชื่อบัญชี หรือรหัสพนักงาน</label>
+            <label htmlFor="dea-search" className="mb-1 block text-xs font-semibold text-ink-secondary dark:text-ink-muted">ค้นหาชื่อ อีเมล ชื่อบัญชี หรือรหัสพนักงาน</label>
             <input id="dea-search" type="search" value={search} onChange={(event) => { setSearch(event.target.value); setValue('userId', ''); }}
-              className="mb-2 w-full rounded-lg border border-slate-300 px-3 py-1.5 text-sm dark:border-slate-600 dark:bg-slate-900" />
-            <label htmlFor="dea-user" className="mb-1 block text-xs font-semibold text-slate-600 dark:text-slate-300">
+              className="mb-2 w-full rounded-lg border border-hairline-control px-3 py-1.5 text-sm dark:border-hairline-control dark:bg-surface-page" />
+            <label htmlFor="dea-user" className="mb-1 block text-xs font-semibold text-ink-secondary dark:text-ink-muted">
               ผู้ใช้ที่พ้นสภาพ
             </label>
             <select
               id="dea-user"
-              className="w-full rounded-lg border border-slate-300 px-3 py-1.5 text-sm dark:border-slate-600 dark:bg-slate-900"
+              className="w-full rounded-lg border border-hairline-control px-3 py-1.5 text-sm dark:border-hairline-control dark:bg-surface-page"
               {...register('userId')}
             >
               <option value="">— เลือกผู้ใช้ —</option>
@@ -238,20 +240,20 @@ function DeactivateEmployeeSection() {
                 </option>
               ))}
             </select>
-            {search.trim().length < 2 && <p className="mt-1 text-xs text-slate-500">พิมพ์อย่างน้อย 2 ตัวอักษรเพื่อค้นหา</p>}
-            {(usersQuery.isFetching || (search.trim().length >= 2 && appliedSearch !== search.trim())) && <p className="mt-1 text-xs text-slate-500" role="status">กำลังค้นหา...</p>}
+            {search.trim().length < 2 && <p className="mt-1 text-xs text-ink-secondary">พิมพ์อย่างน้อย 2 ตัวอักษรเพื่อค้นหา</p>}
+            {(usersQuery.isFetching || (search.trim().length >= 2 && appliedSearch !== search.trim())) && <p className="mt-1 text-xs text-ink-secondary" role="status">กำลังค้นหา...</p>}
             {appliedSearch === search.trim() && usersQuery.isError && <p className="mt-1 text-xs text-red-600" role="alert">{usersQuery.error instanceof Error ? usersQuery.error.message : 'ค้นหาผู้ใช้ไม่สำเร็จ'}</p>}
-            {appliedSearch === search.trim() && usersQuery.data?.length === 0 && <p className="mt-1 text-xs text-slate-500">ไม่พบผู้ใช้ที่ตรงกับคำค้น</p>}
+            {appliedSearch === search.trim() && usersQuery.data?.length === 0 && <p className="mt-1 text-xs text-ink-secondary">ไม่พบผู้ใช้ที่ตรงกับคำค้น</p>}
             {errors.userId && <p className="mt-1 text-xs text-red-600">{errors.userId.message}</p>}
           </div>
 
           <div className="sm:col-span-2">
-            <label htmlFor="dea-reason" className="mb-1 block text-xs font-semibold text-slate-600 dark:text-slate-300">
+            <label htmlFor="dea-reason" className="mb-1 block text-xs font-semibold text-ink-secondary dark:text-ink-muted">
               เหตุผล
             </label>
             <input
               id="dea-reason"
-              className="w-full rounded-lg border border-slate-300 px-3 py-1.5 text-sm dark:border-slate-600 dark:bg-slate-900"
+              className="w-full rounded-lg border border-hairline-control px-3 py-1.5 text-sm dark:border-hairline-control dark:bg-surface-page"
               {...register('reason')}
             />
             {errors.reason && <p className="mt-1 text-xs text-red-600">{errors.reason.message}</p>}
@@ -282,6 +284,16 @@ export function AccessRegistryPage() {
 
   return (
     <div className="flex flex-col gap-4">
+      <DashboardRecordPreview<AccessRegistryEntry> endpoint="/api/v1/access-registry" title={(entry) => `${entry.user?.full_name ?? 'ผู้ใช้'} · ${entry.access_systems?.name ?? 'สิทธิ์ระบบงาน'}`} fields={(entry) => [
+        { label: 'ผู้ใช้', value: entry.user?.full_name },
+        { label: 'ระบบงาน', value: entry.access_systems?.name },
+        { label: 'สิทธิ์', value: entry.access_control_item?.name ?? entry.access_level },
+        { label: 'การดำเนินการที่อนุญาต', value: entry.permission_actions.join(', ') },
+        { label: 'สถานะ', value: <StatusBadge status={entry.status} /> },
+        { label: 'รอบทบทวนถัดไป', value: entry.next_review_due ? formatThaiDate(entry.next_review_due) : '—' },
+        { label: 'เหตุผลทางธุรกิจ', value: entry.business_reason },
+        { label: 'หมายเหตุ', value: entry.notes },
+      ]} />
       <PageTitle eyebrow="บุคลากรและสิทธิ์ / ทะเบียนสิทธิ์ RBAC" title="ทะเบียนสิทธิ์ RBAC" description="ทบทวน/เพิกถอนสิทธิ์ที่ IT ให้ไว้ และระงับสิทธิ์เมื่อพนักงานพ้นสภาพ" />
       {registryQuery.data && <div className="grid grid-cols-2 gap-3 xl:grid-cols-4">
         <StatCard icon={<ListChecks className="h-5 w-5" />} label="สิทธิ์ในทะเบียน" value={registry.length} tone="primary" />
@@ -289,9 +301,11 @@ export function AccessRegistryPage() {
         <StatCard icon={<Clock3 className="h-5 w-5" />} label="ถึงรอบทบทวน" value={registry.filter((entry) => entry.next_review_due && entry.next_review_due <= new Date().toISOString()).length} tone="amber" />
         <StatCard icon={<ShieldOff className="h-5 w-5" />} label="ระงับ/เพิกถอน" value={registry.filter((entry) => entry.status === 'revoked' || entry.status === 'suspended').length} tone="gray" />
       </div>}
-      <AccessCertificationCampaigns />
-      <RegistrySection />
-      {canManage && <DeactivateEmployeeSection />}
+      <PageSections label="หมวดทะเบียนสิทธิ์" sections={[
+ { id: "registry", label: "ทะเบียนสิทธิ์", content: (<div className="min-w-0 space-y-4"><RegistrySection /></div>) },
+ { id: "certification", label: "ทบทวนสิทธิ์", content: (<div className="min-w-0 space-y-4"><AccessCertificationCampaigns /></div>) },
+ { id: "deactivate", label: "ระงับสิทธิ์", content: (<div className="min-w-0 space-y-4">{canManage && <DeactivateEmployeeSection />}</div>), hidden: !canManage },
+]} />
     </div>
   );
 }
