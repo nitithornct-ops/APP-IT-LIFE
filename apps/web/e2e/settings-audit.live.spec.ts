@@ -142,6 +142,6 @@ test('auditor can inspect Audit Trail and Login History without Settings access'
   await expect(page.getByText('Audit Trail', { exact: true })).toBeVisible();
   await page.getByRole('tab', { name: 'Login History', exact: true }).click();
   await expect(page.getByText(emails.auditor, { exact: true })).toBeVisible({ timeout: 15_000 });
-  await expect(page.getByRole('link', { name: 'ตั้งค่าระบบ', exact: true })).toHaveCount(0);
+  await expect(page.locator('a[href="/admin/settings"]')).toHaveCount(0);
   await page.screenshot({ path: 'test-results/module22-audit-login.png', fullPage: true });
 });
