@@ -120,11 +120,14 @@ test('signs one Ticket and shows that signature on its automatic form', async ({
   await page.goto('/tickets?scope=all');
   const row = page.locator('tr', { hasText: formTicketNo });
   await expect(row).toBeVisible();
-  await row.locator('summary').click();
-  await expect(row.getByRole('link', { name: /ดูแบบฟอร์ม/ })).toBeVisible();
+  await row.getByRole('button', { name: `เพิ่มเติม ${formTicketNo}`, exact: true }).click();
+  const actions = page.getByRole('group', { name: `เพิ่มเติมสำหรับ ${formTicketNo}`, exact: true });
+  const formAction = actions.getByRole('link', { name: `ดูแบบฟอร์ม ${formTicketNo}`, exact: true });
+  await expect(formAction).toBeVisible();
   await page.screenshot({ path: resolve(process.cwd(), '../../test-results/ticket-form-list-action.png'), fullPage: true });
 
-  await page.goto(`/tickets/${formTicketId}/form`);
+  await formAction.click();
+  await expect.poll(() => new URL(page.url()).pathname).toBe(`/tickets/${formTicketId}/form`);
   // หน้าแบบฟอร์มขึ้น spinner ไว้ก่อนจนกว่าจะโหลด Ticket จากฐานข้อมูลจริงเสร็จ
   // บน CI จังหวะนี้เกิน 5 วินาทีเริ่มต้นได้ จึงรอเท่ากับจังหวะอื่นของไฟล์นี้
   await expect(page.getByTestId('ticket-form-page')).toContainText(formTicketNo, { timeout: 20_000 });
