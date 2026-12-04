@@ -87,8 +87,10 @@ test('opens the shared work panel from the Ticket list and explains final status
   await expect(page.getByRole('heading', { name: 'แจ้งซ่อม / Help Desk', exact: true })).toBeVisible({ timeout: 20_000 });
 
   const row = page.locator('tr', { hasText: ticketNo });
-  await row.locator('summary').click();
-  const workAction = row.getByRole('link', { name: `ดำเนินการ ${ticketNo}`, exact: true });
+  await row.getByRole('button', { name: `เพิ่มเติม ${ticketNo}`, exact: true }).click();
+  const actions = page.getByRole('group', { name: `เพิ่มเติมสำหรับ ${ticketNo}`, exact: true });
+  await expect(actions).toBeVisible();
+  const workAction = actions.getByRole('link', { name: `ดำเนินการ ${ticketNo}`, exact: true });
   await expect(workAction).toBeVisible();
   await workAction.click();
 

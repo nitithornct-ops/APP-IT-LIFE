@@ -121,12 +121,17 @@ test('administrator can view and safely edit an allowlisted setting', async ({ p
   await login(page, emails.admin);
   await page.goto('/admin/settings');
   await expect(page.getByTestId('settings-page')).toBeVisible({ timeout: 20_000 });
-  await expect(page.getByText('หน้านี้ไม่เก็บหรือแสดง Secret', { exact: true })).toBeVisible();
+  await expect(page.getByRole('heading', { name: 'ตั้งค่าระบบ', exact: true })).toBeVisible();
+  await expect(page.getByRole('tab', { name: 'ค่าระบบ', exact: true })).toHaveAttribute('aria-selected', 'true');
   await expect(page.getByText('ค่าตั้งค่าทั้งหมด', { exact: true }).locator('..').locator('p').first()).toHaveText(/^\d+$/);
+  await page.getByPlaceholder('ค้นหาคีย์หรือคำอธิบาย...', { exact: true }).fill('ORG_NAME');
   const orgName = page.getByLabel('ORG_NAME', { exact: true });
   await orgName.fill(`LIFE Module 22 UI ${runId}`);
   await page.getByRole('button', { name: 'บันทึก ORG_NAME', exact: true }).click();
   await expect(page.getByText('บันทึก ORG_NAME เรียบร้อย', { exact: true })).toBeVisible({ timeout: 15_000 });
+  await page.reload();
+  await page.getByPlaceholder('ค้นหาคีย์หรือคำอธิบาย...', { exact: true }).fill('ORG_NAME');
+  await expect(page.getByLabel('ORG_NAME', { exact: true })).toHaveValue(`LIFE Module 22 UI ${runId}`);
   await page.screenshot({ path: 'test-results/module22-settings-admin.png', fullPage: true });
 });
 
@@ -137,6 +142,6 @@ test('auditor can inspect Audit Trail and Login History without Settings access'
   await expect(page.getByText('Audit Trail', { exact: true })).toBeVisible();
   await page.getByRole('tab', { name: 'Login History', exact: true }).click();
   await expect(page.getByText(emails.auditor, { exact: true })).toBeVisible({ timeout: 15_000 });
-  await expect(page.getByRole('link', { name: 'System Settings', exact: true })).toHaveCount(0);
+  await expect(page.getByRole('link', { name: 'ตั้งค่าระบบ', exact: true })).toHaveCount(0);
   await page.screenshot({ path: 'test-results/module22-audit-login.png', fullPage: true });
 });
