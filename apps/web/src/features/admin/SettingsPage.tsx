@@ -11,6 +11,7 @@ import { ConfirmModal, FormModal } from '../../components/ui/Modal';
 import { PageTitle } from '../../components/ui/PageTitle';
 import { ApiError, apiFetch } from '../../services/apiClient';
 import { useAuth } from '../../stores/authContext';
+import { safeImagePreviewUrl } from '../../utils/imagePreview';
 import type { BrandingSettings, SettingChangeRequest, SettingHistoryResponse, SettingMutationResult, SettingPreviewResponse, SettingsResponse, SettingSupportStatus, SystemSetting } from '../../types/settings';
 import { SlaSettingsOverview } from './SlaSettingsOverview';
 import { TicketRatingCriteriaSetting } from './TicketRatingCriteriaSetting';
@@ -142,7 +143,7 @@ function OrganizationLogoSetting({ currentUrl, canManage }: { currentUrl: string
   const fileInputRef = useRef<HTMLInputElement>(null);
   const [file, setFile] = useState<File | null>(null);
   const [validationError, setValidationError] = useState('');
-  const previewUrl = useMemo(() => file ? URL.createObjectURL(file) : currentUrl, [currentUrl, file]);
+  const previewUrl = useMemo(() => safeImagePreviewUrl(file ? URL.createObjectURL(file) : currentUrl), [currentUrl, file]);
 
   useEffect(() => () => {
     if (file && previewUrl !== currentUrl) URL.revokeObjectURL(previewUrl);

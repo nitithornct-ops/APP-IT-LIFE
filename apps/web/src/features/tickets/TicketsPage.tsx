@@ -41,6 +41,7 @@ import type { PaginatedResult } from '../../types/admin';
 import type { AssetOption } from '../../types/assets';
 import type { AssignableStaff, TicketListItem, TicketPriority, TicketQueueSummary, TicketStatus } from '../../types/tickets';
 import { formatThaiDate } from '../../utils/date';
+import { safeImagePreviewUrl } from '../../utils/imagePreview';
 import { cn } from '../../utils/cn';
 import { LOCKED_TICKET_STATUSES, ticketPriorityTone as priorityTone, ticketSlaBadge, ticketStatusLabel, ticketStatusTone } from './ticketDisplay';
 import './tickets.css';
@@ -334,7 +335,7 @@ export function CreateTicketForm({
   useEffect(() => {
     if (!attachment?.type.startsWith('image/')) { setPreviewUrl(''); return; }
     const url = URL.createObjectURL(attachment);
-    setPreviewUrl(url);
+    setPreviewUrl(safeImagePreviewUrl(url));
     return () => URL.revokeObjectURL(url);
   }, [attachment]);
   const [createdTicket, setCreatedTicket] = useState<{ id: string } | null>(null);
