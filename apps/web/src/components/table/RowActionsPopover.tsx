@@ -1,5 +1,5 @@
 import { MoreHorizontal } from 'lucide-react';
-import { useEffect, useId, useRef, useState, type ComponentProps } from 'react';
+import { useEffect, useId, useLayoutEffect, useRef, useState, type ComponentProps } from 'react';
 import { createPortal } from 'react-dom';
 import { useFloatingMenuPosition } from '../../hooks/useFloatingMenuPosition';
 import { RowActions } from './RowActions';
@@ -9,9 +9,9 @@ export function RowActionsPopover({ recordLabel, actions }: Pick<ComponentProps<
   const [open, setOpen] = useState(false);
   const anchorRef = useRef<HTMLButtonElement>(null);
   const panelRef = useRef<HTMLDivElement>(null);
-  const focusedForOpen = useRef(false);
   const panelId = useId();
   const position = useFloatingMenuPosition(anchorRef, open);
+  const panelReady = open && position !== null;
   const width = typeof window === 'undefined' ? 280 : Math.min(280, window.innerWidth - 16);
 
   useEffect(() => {
@@ -37,21 +37,25 @@ export function RowActionsPopover({ recordLabel, actions }: Pick<ComponentProps<
     };
   }, [open]);
 
-  useEffect(() => {
-    if (!open) {
-      focusedForOpen.current = false;
-      return;
-    }
-    if (!position || focusedForOpen.current) return;
-    // Let WebKit apply the portal's visible layout before moving focus out of
-    // the trigger; doing this in the opening click can leave the link inactive.
-    const frame = requestAnimationFrame(() => {
+  useLayoutEffect(() => {
+    if (!panelReady) return;
+    const initialFocus = document.activeElement;
+    let frame = 0;
+    let attempts = 0;
+    // WebKit can ignore focus while a newly shown portal is settling. Retry
+    // during opening, stopping as soon as focus succeeds or the user moves it.
+    const focusFirstAction = () => {
+      const panel = panelRef.current;
       const firstAction = panelRef.current?.querySelector<HTMLElement>('a[href], button:not(:disabled)');
+      const active = document.activeElement;
+      if (!panel || panel.hidden || !firstAction || (active !== initialFocus && active !== anchorRef.current && active !== document.body)) return;
       firstAction?.focus({ preventScroll: true });
-      focusedForOpen.current = document.activeElement === firstAction;
-    });
+      attempts += 1;
+      if (document.activeElement !== firstAction && attempts < 10) frame = requestAnimationFrame(focusFirstAction);
+    };
+    frame = requestAnimationFrame(focusFirstAction);
     return () => cancelAnimationFrame(frame);
-  }, [open, position]);
+  }, [panelReady]);
 
   return <>
     <button
