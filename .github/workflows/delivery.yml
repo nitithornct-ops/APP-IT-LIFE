@@ -74,7 +74,13 @@ jobs:
       - name: Production dependency audit
         run: npm run audit:prod
       - name: Install Chromium and WebKit
-        run: npx playwright install --with-deps chromium webkit
+        timeout-minutes: 10
+        run: |
+          # Keep the runner's official HTTPS fallbacks when the Azure mirror is slow.
+          if [ -f /etc/apt/apt-mirrors.txt ]; then
+            sudo sed -i '/azure\.archive\.ubuntu\.com/d' /etc/apt/apt-mirrors.txt
+          fi
+          npx playwright install --with-deps chromium webkit
       - name: Browser smoke test
         run: npm run test:e2e
       - name: Upload failed browser evidence
@@ -119,7 +125,13 @@ jobs:
       - name: Install stable local Worker runtime
         run: npm install --prefix .e2e-tools --no-save --package-lock=false wrangler@4.113.0
       - name: Install browser engines
-        run: npx playwright install --with-deps chromium webkit
+        timeout-minutes: 10
+        run: |
+          # Keep the runner's official HTTPS fallbacks when the Azure mirror is slow.
+          if [ -f /etc/apt/apt-mirrors.txt ]; then
+            sudo sed -i '/azure\.archive\.ubuntu\.com/d' /etc/apt/apt-mirrors.txt
+          fi
+          npx playwright install --with-deps chromium webkit
       - name: Create temporary staging test configuration
         run: node scripts/prepare-staging-configuration.mjs
       - name: Run all live browser and API flows
