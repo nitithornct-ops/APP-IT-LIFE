@@ -11,6 +11,11 @@ describe('safeImagePreviewUrl', () => {
     expect(safeImagePreviewUrl(url)).toBe(url);
   });
 
+  it('encodes raw markup characters while preserving existing URL escapes and query separators', () => {
+    expect(safeImagePreviewUrl('https://images.example.test/logo%20<"\'>.png?v=1&width=80'))
+      .toBe('https://images.example.test/logo%20%3C%22%27%3E.png?v=1&width=80');
+  });
+
   it.each([
     'javascript:alert(1)',
     'java\nscript:alert(1)',
