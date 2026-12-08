@@ -7,6 +7,7 @@ describe('TurnstileWidget', () => {
   afterEach(() => {
     cleanup();
     delete window.turnstile;
+    vi.unstubAllGlobals();
   });
 
   it('returns the token and resets the same rendered widget', async () => {
@@ -39,6 +40,7 @@ describe('TurnstileWidget', () => {
   });
 
   it('shows a separate dialog only when Cloudflare requires interaction', async () => {
+    vi.stubGlobal('innerWidth', 320);
     let options: Parameters<NonNullable<typeof window.turnstile>['render']>[1] | undefined;
     window.turnstile = {
       render: vi.fn((_container, received) => { options = received; return 'login-widget'; }),
@@ -48,6 +50,7 @@ describe('TurnstileWidget', () => {
     render(<TurnstileWidget action="login" display="interaction-dialog" onTokenChange={vi.fn()} />);
     await waitFor(() => expect(options).toBeDefined());
     expect(options?.appearance).toBe('interaction-only');
+    expect(options?.size).toBe('compact');
     expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
     act(() => options?.['before-interactive-callback']?.());
     expect(screen.getByRole('dialog', { name: 'ยืนยันความปลอดภัย' })).toBeVisible();

@@ -84,6 +84,7 @@ export const TurnstileWidget = forwardRef<TurnstileWidgetHandle, TurnstileWidget
     const [loadFailed, setLoadFailed] = useState(false);
     const [interactive, setInteractive] = useState(false);
     const sitekey = import.meta.env.VITE_TURNSTILE_SITE_KEY;
+    const widgetSize = size ?? (display === 'interaction-dialog' && window.innerWidth < 360 ? 'compact' : undefined);
 
     useEffect(() => {
       if (display === 'interaction-dialog' && (interactive || loadFailed)) dialogRef.current?.focus();
@@ -124,7 +125,7 @@ export const TurnstileWidget = forwardRef<TurnstileWidgetHandle, TurnstileWidget
             sitekey,
             action,
             theme: 'auto',
-            ...(size ? { size } : {}),
+            ...(widgetSize ? { size: widgetSize } : {}),
             ...(display === 'interaction-dialog' ? {
               appearance: 'interaction-only' as const,
               'before-interactive-callback': () => setInteractive(true),
@@ -164,7 +165,7 @@ export const TurnstileWidget = forwardRef<TurnstileWidgetHandle, TurnstileWidget
         refreshResolverRef.current?.reject(new Error('Turnstile widget unmounted'));
         refreshResolverRef.current = null;
       };
-    }, [action, display, onTokenChange, sitekey, size]);
+    }, [action, display, onTokenChange, sitekey, widgetSize]);
 
     if (display === 'interaction-dialog') {
       const visible = interactive || loadFailed;
