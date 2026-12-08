@@ -1,4 +1,5 @@
-import { expect, test } from '@playwright/test';
+import { expect } from '@playwright/test';
+import { test } from './fixtures';
 import { checked, succeeded, provisionPersonnelFixture, scopedClient, type PersonnelFixture } from './helpers/personnelLiveFixture';
 
 test.skip(process.env.LIVE_PERSONNEL_E2E !== '1', 'Live personnel transactions require the staging environment');

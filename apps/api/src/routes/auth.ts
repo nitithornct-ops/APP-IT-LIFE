@@ -18,12 +18,31 @@ import {
   brokerLoginSchema,
   passwordResetRequestSchema,
   resolveLoginSchema,
+  siteEntrySchema,
   setOnboardingStateSchema,
   updateOwnPreferencesSchema,
   updateOwnProfileSchema,
 } from '../validators/auth';
 
 const GENERIC_LOGIN_FAILURE = 'อีเมล/ชื่อผู้ใช้ หรือรหัสผ่านไม่ถูกต้อง กรุณาลองใหม่อีกครั้ง';
+
+function siteEntryHostname(env: AppEnv['Bindings'], origin: string | undefined): string | undefined {
+  const configured = env.TURNSTILE_EXPECTED_HOSTNAME?.trim();
+  if (configured) return configured;
+  try {
+    if (env.PUBLIC_APP_URL) return new URL(env.PUBLIC_APP_URL).hostname;
+    // Local development may use either loopback hostname. Never derive a
+    // production hostname from a caller-controlled Origin header.
+    const allowedOrigins = (env.ALLOWED_ORIGINS ?? '').split(',').map((value) => value.trim());
+    if (env.ENVIRONMENT === 'development' && origin && allowedOrigins.includes(origin)) {
+      const hostname = new URL(origin).hostname;
+      if (hostname === 'localhost' || hostname === '127.0.0.1') return hostname;
+    }
+    return undefined;
+  } catch {
+    return undefined;
+  }
+}
 
 async function publicLoginRateLimitKey(c: Parameters<typeof clientIp>[0], prefix: string): Promise<string> {
   let identifier = '';
@@ -38,6 +57,32 @@ async function publicLoginRateLimitKey(c: Parameters<typeof clientIp>[0], prefix
 }
 
 export const authRoute = new Hono<AppEnv>();
+
+// This verifies the initial browser screen. Authentication endpoints retain
+// their own single-use Turnstile checks; this response is not an auth session.
+authRoute.post(
+  '/verify-site-entry',
+  rateLimit({ windowMs: 60_000, max: 120, keyFn: (c) => `site-entry:${clientIp(c)}` }),
+  zValidator('json', siteEntrySchema, zodValidationHook),
+  async (c) => {
+    const reqId = c.get('requestId');
+    const hostname = siteEntryHostname(c.env, c.req.header('origin'));
+    c.header('Cache-Control', 'no-store');
+    if (!c.env.TURNSTILE_SECRET_KEY?.trim() || !hostname) {
+      return c.json(fail(reqId, 'SITE_VERIFICATION_UNAVAILABLE', 'ระบบตรวจสอบความปลอดภัยยังไม่พร้อมใช้งาน กรุณาติดต่อผู้ดูแลระบบ'), 503);
+    }
+    const verified = await verifyTurnstile(
+      { ...c.env, TURNSTILE_EXPECTED_HOSTNAME: hostname },
+      c.req.valid('json').turnstileToken,
+      'site_entry',
+      clientIp(c),
+    );
+    if (!verified) {
+      return c.json(fail(reqId, 'SITE_VERIFICATION_FAILED', 'ยืนยันความปลอดภัยไม่สำเร็จ กรุณาลองใหม่อีกครั้ง'), 400);
+    }
+    return c.json(ok(reqId, { verified: true }));
+  },
+);
 
 /**
  * MFA bootstrap is the only authenticated endpoint intentionally available at AAL1. The

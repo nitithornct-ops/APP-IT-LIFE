@@ -1,4 +1,5 @@
-import { expect, test, type Page } from '@playwright/test';
+import { expect, type Page } from '@playwright/test';
+import { test } from './fixtures';
 
 /**
  * พอร์ทัล LINE เป็นหน้าจอมือถือที่ผู้ใช้จริงเปิดจากแอป LINE เท่านั้น จึงทดสอบด้วยการ mock

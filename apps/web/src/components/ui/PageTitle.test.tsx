@@ -9,6 +9,7 @@ import { PageTitle } from './PageTitle';
  * เพราะทุกครั้งที่มีหน้าหลุดออกไป ระบบก็กลับไปมีหัวข้อคนละขนาดอีกแบบเดิม
  */
 const INTENTIONALLY_WITHOUT_PAGE_TITLE: Record<string, string> = {
+  'components/SiteVerificationGate.tsx': 'หน้าตรวจความปลอดภัยก่อนโหลดแอป ใช้ PublicBrand และหัวข้อแบบหน้า auth นอก AppShell',
   'components/AppErrorBoundary.tsx': 'จอสำรองตอน render ล้ม ต้องไม่พึ่ง component อื่นที่อาจล้มตาม',
   'pages/HomePage.tsx': 'design handoff 4b กำหนดพาดหัวเล่าเรื่อง 40px/800 เป็นการเฉพาะ',
   'pages/WarRoomPage.tsx': 'design handoff 4a มีหัวจอ 60px ของตัวเองสำหรับดูจากระยะ 3 เมตร',

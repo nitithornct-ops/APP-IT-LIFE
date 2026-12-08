@@ -23,6 +23,10 @@ export const resolveLoginSchema = z.object({
 
 export type ResolveLoginInput = z.infer<typeof resolveLoginSchema>;
 
+export const siteEntrySchema = z.object({
+  turnstileToken: z.string().trim().min(1).max(2048),
+});
+
 export const brokerLoginSchema = z.object({
   identifier: z.string().trim().min(1).max(254),
   password: z.string().min(1).max(128),

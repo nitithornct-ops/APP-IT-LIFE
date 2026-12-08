@@ -48,7 +48,8 @@ export async function installTicketUxFixture(page: Page) {
   function fixtureResponse(u: URL, method: string) {
     const path = u.pathname;
     let data: unknown = [];
-    if (path.endsWith('/auth/mfa-policy')) data = {required:false,currentLevel:'aal1',enrolled:false,needsEnrollment:false};
+    if (path.endsWith('/auth/verify-site-entry')) data = {verified:true};
+    else if (path.endsWith('/auth/mfa-policy')) data = {required:false,currentLevel:'aal1',enrolled:false,needsEnrollment:false};
     else if (path.endsWith('/auth/me')) data = {profile:{id:'staff-1',full_name:'เจ้าหน้าที่ IT',email:'ui-test@example.com',phone:'0812345678',status:'active',department_id:'dep-1',position_id:'pos-1'},roles:[{role_key:'it_admin',role_name_th:'ผู้ดูแลระบบ'}], permissions:['ticket.view','ticket.create','ticket.update','ticket.assign','ticket.close','ticket.comment','ticket.view_all','asset.view']};
     else if (path.endsWith('/ticket-categories')) data = [category];
     else if (path.endsWith('/departments')) data = [{id:'dep-1',name_th:'เทคโนโลยีสารสนเทศ'}];

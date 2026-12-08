@@ -4,6 +4,7 @@ import { createRoot } from 'react-dom/client';
 import { createBrowserRouter, RouterProvider } from 'react-router-dom';
 import { App } from './App';
 import { AppErrorBoundary } from './components/AppErrorBoundary';
+import { SiteVerificationGate } from './components/SiteVerificationGate';
 import './index.css';
 import './styles/fonts.css';
 import './styles/system.css';
@@ -38,9 +39,11 @@ const queryClient = new QueryClient({
 // while the existing App continues to own its established route tree.
 const router = createBrowserRouter([{ path: '*', element: (
   <ThemeProvider>
-    <AuthProvider>
-      <ToastProvider><App /></ToastProvider>
-    </AuthProvider>
+    <SiteVerificationGate>
+      <AuthProvider>
+        <ToastProvider><App /></ToastProvider>
+      </AuthProvider>
+    </SiteVerificationGate>
   </ThemeProvider>
 ) }]);
 
