@@ -151,8 +151,6 @@ export function LoginPage() {
             </div>
           )}
 
-          <TurnstileWidget ref={turnstileRef} action="login" onTokenChange={setCaptchaToken} />
-
           <button
             type="submit"
             disabled={isSubmitting || !captchaToken}
@@ -166,6 +164,7 @@ export function LoginPage() {
             ลืมรหัสผ่าน?
           </Link>
         </form>
+        <TurnstileWidget ref={turnstileRef} action="login" onTokenChange={setCaptchaToken} display="interaction-dialog" />
       </div>
     </main>
   );

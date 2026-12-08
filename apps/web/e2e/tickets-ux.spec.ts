@@ -1,4 +1,5 @@
-import { expect, test, type Page } from '@playwright/test';
+import { expect, type Page } from '@playwright/test';
+import { test } from './fixtures';
 import { installTicketUxFixture, ticket } from './helpers/ticketUxFixture';
 
 test('100 percent uses a smaller baseline and retains a saved font preference', async ({ page }) => {

@@ -1,4 +1,5 @@
-import { expect, test } from '@playwright/test';
+import { expect } from '@playwright/test';
+import { test } from './fixtures';
 import { installTicketUxFixture, ticket } from './helpers/ticketUxFixture';
 
 const viewports = [

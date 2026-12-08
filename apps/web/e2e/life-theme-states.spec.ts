@@ -1,5 +1,6 @@
 import AxeBuilder from '@axe-core/playwright';
-import { expect, test } from '@playwright/test';
+import { expect } from '@playwright/test';
+import { test } from './fixtures';
 import { installTicketUxFixture, ticket } from './helpers/ticketUxFixture';
 
 for (const width of [390, 1440]) {

@@ -27,6 +27,7 @@ export async function verifyTurnstile(
     const response = await fetch(VERIFY_URL, {
       method: 'POST',
       headers: { 'content-type': 'application/x-www-form-urlencoded' },
+      signal: AbortSignal.timeout(10_000),
       body,
     });
     if (!response.ok) return false;

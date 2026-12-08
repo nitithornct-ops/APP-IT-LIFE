@@ -1,4 +1,5 @@
-import { expect, test } from '@playwright/test';
+import { expect } from '@playwright/test';
+import { test } from './fixtures';
 
 test('Vendor can review the form and fill the response section', async ({ page }, testInfo) => {
   await page.route('**/api/v1/public/forms/current', async (route) => {

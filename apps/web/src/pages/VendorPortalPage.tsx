@@ -202,9 +202,9 @@ export function VendorPortalPage() {
         <label className="block text-sm font-semibold">Username<input required autoComplete="username" maxLength={32} pattern="[A-Za-z0-9._-]{3,32}" value={login.username} onChange={(e) => setLogin((current) => ({ ...current, username: e.target.value.toLowerCase() }))} className={fieldClass} /></label>
         <label className="block text-sm font-semibold">รหัสผ่าน<input required type="password" autoComplete="current-password" value={login.password} onChange={(e) => setLogin((current) => ({ ...current, password: e.target.value }))} className={fieldClass} /></label>
         {error && <p role="alert" className="text-sm font-semibold text-rose-600 dark:text-rose-300">{error}</p>}
-        <TurnstileWidget ref={turnstileRef} action="login" onTokenChange={setCaptchaToken} />
         <Button type="submit" className="w-full" isLoading={loggingIn} disabled={!captchaToken}><ShieldCheck className="h-4 w-4" />เข้าสู่ระบบบริษัท</Button>
       </form>
+      <TurnstileWidget ref={turnstileRef} action="login" onTokenChange={setCaptchaToken} display="interaction-dialog" />
     </section>
   </div></main>;
 

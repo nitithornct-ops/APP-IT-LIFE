@@ -11,9 +11,13 @@ type TurnstileApi = {
       sitekey: string;
       action: string;
       theme: 'auto';
+      appearance?: 'interaction-only';
+      size?: 'compact';
       callback: (token: string) => void;
       'expired-callback': () => void;
       'error-callback': () => void;
+      'before-interactive-callback'?: () => void;
+      'after-interactive-callback'?: () => void;
     },
   ) => TurnstileWidgetId;
   reset: (widgetId: TurnstileWidgetId) => void;
@@ -65,24 +69,32 @@ export type TurnstileWidgetHandle = {
 };
 
 type TurnstileWidgetProps = {
-  action: 'login' | 'password_reset' | 'public_ticket';
+  action: 'login' | 'password_reset' | 'public_ticket' | 'site_entry';
   onTokenChange: (token: string) => void;
+  display?: 'embedded' | 'interaction-dialog';
+  size?: 'compact';
 };
 
 export const TurnstileWidget = forwardRef<TurnstileWidgetHandle, TurnstileWidgetProps>(
-  function TurnstileWidget({ action, onTokenChange }, ref) {
+  function TurnstileWidget({ action, onTokenChange, display = 'embedded', size }, ref) {
     const containerRef = useRef<HTMLDivElement>(null);
+    const dialogRef = useRef<HTMLDivElement>(null);
     const widgetIdRef = useRef<TurnstileWidgetId | null>(null);
     const refreshResolverRef = useRef<{ resolve: (token: string) => void; reject: (error: Error) => void } | null>(null);
     const [loadFailed, setLoadFailed] = useState(false);
+    const [interactive, setInteractive] = useState(false);
     const sitekey = import.meta.env.VITE_TURNSTILE_SITE_KEY;
+
+    useEffect(() => {
+      if (display === 'interaction-dialog' && (interactive || loadFailed)) dialogRef.current?.focus();
+    }, [display, interactive, loadFailed]);
 
     useImperativeHandle(ref, () => ({
       reset() {
+        onTokenChange('');
         if (widgetIdRef.current && window.turnstile) {
           window.turnstile.reset(widgetIdRef.current);
         }
-        onTokenChange('');
       },
       refresh() {
         if (!widgetIdRef.current || !window.turnstile) {
@@ -112,7 +124,15 @@ export const TurnstileWidget = forwardRef<TurnstileWidgetHandle, TurnstileWidget
             sitekey,
             action,
             theme: 'auto',
+            ...(size ? { size } : {}),
+            ...(display === 'interaction-dialog' ? {
+              appearance: 'interaction-only' as const,
+              'before-interactive-callback': () => setInteractive(true),
+              'after-interactive-callback': () => setInteractive(false),
+            } : {}),
             callback: (token) => {
+              setLoadFailed(false);
+              setInteractive(false);
               onTokenChange(token);
               refreshResolverRef.current?.resolve(token);
               refreshResolverRef.current = null;
@@ -121,8 +141,10 @@ export const TurnstileWidget = forwardRef<TurnstileWidgetHandle, TurnstileWidget
               onTokenChange('');
               refreshResolverRef.current?.reject(new Error('Turnstile token expired'));
               refreshResolverRef.current = null;
+              if (widgetIdRef.current && window.turnstile) window.turnstile.reset(widgetIdRef.current);
             },
             'error-callback': () => {
+              setLoadFailed(true);
               onTokenChange('');
               refreshResolverRef.current?.reject(new Error('Turnstile failed'));
               refreshResolverRef.current = null;
@@ -142,7 +164,44 @@ export const TurnstileWidget = forwardRef<TurnstileWidgetHandle, TurnstileWidget
         refreshResolverRef.current?.reject(new Error('Turnstile widget unmounted'));
         refreshResolverRef.current = null;
       };
-    }, [action, onTokenChange, sitekey]);
+    }, [action, display, onTokenChange, sitekey, size]);
+
+    if (display === 'interaction-dialog') {
+      const visible = interactive || loadFailed;
+      return (
+        <div
+          ref={dialogRef}
+          className={visible ? 'fixed inset-0 z-[1000] flex items-center justify-center bg-black/60 p-4' : 'relative'}
+          role={visible ? 'dialog' : undefined}
+          aria-modal={visible ? true : undefined}
+          aria-label={visible ? 'ยืนยันความปลอดภัย' : undefined}
+          tabIndex={visible ? -1 : undefined}
+          onKeyDown={(event) => {
+            if (!visible || event.key !== 'Tab') return;
+            const focusable = Array.from(event.currentTarget.querySelectorAll<HTMLElement>('iframe, button, [href], input, select, textarea, [tabindex]:not([tabindex="-1"])'));
+            const first = focusable[0];
+            const last = focusable[focusable.length - 1];
+            if (!first || !last) {
+              event.preventDefault();
+              return;
+            }
+            if (event.shiftKey && (document.activeElement === first || document.activeElement === event.currentTarget)) {
+              event.preventDefault();
+              last.focus();
+            } else if (!event.shiftKey && document.activeElement === last) {
+              event.preventDefault();
+              first.focus();
+            }
+          }}
+        >
+          <div className={visible ? 'public-auth-panel w-full max-w-sm p-4 text-center' : undefined}>
+            {visible && <p className="mb-3 text-sm font-medium text-ink">กรุณายืนยันความปลอดภัยเพื่อดำเนินการต่อ</p>}
+            <div ref={containerRef} />
+            {loadFailed && <p role="alert" className="mt-3 text-sm text-red-600">ไม่สามารถโหลดระบบยืนยันความปลอดภัยได้ กรุณารีเฟรชหน้าแล้วลองใหม่</p>}
+          </div>
+        </div>
+      );
+    }
 
     return (
       <div className="flex min-h-[65px] flex-col items-center justify-center" aria-live="polite">

@@ -1,4 +1,5 @@
-import { expect, test } from '@playwright/test';
+import { expect } from '@playwright/test';
+import { test } from './fixtures';
 import { loadEnv } from 'vite';
 
 // CI ไม่มีไฟล์ .env ให้ loadEnv อ่าน (มีแต่ .env.local ของเครื่อง dev ซึ่ง gitignore ไว้) ค่านี้จึงต้องมี

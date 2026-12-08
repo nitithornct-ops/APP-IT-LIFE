@@ -66,6 +66,16 @@ Environment `staging` uses the six secrets listed in [workflows.md](workflows.md
 Supabase Auth ต้องปิด public sign-up, ตั้ง Site URL/redirect URL เป็น Production, ตั้ง SMTP และสร้าง
 ผู้ดูแลระบบคนแรกด้วย `scripts/bootstrap-admin.mjs` ผ่านช่องทางที่ควบคุมสิทธิ์
 
+- หน้าเว็บใช้ `VITE_TURNSTILE_SITE_KEY`; API ต้องมี `TURNSTILE_SECRET_KEY` ของ widget เดียวกัน
+  และตรวจ hostname จาก `TURNSTILE_EXPECTED_HOSTNAME` หรือ hostname ของ `PUBLIC_APP_URL` เมื่อไม่ได้กำหนดค่าแรก
+- หน้าเว็บแสดงการตรวจ `site_entry` ก่อนโหลดหน้าของแอป และ API ตรวจ token กับ Cloudflare ก่อนแสดงเนื้อหา
+  หน้าจอนี้เป็นการควบคุมการแสดงผลในเบราว์เซอร์ ไม่ใช่ WAF และไม่ได้ป้องกันการเรียก API หรือไฟล์โดยตรง
+  API และ Supabase ยังคงตรวจ token แยกสำหรับการเข้าสู่ระบบ เพราะ token ของ Turnstile ใช้ได้ครั้งเดียว
+  หาก Cloudflare ต้องการให้ผู้ใช้ยืนยันเพิ่มเติม จะแสดงกล่องตรวจแยกจากฟอร์มเข้าสู่ระบบ
+  หากต้องการด่าน Cloudflare ก่อนส่งไฟล์เว็บ ให้ตั้ง WAF Managed Challenge บน custom domain ที่อยู่ใน Cloudflare zone
+  โดยไม่ challenge คำขอ API แบบ fetch; Cloudflare ไม่รองรับ custom WAF rules สำหรับ hostname `*.pages.dev`
+  เมื่อนำรุ่นนี้ขึ้นใช้งาน ให้ deploy API ก่อนเว็บเพื่อให้ endpoint `/api/v1/auth/verify-site-entry` พร้อมรับคำขอ
+
 ### 2.0 ส่งออกไป Google Sheets (ไม่บังคับ)
 
 ปิดอยู่เป็นค่าเริ่มต้น ถ้าไม่ตั้งค่า ปุ่ม "ส่งไป Google Sheets" จะไม่ขึ้นให้ผู้ใช้เห็นเลย ระบบยังทำงาน
