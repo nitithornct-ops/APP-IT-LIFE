@@ -120,8 +120,9 @@ jobs:
       - name: Validate staging database target and apply migrations
         run: |-
           node scripts/validate-staging-db-url.mjs
-          npx --yes supabase@3.4.0 db push --db-url "$SUPABASE_DB_URL" --include-all --dry-run
-          npx --yes supabase@3.4.0 db push --db-url "$SUPABASE_DB_URL" --include-all --yes
+          # Fresh staging databases also need the versioned roles and permissions.
+          npx --yes supabase@3.4.0 db push --db-url "$SUPABASE_DB_URL" --include-seed --include-all --dry-run
+          npx --yes supabase@3.4.0 db push --db-url "$SUPABASE_DB_URL" --include-seed --include-all --yes
       - name: Verify staging API access and runtime schema
         run: npm run runtime:gate
       - name: Install stable local Worker runtime
