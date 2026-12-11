@@ -122,6 +122,8 @@ jobs:
           node scripts/validate-staging-db-url.mjs
           npx --yes supabase@3.4.0 db push --db-url "$SUPABASE_DB_URL" --include-all --dry-run
           npx --yes supabase@3.4.0 db push --db-url "$SUPABASE_DB_URL" --include-all --yes
+      - name: Verify staging API access and runtime schema
+        run: npm run runtime:gate
       - name: Install stable local Worker runtime
         run: npm install --prefix .e2e-tools --no-save --package-lock=false wrangler@4.113.0
       - name: Install browser engines
@@ -136,6 +138,7 @@ jobs:
         run: node scripts/prepare-staging-configuration.mjs
       - name: Run all live browser and API flows
         env:
+          DEBUG: pw:webserver
           LIVE_E2E: '1'
           LIVE_DASHBOARD_E2E: '1'
           LIVE_PUBLIC_TRACKING_E2E: '1'
