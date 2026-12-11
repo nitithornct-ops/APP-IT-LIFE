@@ -13,18 +13,18 @@ const storageStubPath = join(__dirname, 'fixtures', 'storage-stub.sql');
  * สร้างฐานข้อมูลทดสอบด้วย pglite (Postgres จริงที่คอมไพล์เป็น WASM รันในเครื่อง ไม่ต้องใช้ Docker)
  * แล้วรัน migration + seed ชุดเดียวกับที่จะ apply กับ Supabase โปรเจกต์จริงทุกไฟล์
  */
-export async function createTestDb(): Promise<PGlite> {
+export async function createTestDb(options: { legacyPublicGrants?: boolean; migrationFilter?: (file: string) => boolean; seed?: boolean } = {}): Promise<PGlite> {
   const db = new PGlite();
 
   // เฉพาะการทดสอบ: จำลอง auth/storage schema ของ Supabase (ไม่ใช่ส่วนหนึ่งของ migration จริง)
   await db.exec(readFileSync(authStubPath, 'utf-8'));
   await db.exec(readFileSync(storageStubPath, 'utf-8'));
 
-  // Supabase โปรเจกต์จริงตั้ง "default privileges" ไว้ตั้งแต่สร้างโปรเจกต์ ตารางใหม่ทุกตารางจึงได้สิทธิ์
-  // นี้ตั้งแต่ตอน create — ต้องตั้งก่อนรัน migration ให้ตรงลำดับจริง มิฉะนั้น migration ที่ revoke สิทธิ์
-  // ระดับคอลัมน์ (เช่น 20260908100000_tighten_directory_access.sql) จะถูก grant ทับกลับทั้งหมด
-  // และเทสต์จะผ่านทั้งที่ของจริงไม่ปลอดภัย (Row Level Security ยังเป็นตัวกรองซ้อนอยู่บนสิทธิ์นี้อีกชั้น)
-  await db.exec(`
+  // Modern Supabase projects do not grant Data API access automatically. The
+  // opt-in legacy mode exists only to compare the old, tested ACL contract with
+  // the explicit grants migration. Never grant defaults after migrations: that
+  // would undo table/column restrictions such as profile privacy.
+  if (options.legacyPublicGrants) await db.exec(`
     alter default privileges in schema public grant select, insert, update, delete on tables to authenticated;
     alter default privileges in schema public grant select on tables to anon;
     alter default privileges in schema public grant all on tables to service_role;
@@ -32,14 +32,14 @@ export async function createTestDb(): Promise<PGlite> {
   `);
 
   const migrationFiles = readdirSync(migrationsDir)
-    .filter((f) => f.endsWith('.sql'))
+    .filter((f) => f.endsWith('.sql') && (!options.migrationFilter || options.migrationFilter(f)))
     .sort();
 
   for (const file of migrationFiles) {
     await db.exec(readFileSync(join(migrationsDir, file), 'utf-8'));
   }
 
-  await db.exec(readFileSync(seedPath, 'utf-8'));
+  if (options.seed !== false) await db.exec(readFileSync(seedPath, 'utf-8'));
 
   await db.exec('grant all on storage.buckets, storage.objects to service_role;');
 
