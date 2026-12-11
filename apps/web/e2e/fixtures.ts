@@ -3,8 +3,10 @@ import { test as base } from '@playwright/test';
 // Static UI tests do not depend on Cloudflare or the API. Live E2E journeys
 // continue to use the real widget and backend verification.
 export const test = base.extend<{ siteEntryFixture: void }>({
-  siteEntryFixture: [async ({ context }, use) => {
-    if (process.env.LIVE_E2E !== '1') {
+  siteEntryFixture: [async ({ context }, use, testInfo) => {
+    // The live job also runs static UI specs. Only .live.spec.ts journeys should
+    // depend on Cloudflare and the real entry-verification endpoint.
+    if (!testInfo.file.endsWith('.live.spec.ts')) {
       await context.addInitScript(() => {
         const originalFetch = window.fetch.bind(window);
         window.fetch = (input, init) => {
