@@ -1,3 +1,4 @@
+import { PageTitle } from '../components/ui/PageTitle';
 import { lineUsernameBase } from '@itlife/shared';
 import { AlertTriangle, Loader2 } from 'lucide-react';
 import { useState, type FormEvent } from 'react';
@@ -109,8 +110,7 @@ export function LineRegistrationPage() {
         <PublicBrand className="mb-5" />
         {username ? (
           <div className="space-y-4">
-            <h1 className="font-display text-2xl font-semibold text-ink">สร้างบัญชีเรียบร้อยแล้ว</h1>
-            <p className="text-sm text-ink-secondary">ชื่อผู้ใช้สำหรับเข้าสู่ระบบด้วยรหัสผ่าน</p>
+            <PageTitle eyebrow="LINE" title="สร้างบัญชีเรียบร้อยแล้ว" description="ชื่อผู้ใช้สำหรับเข้าสู่ระบบด้วยรหัสผ่าน" />
             <p className="rounded-lg bg-surface-header px-4 py-3 text-lg font-bold text-ink" data-testid="line-created-username">{username}</p>
             <p className="text-xs text-ink-secondary">ครั้งต่อไปสามารถเข้าสู่ระบบด้วย LINE หรือชื่อผู้ใช้และรหัสผ่านนี้</p>
             {error && <p role="alert" className="public-notice px-3 py-2 text-sm">{error}</p>}
@@ -121,8 +121,7 @@ export function LineRegistrationPage() {
           </div>
         ) : (
           <>
-            <h1 className="font-display text-2xl font-semibold text-ink">ข้อมูลพนักงาน</h1>
-            <p className="mt-1 text-sm text-ink-secondary">กรอกข้อมูลครั้งแรกเพื่อสร้างบัญชีและเชื่อม LINE สำหรับเข้าสู่ระบบ</p>
+            <PageTitle eyebrow="LINE" title="ข้อมูลพนักงาน" description="กรอกข้อมูลครั้งแรกเพื่อสร้างบัญชีและเชื่อม LINE สำหรับเข้าสู่ระบบ" />
             <p className="mt-2 text-xs text-ink-secondary">มีบัญชีระบบอยู่แล้ว? <Link className="public-link" to="/login">เข้าสู่บัญชีเดิม</Link> แล้วเชื่อม LINE ที่หน้าโปรไฟล์</p>
             <form onSubmit={(event) => void submit(event)} className="mt-5 space-y-4" noValidate>
               <div><label className={label} htmlFor="line-register-name">ชื่อ–นามสกุล</label><input className={field} id="line-register-name" autoComplete="name" maxLength={160} value={fullName} onChange={(e) => setFullName(e.target.value)} required /></div>
