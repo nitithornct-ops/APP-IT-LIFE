@@ -48,19 +48,24 @@ test('task previews open over the list and close without losing the list', async
   await page.route('**/api/v1/auth/me', route => route.fulfill({ json: { success: true, data: {
     profile: { id: 'staff-1', full_name: 'IT', email: 'test@example.test', status: 'active' }, roles: [], permissions: ['task.view'],
   } } }));
-  await page.route('**/api/v1/tasks/dashboard', route => route.fulfill({ json: { success: true, data: { todayItems: [] } } }));
-  await page.route('**/api/v1/tasks', route => route.fulfill({ json: { success: true, data: [{
+  const task = {
     id: 'task-1', task_no: 'TSK-1', title: 'Example task', description: 'Example task description', task_type: 'general',
     category: '\u0e07\u0e32\u0e19\u0e17\u0e31\u0e48\u0e27\u0e44\u0e1b', priority: '\u0e1b\u0e01\u0e15\u0e34', status: '\u0e15\u0e49\u0e2d\u0e07\u0e17\u0e33',
     recurrence: '\u0e44\u0e21\u0e48\u0e17\u0e33\u0e0b\u0e49\u0e33', progress: 20, due_days: null, due_date: null, subtasks: [], dependencies: [], relations: [],
-  }] } }));
+  };
+  await page.route('**/api/v1/tasks/**', route => {
+    const path = new URL(route.request().url()).pathname;
+    const data = path.endsWith('/overview') ? { total: 1, recurring: 0, summary: { open: 1, today: 0, dueSoon: 0, overdue: 0, completed: 0, inProgress: 0, averageProgress: 20 } }
+      : path.endsWith('/page') ? { items: [task], total: 1, page: 1, pageSize: 25, totalPages: 1 } : task;
+    return route.fulfill({ json: { success: true, data } });
+  });
   await page.goto('/tasks?scope=all&view=list');
-  await page.getByRole('article').filter({ hasText: 'Example task' }).click();
+  await page.getByText('Example task', { exact: true }).click();
   const dialog = page.getByRole('dialog');
   await expect(dialog.getByText('Example task description')).toBeVisible();
   await page.keyboard.press('Escape');
   await expect(dialog).toHaveCount(0);
-  await expect(page.getByRole('article').filter({ hasText: 'Example task' })).toBeVisible();
+  await expect(page.getByText('Example task', { exact: true })).toBeVisible();
 });
 
 test('inventory ledger and stock actions open in dialogs', async ({ page }) => {

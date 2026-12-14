@@ -52,6 +52,7 @@ async function employeeFixture(page: Page, initialStatus: 'PENDING' | 'FAILED') 
 
 async function submitLeaver(page: Page) {
   await page.goto('/admin/employees');
+  await page.getByRole('button', { name: 'เพิ่มเติม สมชาย ทดสอบ', exact: true }).click();
   await page.getByRole('button', { name: 'Lifecycle สมชาย ทดสอบ', exact: true }).click();
   const dialog = page.getByTestId('employee-lifecycle-dialog');
   await dialog.getByLabel(/^การดำเนินการ/).selectOption('LEAVER');

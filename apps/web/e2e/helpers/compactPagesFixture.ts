@@ -66,7 +66,7 @@ export async function installCompactPagesFixture(page: Page) {
     else if (path === '/inventory-items/requests' || path === '/inventory-items/purchase-receipts') data = pageData;
     else if (path === '/reports' || path === '/reports/overview') data = { definitions: [definition], metrics: [], alerts: [], rangeDays: 30, generatedAt: now };
     else if (path === '/reports/options') data = { departments: [], owners: [] };
-    else if (path === '/reports/saved-filters' || path === '/reports/schedules') data = [];
+    else if (path === '/reports/saved-filters' || path === '/reports/snapshots' || path === '/reports/schedules') data = [];
     else if (path.startsWith('/reports/')) data = report;
     else return route.fallback();
     await route.fulfill({ json: { success: true, data } });

@@ -37,6 +37,7 @@ test('master forms show their purpose and download a blank Word form', async ({ 
     await route.fulfill({ json: { success: true, data, requestId: 'fixture' } });
   });
   await page.goto('/forms');
+  await page.getByLabel('ขอบเขตแบบฟอร์ม').selectOption('ticket');
   await expect(page.getByText('แบบฟอร์มหลัก · งานแจ้งซ่อม / Ticket ทั้งหมด')).toBeVisible();
   await expect(page.getByText('แบบฟอร์มหลัก · การขอยืมทรัพย์สิน')).toHaveCount(0);
   await page.getByLabel('ขอบเขตแบบฟอร์ม').selectOption('all');
