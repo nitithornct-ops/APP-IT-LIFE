@@ -153,13 +153,30 @@ export default function PdfmeTicketTrial({ ticketNo, html, onClose, initialTempl
     pendingTextName.current = choice.name;
     // The native property panel provides changeSchemas, retaining pdfme's undo history.
     editor.updateOptions({ sidebarOpen: true });
-    editor.selectSchemas(choice.name, { pageIndex: choice.page, scroll: true });
-    pendingTextTimeout.current = setTimeout(() => {
-      if (mounted.current && pendingTextName.current === choice.name) {
+    // The sidebar mounts asynchronously. Reuse a matching panel or reselect
+    // after layout if the initial selection preceded the panel subscription.
+    const select = (attempt: number) => {
+      if (!mounted.current || designer.current !== editor || pendingTextName.current !== choice.name) return;
+      const selected = editor.getSelectedSchemas();
+      const request = textEditRequests.current.get(choice.name);
+      if (request && selected.length === 1 && selected[0].name === choice.name
+        && selected[0].pageIndex === choice.page && request.schema.id === selected[0].schemaId) {
+        pendingTextName.current = null;
+        if (window.innerWidth < 768) editor.updateOptions({ sidebarOpen: false });
+        setTextEdit(request);
+        return;
+      }
+      if (attempt === 3) {
         pendingTextName.current = null;
         setError('เปิดเครื่องมือแก้ข้อความไม่สำเร็จ กรุณาดับเบิลคลิกกล่องข้อความบนกระดาษ');
+        return;
       }
-    }, 5000);
+      editor.selectSchemas(choice.name, { pageIndex: choice.page, scroll: true });
+      if (pendingTextName.current === choice.name) {
+        pendingTextTimeout.current = setTimeout(() => select(attempt + 1), [250, 1000, 3750][attempt]);
+      }
+    };
+    select(0);
   }
 
   function openTextEditor() {
