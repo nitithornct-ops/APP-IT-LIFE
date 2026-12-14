@@ -37,11 +37,11 @@ export function LineProfileNameForm({ onSaved }: LineProfileNameFormProps) {
           <UserRound className="h-5 w-5" aria-hidden="true" />
         </span>
         <div>
-          <h2 className="font-bold text-slate-900">กรอกชื่อ–นามสกุล</h2>
-          <p className="mt-1 text-xs leading-5 text-slate-500">กรุณากรอกชื่อจริงของคุณ ระบบจะไม่ใช้ชื่อโปรไฟล์ LINE เป็นชื่อผู้แจ้ง</p>
+          <h2 className="font-bold text-ink">กรอกชื่อ–นามสกุล</h2>
+          <p className="mt-1 text-xs leading-5 text-ink-secondary">กรุณากรอกชื่อจริงของคุณ ระบบจะไม่ใช้ชื่อโปรไฟล์ LINE เป็นชื่อผู้แจ้ง</p>
         </div>
       </div>
-      <label htmlFor="line-full-name" className="mb-1.5 block text-sm font-medium text-slate-700">
+      <label htmlFor="line-full-name" className="mb-1.5 block text-sm font-medium text-ink">
         ชื่อ–นามสกุล <span className="text-red-600" aria-hidden="true">*</span>
       </label>
       <input

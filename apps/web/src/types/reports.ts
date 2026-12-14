@@ -77,6 +77,7 @@ export interface ReportOverview {
 }
 
 export interface ReportDataset {
+  pagination?: { page: number; pageSize: number; total: number };
   definition: ReportDefinition;
   metrics: ReportMetric[];
   alerts: string[];
@@ -141,6 +142,28 @@ export interface ReportSchedule {
   enabled: boolean;
   nextRunAt: string;
   lastRunAt: string | null;
+  archivedAt?: string | null;
+}
+
+export interface ReportScheduleRun {
+  id: string;
+  scheduledFor: string;
+  status: 'running' | 'succeeded' | 'failed';
+  snapshotId: string | null;
+  startedAt: string | null;
+  finishedAt: string | null;
+  errorMessage: string | null;
+  artifactName: string | null;
+  artifactDriveUrl: string | null;
+}
+
+export interface ReportSnapshotDetail {
+  id: string;
+  reportKey: ReportKey | 'executive-pack';
+  title: string;
+  dataset: ReportDataset | ExecutivePack;
+  generatedAt: string;
+  createdAt: string;
 }
 
 export interface ReportSnapshotSummary {

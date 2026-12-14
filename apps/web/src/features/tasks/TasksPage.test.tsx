@@ -1,9 +1,9 @@
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
-import { MemoryRouter } from 'react-router-dom';
+import { MemoryRouter, useLocation } from 'react-router-dom';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import type { Task } from '../../types/tasks';
-import { TaskActions } from './TasksPage';
+import { TaskActions, TasksPage } from './TasksPage';
 
 const mocks = vi.hoisted(() => ({ apiFetch: vi.fn() }));
 
@@ -71,5 +71,27 @@ describe('TaskActions', () => {
 
     expect(screen.getByRole('button', { name: 'ลบ ตรวจสอบระบบ LINE' })).toBeVisible();
     expect(screen.getByRole('button', { name: 'แก้ไข ตรวจสอบระบบ LINE' })).toBeVisible();
+  });
+});
+
+describe('TasksPage dashboard links', () => {
+  it('opens the exact task even when it is outside the loaded list and preserves filters on close', async () => {
+    const linkedTask = { ...task, priority: 'ปกติ', task_type: 'general', category: 'งานทั่วไป', progress: 0,
+      recurrence: 'ไม่ทำซ้ำ', due_date: '2026-11-24', due_days: 0, subtasks: [], dependencies: [], relations: [] } as unknown as Task;
+    mocks.apiFetch.mockImplementation((path: string) => {
+      if (path === '/api/v1/tasks/task-1') return Promise.resolve(linkedTask);
+      if (path === '/api/v1/tasks/overview') return Promise.resolve(null);
+      return Promise.resolve({ items: [], total: 0, page: 1, pageSize: 25, totalPages: 1 });
+    });
+    function Location() { return <output data-testid="location">{useLocation().search}</output>; }
+    const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+    render(<QueryClientProvider client={queryClient}><MemoryRouter initialEntries={['/tasks?record=task-1&scope=overdue&dashboardRange=7']}><TasksPage /><Location /></MemoryRouter></QueryClientProvider>);
+    const dialog = await screen.findByRole('dialog', { name: 'รายละเอียดงานจากหน้าหลัก' });
+    expect(await screen.findByRole('heading', { name: task.title })).toBeVisible();
+    expect(mocks.apiFetch).toHaveBeenCalledWith('/api/v1/tasks/task-1');
+    expect(dialog).toBeVisible();
+    fireEvent.keyDown(dialog, { key: 'Escape' });
+    await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument());
+    expect(screen.getByTestId('location')).toHaveTextContent('?scope=overdue&dashboardRange=7');
   });
 });

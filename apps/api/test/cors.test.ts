@@ -12,13 +12,24 @@ const testEnv: Bindings = {
 };
 
 describe('CORS preflight', () => {
+  it.each(['%0A', '%0D', '%E2%80%A8', '%E2%80%A9'])('keeps security middleware on an unknown path containing %s', async (separator) => {
+    const response = await app.request(`/api/v1/unknown${separator}path`, {
+      headers: { Origin: allowedOrigin },
+    }, testEnv);
+
+    expect(response.status).toBe(404);
+    expect(response.headers.get('Access-Control-Allow-Origin')).toBe(allowedOrigin);
+    expect(response.headers.get('X-Content-Type-Options')).toBe('nosniff');
+    expect(response.headers.get('X-Request-Id')).toBeTruthy();
+  });
+
   it('allows the LINE session header used by the public portal', async () => {
     const response = await app.request('/api/v1/line/bootstrap', {
       method: 'OPTIONS',
       headers: {
         Origin: allowedOrigin,
         'Access-Control-Request-Method': 'GET',
-        'Access-Control-Request-Headers': 'content-type,x-line-session',
+        'Access-Control-Request-Headers': 'content-type,x-line-session,x-line-browser-proof',
       },
     }, testEnv);
 
@@ -26,6 +37,7 @@ describe('CORS preflight', () => {
     expect(response.headers.get('Access-Control-Allow-Origin')).toBe(allowedOrigin);
     expect(response.headers.get('Access-Control-Allow-Methods')).toContain('GET');
     expect(response.headers.get('Access-Control-Allow-Headers')?.toLowerCase()).toContain('x-line-session');
+    expect(response.headers.get('Access-Control-Allow-Headers')?.toLowerCase()).toContain('x-line-browser-proof');
   });
 
   it('allows secret-bearing tracking headers without putting tokens in URLs', async () => {

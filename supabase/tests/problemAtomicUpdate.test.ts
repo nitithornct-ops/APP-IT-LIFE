@@ -89,3 +89,61 @@ describe('atomic Problem update', () => {
     });
   });
 });
+
+describe('atomic Problem creation', () => {
+  const create = `select public.create_problem_atomic($1, $2::jsonb, null, null, array[$3::uuid], $4::uuid[], $5::uuid, null, 'create-test') as result`;
+  const createProblem = (number: string, patch: Record<string, unknown>, ci = ci1, changes: string[] = []) =>
+    asServiceRole(db, () => db.query<{ result: { id: string } }>(create, [number, JSON.stringify({ title: 'Created', ...patch }), ci, changes, user]));
+
+  async function expectAbsent(number: string) {
+    const rows = await asServiceRole(db, () => db.query('select id from public.problems where problem_number = $1', [number]));
+    expect(rows.rows).toHaveLength(0);
+  }
+
+  it('rolls back the inserted Problem if a linked record does not exist', async () => {
+    await expect(createProblem('PRB-CREATE-BAD-LINK', {}, missing)).rejects.toThrow();
+    await expectAbsent('PRB-CREATE-BAD-LINK');
+  });
+
+  it('rolls back the Problem and its links if the later permanent-fix update fails', async () => {
+    await expect(createProblem('PRB-CREATE-BAD-FIX', { permanent_fix: 'x'.repeat(1501) }, ci1, [change])).rejects.toThrow();
+    await expectAbsent('PRB-CREATE-BAD-FIX');
+  });
+
+  it('rolls back all writes if the final audit insert fails', async () => {
+    await db.exec(`create function public.test_reject_create_audit() returns trigger language plpgsql as $$
+      begin if new.request_id = 'create-test' then raise exception 'test create audit failure'; end if; return new; end $$;
+      create trigger test_reject_create_audit before insert on public.audit_logs
+      for each row execute function public.test_reject_create_audit();`);
+    try {
+      await expect(createProblem('PRB-CREATE-BAD-AUDIT', {})).rejects.toThrow('test create audit failure');
+      await expectAbsent('PRB-CREATE-BAD-AUDIT');
+    } finally {
+      await db.exec('drop trigger test_reject_create_audit on public.audit_logs; drop function public.test_reject_create_audit();');
+    }
+  });
+
+  it('commits the record, permanent fix, unique links and one create audit together', async () => {
+    const created = await createProblem('PRB-CREATE-OK', { permanent_fix: 'Permanent repair' }, ci1, [change, change]);
+    const id = created.rows[0].result.id;
+    await asServiceRole(db, async () => {
+      const rows = await db.query<{ permanent_fix: string; change_id: string; ci_id: string }>(
+        `select p.permanent_fix, c.change_id, ci.ci_id from public.problems p
+         join public.problem_changes c on c.problem_id = p.id
+         join public.problem_configuration_items ci on ci.problem_id = p.id where p.id = $1`, [id]);
+      expect(rows.rows).toEqual([{ permanent_fix: 'Permanent repair', change_id: change, ci_id: ci1 }]);
+      const audits = await db.query('select id from public.audit_logs where target_id = $1 and action = $2', [id, 'CREATE']);
+      expect(audits.rows).toHaveLength(1);
+    });
+  });
+
+  it('rejects creation in the closed state and privileged columns', async () => {
+    await expect(createProblem('PRB-CREATE-CLOSED', { status: 'ปิด' })).rejects.toThrow('PROBLEM_CREATE_CLOSED');
+    await expectAbsent('PRB-CREATE-CLOSED');
+    await expect(createProblem('PRB-CREATE-EXTRA', { change_verified_by: user })).rejects.toThrow('PROBLEM_INPUT_INVALID');
+  });
+
+  it('does not expose the creation RPC to authenticated users', async () => {
+    await expect(asUser(db, user, () => db.query(create, ['PRB-CREATE-DENIED', '{"title":"Denied"}', ci1, [], user]))).rejects.toThrow();
+  });
+});

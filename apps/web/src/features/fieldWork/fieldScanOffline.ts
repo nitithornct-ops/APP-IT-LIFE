@@ -22,29 +22,53 @@ export interface LocalFieldScanItem {
   photoUploaded: boolean;
 }
 
-const DB_NAME = 'itlife-field-scan';
 const STORE_NAME = 'verification-queue';
+export const FIELD_SCAN_STORAGE_EVENT = 'field-scan-storage-change';
 
-// Without IndexedDB the queue lives only in this tab's memory: scans still sync while
-// the tab stays open, and custodian employee IDs never land in plain-text localStorage.
-const memoryQueue = new Map<string, LocalFieldScanItem>();
+// Pending writes stay in memory until the entire IndexedDB transaction commits.
+// Never fall back to localStorage, which would expose custodian data as plain text.
+interface QueueState {
+  owner: string | null;
+  writes: Map<string, LocalFieldScanItem>;
+  deletes: Set<string>;
+  unavailable: boolean;
+  operations: Promise<unknown>;
+}
+const newState = (owner: string | null): QueueState => ({ owner, writes: new Map(), deletes: new Set(), unavailable: false, operations: Promise.resolve() });
+let active = newState(null);
+const ownerStates = new Map<string | null, QueueState>([[null, active]]);
 
-function canUseIndexedDb(): boolean {
-  return typeof indexedDB !== 'undefined';
+export function setFieldScanOwner(owner: string | null): void {
+  if (active.owner === owner) return;
+  active = ownerStates.get(owner) ?? newState(owner);
+  ownerStates.set(owner, active);
+  notifyStorage(active);
 }
 
-function readFallback(): LocalFieldScanItem[] {
-  return [...memoryQueue.values()].map((item) => ({ ...item }));
+export async function prepareFieldScanSignOut(): Promise<boolean> {
+  const state = active;
+  await serialize(state, () => persistPending(state));
+  return !state.writes.size && !state.deletes.size;
 }
 
-function writeFallback(items: LocalFieldScanItem[]): void {
-  memoryQueue.clear();
-  for (const item of items) memoryQueue.set(item.clientRef, item);
+export function isFieldScanStoragePersistent(): boolean {
+  return active.owner !== null && typeof indexedDB !== 'undefined' && !active.unavailable && !active.writes.size && !active.deletes.size;
 }
 
-function openDb(): Promise<IDBDatabase> {
+function notifyStorage(state: QueueState): void {
+  if (state === active && typeof window !== 'undefined') window.dispatchEvent(new Event(FIELD_SCAN_STORAGE_EVENT));
+}
+
+function serialize<T>(state: QueueState, run: () => Promise<T>): Promise<T> {
+  const result = state.operations.then(run);
+  state.operations = result.catch(() => undefined);
+  return result;
+}
+
+function openDb(state: QueueState): Promise<IDBDatabase> {
   return new Promise((resolve, reject) => {
-    const request = indexedDB.open(DB_NAME, 1);
+    if (!state.owner) { reject(new Error('Field scan owner is required')); return; }
+    const request = indexedDB.open('itlife-field-scan-v2:' + encodeURIComponent(state.owner), 1);
     request.onupgradeneeded = () => {
       if (!request.result.objectStoreNames.contains(STORE_NAME)) {
         request.result.createObjectStore(STORE_NAME, { keyPath: 'clientRef' });
@@ -52,57 +76,109 @@ function openDb(): Promise<IDBDatabase> {
     };
     request.onsuccess = () => resolve(request.result);
     request.onerror = () => reject(request.error ?? new Error('เปิด offline queue ไม่สำเร็จ'));
+    request.onblocked = () => reject(new Error('offline queue ถูกใช้งานโดยแท็บอื่น'));
   });
 }
 
-export async function readFieldScanQueue(campaignId: string): Promise<LocalFieldScanItem[]> {
-  if (!canUseIndexedDb()) return readFallback().filter((item) => item.campaignId === campaignId);
+async function flushPending(state: QueueState, db: IDBDatabase): Promise<void> {
+  if (!state.writes.size && !state.deletes.size) return;
+  await new Promise<void>((resolve, reject) => {
+    const transaction = db.transaction(STORE_NAME, 'readwrite');
+    transaction.oncomplete = () => resolve();
+    transaction.onabort = () => reject(transaction.error ?? new Error('บันทึก offline queue ไม่สำเร็จ'));
+    transaction.onerror = () => reject(transaction.error ?? new Error('บันทึก offline queue ไม่สำเร็จ'));
+    const store = transaction.objectStore(STORE_NAME);
+    for (const ref of state.deletes) store.delete(ref);
+    for (const item of state.writes.values()) store.put(item);
+  });
+  state.writes.clear();
+  state.deletes.clear();
+}
+
+async function persistPending(state: QueueState): Promise<void> {
+  let db: IDBDatabase | undefined;
   try {
-    const db = await openDb();
-    return await new Promise((resolve, reject) => {
-      const request = db.transaction(STORE_NAME, 'readonly').objectStore(STORE_NAME).getAll();
-      request.onsuccess = () => resolve((request.result as LocalFieldScanItem[]).filter((item) => item.campaignId === campaignId));
-      request.onerror = () => reject(request.error ?? new Error('อ่าน offline queue ไม่สำเร็จ'));
-    });
+    if (typeof indexedDB === 'undefined') throw new Error('IndexedDB unavailable');
+    db = await openDb(state);
+    await flushPending(state, db);
+    state.unavailable = false;
   } catch {
-    return readFallback().filter((item) => item.campaignId === campaignId);
+    state.unavailable = true;
+  } finally {
+    db?.close();
+    notifyStorage(state);
   }
 }
 
-export async function saveFieldScanItem(item: LocalFieldScanItem): Promise<void> {
-  if (!canUseIndexedDb()) {
-    const items = readFallback().filter((current) => current.clientRef !== item.clientRef);
-    writeFallback([...items, item]);
-    return;
-  }
-  try {
-    const db = await openDb();
-    await new Promise<void>((resolve, reject) => {
-      const request = db.transaction(STORE_NAME, 'readwrite').objectStore(STORE_NAME).put(item);
-      request.onsuccess = () => resolve();
-      request.onerror = () => reject(request.error ?? new Error('บันทึก offline queue ไม่สำเร็จ'));
-    });
-  } catch {
-    const items = readFallback().filter((current) => current.clientRef !== item.clientRef);
-    writeFallback([...items, item]);
-  }
+export function readFieldScanQueue(campaignId: string, owner = active.owner): Promise<LocalFieldScanItem[]> {
+  if (owner !== active.owner) return Promise.resolve([]);
+  const state = active;
+  return serialize(state, async () => {
+    let db: IDBDatabase | undefined;
+    try {
+      if (typeof indexedDB === 'undefined') throw new Error('IndexedDB unavailable');
+      db = await openDb(state);
+      await flushPending(state, db);
+      const items = await new Promise<LocalFieldScanItem[]>((resolve, reject) => {
+        const transaction = db!.transaction(STORE_NAME, 'readonly');
+        const request = transaction.objectStore(STORE_NAME).getAll();
+        transaction.oncomplete = () => resolve(request.result as LocalFieldScanItem[]);
+        transaction.onabort = () => reject(transaction.error ?? new Error('อ่าน offline queue ไม่สำเร็จ'));
+        transaction.onerror = () => reject(transaction.error ?? new Error('อ่าน offline queue ไม่สำเร็จ'));
+      });
+      state.unavailable = false;
+      return items.filter((item) => item.campaignId === campaignId);
+    } catch {
+      state.unavailable = true;
+      return [...state.writes.values()].filter((item) => item.campaignId === campaignId).map((item) => ({ ...item }));
+    } finally {
+      db?.close();
+      notifyStorage(state);
+    }
+  });
 }
 
-export async function removeFieldScanItem(clientRef: string): Promise<void> {
-  if (!canUseIndexedDb()) {
-    writeFallback(readFallback().filter((item) => item.clientRef !== clientRef));
-    return;
-  }
+export function saveFieldScanItem(item: LocalFieldScanItem, owner = active.owner): Promise<void> {
+  if (owner !== active.owner) return Promise.resolve();
+  const snapshot = { ...item };
+  const state = active;
+  return serialize(state, async () => {
+    state.deletes.delete(snapshot.clientRef);
+    state.writes.set(snapshot.clientRef, snapshot);
+    await persistPending(state);
+  });
+}
+
+export function removeFieldScanItem(clientRef: string, owner = active.owner): Promise<void> {
+  if (owner !== active.owner) return Promise.resolve();
+  const state = active;
+  return serialize(state, async () => {
+    state.writes.delete(clientRef);
+    state.deletes.add(clientRef);
+    await persistPending(state);
+  });
+}
+
+/** Preserve unowned legacy data without silently attaching it to a new account. */
+export async function hasLegacyFieldScanQueue(): Promise<boolean> {
+  if (typeof indexedDB === 'undefined' || typeof indexedDB.databases !== 'function') return false;
   try {
-    const db = await openDb();
-    await new Promise<void>((resolve, reject) => {
-      const request = db.transaction(STORE_NAME, 'readwrite').objectStore(STORE_NAME).delete(clientRef);
-      request.onsuccess = () => resolve();
-      request.onerror = () => reject(request.error ?? new Error('ลบ offline queue ไม่สำเร็จ'));
+    const databases = await indexedDB.databases();
+    if (!databases.some((database) => database.name === 'itlife-field-scan')) return false;
+    const db = await new Promise<IDBDatabase>((resolve, reject) => {
+      const request = indexedDB.open('itlife-field-scan');
+      request.onsuccess = () => resolve(request.result);
+      request.onerror = () => reject(request.error);
     });
-  } catch {
-    writeFallback(readFallback().filter((item) => item.clientRef !== clientRef));
-  }
+    try {
+      if (!db.objectStoreNames.contains(STORE_NAME)) return false;
+      return await new Promise<boolean>((resolve, reject) => {
+        const request = db.transaction(STORE_NAME).objectStore(STORE_NAME).count();
+        request.onsuccess = () => resolve(request.result > 0);
+        request.onerror = () => reject(request.error);
+      });
+    } finally { db.close(); }
+  } catch { return false; }
 }
 
 /** ลดรูปภาพหลักฐานก่อนเก็บลง IndexedDB เพื่อไม่ให้ quota ของมือถือเต็มจากภาพต้นฉบับ */

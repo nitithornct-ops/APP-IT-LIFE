@@ -71,3 +71,17 @@ export function formatThaiDate(date: Date | string | number, pattern = 'd MMMM')
 export function formatThaiDateTime(date: Date | string | number): string {
   return formatThaiDate(date, 'd MMMM yyyy HH:mm');
 }
+
+/** Gregorian wall-clock value for datetime-local, independent of the device zone. */
+export function toBangkokDateTimeInput(date: Date): string {
+  const parts = Object.fromEntries(bangkokParts.formatToParts(date).map((part) => [part.type, part.value]));
+  return `${parts.year}-${parts.month}-${parts.day}T${parts.hour}:${parts.minute}`;
+}
+
+export function bangkokDateTimeInputToIso(value: string): string {
+  const date = new Date(`${value}+07:00`);
+  if (!/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}$/.test(value) || Number.isNaN(date.getTime()) || toBangkokDateTimeInput(date) !== value) {
+    throw new Error('กรุณาระบุวันและเวลาให้ถูกต้อง');
+  }
+  return date.toISOString();
+}

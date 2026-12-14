@@ -2,7 +2,7 @@ import { expect } from '@playwright/test';
 import { test } from './fixtures';
 import { installTicketUxFixture } from './helpers/ticketUxFixture';
 
-for (const width of [390, 1920]) {
+for (const width of [390, 768, 1440, 1920]) {
   test(`license and vulnerability details open over the list at ${width}px`, async ({ page }) => {
     await page.setViewportSize({ width, height: width === 1920 ? 1080 : 844 });
     await installTicketUxFixture(page);
@@ -30,6 +30,10 @@ for (const width of [390, 1920]) {
       const dialog = page.getByRole('dialog');
       await expect(dialog).toBeVisible();
       await expect(dialog.getByText(entry.content)).toBeVisible();
+      const bounds = (await dialog.boundingBox())!;
+      expect(bounds.width).toBeLessThanOrEqual(Math.min(896, width - 24));
+      expect(bounds.x).toBeGreaterThanOrEqual(12);
+      expect(await dialog.evaluate(element => element.scrollWidth - element.clientWidth)).toBeLessThanOrEqual(1);
       await page.keyboard.press('Escape');
       await expect(dialog).toHaveCount(0);
       await expect(row).toBeVisible();

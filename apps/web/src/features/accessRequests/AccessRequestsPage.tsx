@@ -129,24 +129,24 @@ function SubmitAccessRequestForm({
   return (
     <form data-ui="form-grid"
       onSubmit={handleSubmit((values) => mutation.mutate(values))}
-      className="mb-4 grid grid-cols-1 gap-3 rounded-xl border border-slate-200 bg-slate-50 p-4 sm:grid-cols-2 dark:border-slate-700 dark:bg-slate-900/40"
+      className="mb-4 grid grid-cols-1 gap-3 rounded-xl border border-hairline bg-surface-header p-4 sm:grid-cols-2 dark:border-hairline dark:bg-surface-page/40"
       noValidate
     >
       <div className="flex items-center justify-between sm:col-span-2">
-        <h3 className="text-sm font-bold text-slate-800 dark:text-slate-100">ยื่นคำขอสิทธิ์ระบบ</h3>
-        <button type="button" onClick={onClose} className="text-slate-400 hover:text-slate-600">
+        <h3 className="text-sm font-bold text-ink dark:text-ink">ยื่นคำขอสิทธิ์ระบบ</h3>
+        <button type="button" onClick={onClose} className="text-ink-muted hover:text-ink-secondary">
           <X className="h-4 w-4" aria-hidden="true" />
         </button>
       </div>
 
       {canSelectSubject && (
         <div className="sm:col-span-2">
-          <label htmlFor="ar-subject" className="mb-1 block text-xs font-semibold text-slate-600 dark:text-slate-300">
+          <label htmlFor="ar-subject" className="mb-1 block text-xs font-semibold text-ink-secondary dark:text-ink-muted">
             ผู้รับสิทธิ์ (JML / ขอแทน)
           </label>
           <select
             id="ar-subject"
-            className="w-full rounded-lg border border-slate-300 px-3 py-1.5 text-sm dark:border-slate-600 dark:bg-slate-900"
+            className="w-full rounded-lg border border-hairline-control px-3 py-1.5 text-sm dark:border-hairline-control dark:bg-surface-page"
             {...register('subjectUserId')}
           >
             <option value="">— ตัวฉันเอง —</option>
@@ -154,17 +154,17 @@ function SubmitAccessRequestForm({
               <option key={person.id} value={person.id}>{person.full_name} ({person.email}){person.status === 'inactive' ? ' · inactive' : ''}</option>
             ))}
           </select>
-          <p className="mt-1 text-xs text-slate-500 dark:text-slate-400">การยื่นแทนผู้อื่นใช้สำหรับ Joiner / Mover / Leaver และต้องมีสิทธิ์เจ้าหน้าที่</p>
+          <p className="mt-1 text-xs text-ink-secondary dark:text-ink-muted">การยื่นแทนผู้อื่นใช้สำหรับ Joiner / Mover / Leaver และต้องมีสิทธิ์เจ้าหน้าที่</p>
         </div>
       )}
 
       <div>
-        <label htmlFor="ar-system" className="mb-1 block text-xs font-semibold text-slate-600 dark:text-slate-300">
+        <label htmlFor="ar-system" className="mb-1 block text-xs font-semibold text-ink-secondary dark:text-ink-muted">
           ระบบงาน
         </label>
         <select
           id="ar-system"
-          className="w-full rounded-lg border border-slate-300 px-3 py-1.5 text-sm dark:border-slate-600 dark:bg-slate-900"
+          className="w-full rounded-lg border border-hairline-control px-3 py-1.5 text-sm dark:border-hairline-control dark:bg-surface-page"
           {...register('systemId')}
         >
           <option value="">— เลือกระบบงาน —</option>
@@ -178,12 +178,12 @@ function SubmitAccessRequestForm({
       </div>
 
       <div>
-        <label htmlFor="ar-item" className="mb-1 block text-xs font-semibold text-slate-600 dark:text-slate-300">
+        <label htmlFor="ar-item" className="mb-1 block text-xs font-semibold text-ink-secondary dark:text-ink-muted">
           Role / Profile / Group / Entitlement
         </label>
         <select
           id="ar-item"
-          className="w-full rounded-lg border border-slate-300 px-3 py-1.5 text-sm dark:border-slate-600 dark:bg-slate-900"
+          className="w-full rounded-lg border border-hairline-control px-3 py-1.5 text-sm dark:border-hairline-control dark:bg-surface-page"
           {...register('accessItemId')}
         >
           <option value="">— เลือกสิทธิ์ที่กำหนดไว้ —</option>
@@ -195,10 +195,10 @@ function SubmitAccessRequestForm({
       </div>
 
       <div>
-        <span className="mb-1 block text-xs font-semibold text-slate-600 dark:text-slate-300">ขอบเขตการทำรายการ</span>
-        <div data-ui="card" className="grid grid-cols-2 gap-2 rounded-lg border border-slate-200 bg-white p-2 dark:border-slate-700 dark:bg-slate-900">
+        <span className="mb-1 block text-xs font-semibold text-ink-secondary dark:text-ink-muted">ขอบเขตการทำรายการ</span>
+        <div data-ui="card" className="grid grid-cols-2 gap-2 rounded-lg border border-hairline bg-surface p-2 dark:border-hairline dark:bg-surface-page">
           {ACCESS_ACTIONS.map((action) => (
-            <label key={action} className={`flex items-center gap-2 text-xs ${selectedItem?.permission_actions.includes(action) ? 'text-slate-700 dark:text-slate-200' : 'text-slate-300 dark:text-slate-600'}`}>
+            <label key={action} className={`flex items-center gap-2 text-xs ${selectedItem?.permission_actions.includes(action) ? 'text-ink dark:text-ink' : 'text-ink-muted dark:text-ink-secondary'}`}>
               <input type="checkbox" value={action} disabled={!selectedItem?.permission_actions.includes(action)} {...register('requestedActions')} />
               {ACTION_LABELS[action]}
             </label>
@@ -208,21 +208,21 @@ function SubmitAccessRequestForm({
       </div>
 
       {selectedItem && (
-        <div data-ui="card" className="sm:col-span-2 grid grid-cols-1 gap-2 rounded-lg border border-slate-200 bg-white p-3 text-xs dark:border-slate-700 dark:bg-slate-900 sm:grid-cols-3">
-          <div><span className="text-slate-500">Data Classification</span><div className="font-semibold">{selectedItem.data_classification}</div></div>
-          <div><span className="text-slate-500">System Owner</span><div className="font-semibold">{selectedItem.system_owner?.full_name ?? 'กำหนดใน master data'}</div></div>
-          <div><span className="text-slate-500">Approver</span><div className="font-semibold">{selectedItem.default_approver?.full_name ?? 'หัวหน้างานของผู้รับสิทธิ์'}</div></div>
+        <div data-ui="card" className="sm:col-span-2 grid grid-cols-1 gap-2 rounded-lg border border-hairline bg-surface p-3 text-xs dark:border-hairline dark:bg-surface-page sm:grid-cols-3">
+          <div><span className="text-ink-secondary">Data Classification</span><div className="font-semibold">{selectedItem.data_classification}</div></div>
+          <div><span className="text-ink-secondary">System Owner</span><div className="font-semibold">{selectedItem.system_owner?.full_name ?? 'กำหนดใน master data'}</div></div>
+          <div><span className="text-ink-secondary">Approver</span><div className="font-semibold">{selectedItem.default_approver?.full_name ?? 'หัวหน้างานของผู้รับสิทธิ์'}</div></div>
           {selectedItem.privileged_access && <div className="sm:col-span-3 rounded-md bg-amber-50 p-2 font-semibold text-amber-800 dark:bg-amber-900/30 dark:text-amber-200">Privileged Access — ต้องใช้ MFA และผู้ดำเนินการต้องแยกจากผู้อนุมัติ</div>}
         </div>
       )}
 
       <div>
-        <label htmlFor="ar-type" className="mb-1 block text-xs font-semibold text-slate-600 dark:text-slate-300">
+        <label htmlFor="ar-type" className="mb-1 block text-xs font-semibold text-ink-secondary dark:text-ink-muted">
           ประเภทคำขอ
         </label>
         <select
           id="ar-type"
-          className="w-full rounded-lg border border-slate-300 px-3 py-1.5 text-sm dark:border-slate-600 dark:bg-slate-900"
+          className="w-full rounded-lg border border-hairline-control px-3 py-1.5 text-sm dark:border-hairline-control dark:bg-surface-page"
           {...register('requestType')}
         >
           <option value="ขอเพิ่มสิทธิ์">ขอเพิ่มสิทธิ์</option>
@@ -232,12 +232,12 @@ function SubmitAccessRequestForm({
       </div>
 
       <div>
-        <label htmlFor="ar-lifecycle" className="mb-1 block text-xs font-semibold text-slate-600 dark:text-slate-300">
+        <label htmlFor="ar-lifecycle" className="mb-1 block text-xs font-semibold text-ink-secondary dark:text-ink-muted">
           JML / Lifecycle Event
         </label>
         <select
           id="ar-lifecycle"
-          className="w-full rounded-lg border border-slate-300 px-3 py-1.5 text-sm dark:border-slate-600 dark:bg-slate-900"
+          className="w-full rounded-lg border border-hairline-control px-3 py-1.5 text-sm dark:border-hairline-control dark:bg-surface-page"
           {...register('lifecycleEvent')}
           onChange={(event) => {
             const next = event.target.value as LifecycleEvent;
@@ -252,27 +252,27 @@ function SubmitAccessRequestForm({
       </div>
 
       <div>
-        <label htmlFor="ar-start" className="mb-1 block text-xs font-semibold text-slate-600 dark:text-slate-300">วันที่เริ่มมีสิทธิ์</label>
-        <input id="ar-start" type="datetime-local" className="w-full rounded-lg border border-slate-300 px-3 py-1.5 text-sm dark:border-slate-600 dark:bg-slate-900" {...register('startAt')} />
+        <label htmlFor="ar-start" className="mb-1 block text-xs font-semibold text-ink-secondary dark:text-ink-muted">วันที่เริ่มมีสิทธิ์</label>
+        <input id="ar-start" type="datetime-local" className="w-full rounded-lg border border-hairline-control px-3 py-1.5 text-sm dark:border-hairline-control dark:bg-surface-page" {...register('startAt')} />
         {errors.startAt && <p className="mt-1 text-xs text-red-600">{errors.startAt.message}</p>}
       </div>
 
       <div>
-        <label className="mb-1 flex items-center gap-2 text-xs font-semibold text-slate-600 dark:text-slate-300">
+        <label className="mb-1 flex items-center gap-2 text-xs font-semibold text-ink-secondary dark:text-ink-muted">
           <input type="checkbox" {...register('temporaryAccess')} /> Temporary Access
         </label>
-        <input id="ar-expires" type="datetime-local" disabled={!temporaryAccess} className="w-full rounded-lg border border-slate-300 px-3 py-1.5 text-sm disabled:bg-slate-100 dark:border-slate-600 dark:bg-slate-900 dark:disabled:bg-slate-800" {...register('expiresAt')} />
+        <input id="ar-expires" type="datetime-local" disabled={!temporaryAccess} className="w-full rounded-lg border border-hairline-control px-3 py-1.5 text-sm disabled:bg-surface-header dark:border-hairline-control dark:bg-surface-page dark:disabled:bg-slate-800" {...register('expiresAt')} />
         {errors.expiresAt && <p className="mt-1 text-xs text-red-600">{errors.expiresAt.message}</p>}
       </div>
 
       <div className="sm:col-span-2">
-        <label htmlFor="ar-reason" className="mb-1 block text-xs font-semibold text-slate-600 dark:text-slate-300">
+        <label htmlFor="ar-reason" className="mb-1 block text-xs font-semibold text-ink-secondary dark:text-ink-muted">
           เหตุผลทางธุรกิจ
         </label>
         <textarea
           id="ar-reason"
           rows={3}
-          className="w-full rounded-lg border border-slate-300 px-3 py-1.5 text-sm dark:border-slate-600 dark:bg-slate-900"
+          className="w-full rounded-lg border border-hairline-control px-3 py-1.5 text-sm dark:border-hairline-control dark:bg-surface-page"
           {...register('businessReason')}
         />
         {errors.businessReason && <p className="mt-1 text-xs text-red-600">{errors.businessReason.message}</p>}
@@ -358,7 +358,7 @@ export function AccessRequestsPage() {
               onClick={() => {
                 table.setFilter('mine', mineOnly ? '' : 'true');
               }}
-              className={`rounded-full px-3 py-1 ${mineOnly ? 'bg-primary-700 text-white' : 'border border-slate-300 text-slate-600 dark:border-slate-600 dark:text-slate-300'}`}
+              className={`rounded-full px-3 py-1 ${mineOnly ? 'bg-primary-700 text-white' : 'border border-hairline-control text-ink-secondary dark:border-hairline-control dark:text-ink-muted'}`}
             >
               ของฉันเท่านั้น
             </button>
@@ -367,7 +367,7 @@ export function AccessRequestsPage() {
               onClick={() => {
                 table.setFilter('pendingMyApproval', pendingApprovalOnly ? '' : 'true');
               }}
-              className={`rounded-full px-3 py-1 ${pendingApprovalOnly ? 'bg-primary-700 text-white' : 'border border-slate-300 text-slate-600 dark:border-slate-600 dark:text-slate-300'}`}
+              className={`rounded-full px-3 py-1 ${pendingApprovalOnly ? 'bg-primary-700 text-white' : 'border border-hairline-control text-ink-secondary dark:border-hairline-control dark:text-ink-muted'}`}
             >
               รอฉันอนุมัติ
             </button>
@@ -376,7 +376,7 @@ export function AccessRequestsPage() {
               onChange={(e) => {
                 table.setFilter('status', e.target.value);
               }}
-              className="rounded-full border border-slate-300 px-3 py-1 dark:border-slate-600 dark:bg-slate-900"
+              className="rounded-full border border-hairline-control px-3 py-1 dark:border-hairline-control dark:bg-surface-page"
             >
               <option value="">ทุกสถานะ</option>
               {REQUEST_STATUSES.map((s) => (
@@ -408,7 +408,7 @@ export function AccessRequestsPage() {
 
           {requestsQuery.isLoading && (
             <div className="flex justify-center py-8" role="status">
-              <Loader2 className="h-5 w-5 animate-spin text-slate-400" aria-hidden="true" />
+              <Loader2 className="h-5 w-5 animate-spin text-ink-muted" aria-hidden="true" />
             </div>
           )}
 
@@ -419,7 +419,7 @@ export function AccessRequestsPage() {
           {requestsQuery.data && requestsQuery.data.items.length > 0 && (
             <div className="overflow-x-auto">
               <DataTable mode="server" rowNumberStart={(page - 1) * pageSize + 1} className="w-full text-left text-sm">
-                <thead className="text-xs uppercase text-slate-500 dark:text-slate-400">
+                <thead className="text-xs uppercase text-ink-secondary dark:text-ink-muted">
                   <tr>
                     <th className="px-2 py-2">ระบบงาน</th>
                     <th className="px-2 py-2">RBAC item / Actions</th>
@@ -432,23 +432,23 @@ export function AccessRequestsPage() {
                 </thead>
                 <tbody>
                   {requestsQuery.data.items.map((r) => (
-                    <tr key={r.id} className="border-t border-slate-100 dark:border-slate-700">
+                    <tr key={r.id} className="border-t border-hairline-row dark:border-hairline">
                       <td className="px-2 py-2">
                         <Link to={`/access-requests/${r.id}`} state={{ listReturnTo: `${location.pathname}${location.search}` }} className="font-medium text-primary-700 hover:underline dark:text-primary-300">
                           {r.access_systems?.name ?? '—'}
                         </Link>
-                        {r.requester_id === me?.profile.id && <span className="ml-1 text-xs text-slate-400">(ของฉัน)</span>}
+                        {r.requester_id === me?.profile.id && <span className="ml-1 text-xs text-ink-muted">(ของฉัน)</span>}
                       </td>
                       <td className="px-2 py-2">
                         <Badge variant="secondary">{r.access_control_item?.name ?? r.access_level ?? '—'}</Badge>
-                        <div className="mt-1 text-xs text-slate-500 dark:text-slate-400">{r.requested_actions.join(', ') || 'legacy'}</div>
+                        <div className="mt-1 text-xs text-ink-secondary dark:text-ink-muted">{r.requested_actions.join(', ') || 'legacy'}</div>
                       </td>
-                      <td className="px-2 py-2 text-xs text-slate-500 dark:text-slate-400">{lifecycleLabels[r.lifecycle_event]}</td>
-                      <td className="px-2 py-2 text-slate-500 dark:text-slate-400">{r.request_type}</td>
+                      <td className="px-2 py-2 text-xs text-ink-secondary dark:text-ink-muted">{lifecycleLabels[r.lifecycle_event]}</td>
+                      <td className="px-2 py-2 text-ink-secondary dark:text-ink-muted">{r.request_type}</td>
                       <td className="px-2 py-2">
                         <StatusBadge status={r.status} />
                       </td>
-                      <td className="px-2 py-2 text-slate-500 dark:text-slate-400">{formatThaiDate(r.created_at, 'd MMM yyyy HH:mm')}</td>
+                      <td className="px-2 py-2 text-ink-secondary dark:text-ink-muted">{formatThaiDate(r.created_at, 'd MMM yyyy HH:mm')}</td>
                       <td className="px-2 py-2 text-right">
                         <RowActions recordLabel={r.access_systems?.name ?? 'คำขอสิทธิ์'} actions={[
                           { kind: 'view', to: `/access-requests/${r.id}` },

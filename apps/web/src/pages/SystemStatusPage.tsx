@@ -59,27 +59,27 @@ function ComponentCard({ component }: { component: SystemStatusComponent }) {
   const Icon = ICONS[component.id] ?? Activity;
   const border = component.status === 'down' ? 'border-danger-300 dark:border-danger-700' : component.status === 'degraded' ? 'border-warning-300 dark:border-warning-700' : 'border-hairline dark:border-white/[.08]';
   return (
-    <article className={`rounded-card border bg-white p-4 shadow-card dark:bg-white/[.035] ${border}`} data-testid={`system-status-${component.id}`}>
+    <article className={`rounded-card border bg-surface p-4 shadow-card dark:bg-white/[.035] ${border}`} data-testid={`system-status-${component.id}`}>
       <div className="flex items-start gap-3">
         <div className="grid h-9 w-9 shrink-0 place-items-center rounded-lg bg-primary-50 text-primary-700 dark:bg-primary-950/50 dark:text-primary-300"><Icon className="h-4 w-4" aria-hidden="true" /></div>
         <div className="min-w-0 flex-1">
           <div className="flex flex-wrap items-center justify-between gap-2"><h2 className="text-[13px] font-bold text-ink-heading dark:text-white">{component.name}</h2><Badge variant={status.variant}><span className={`h-1.5 w-1.5 rounded-full ${status.dot}`} />{status.label}</Badge></div>
-          <p className="mt-1 text-[11px] text-slate-500 dark:text-slate-400">{component.critical ? 'องค์ประกอบหลักของบริการ' : 'Integration / งานเสริม'}</p>
+          <p className="mt-1 text-[11px] text-ink-secondary dark:text-ink-muted">{component.critical ? 'องค์ประกอบหลักของบริการ' : 'Integration / งานเสริม'}</p>
         </div>
       </div>
 
-      <div className="mt-3 grid grid-cols-3 gap-2 border-t border-slate-100 pt-3 text-center dark:border-white/[.07]">
+      <div className="mt-3 grid grid-cols-3 gap-2 border-t border-hairline-row pt-3 text-center dark:border-white/[.07]">
         {([['24 ชม.', component.uptime.hours24], ['7 วัน', component.uptime.days7], ['30 วัน', component.uptime.days30]] as const).map(([label, value]) => (
-          <div key={label}><p className="font-mono text-sm font-bold text-slate-800 dark:text-slate-100">{percent(value)}</p><p className="text-[10px] text-slate-400">Uptime {label}</p></div>
+          <div key={label}><p className="font-mono text-sm font-bold text-ink dark:text-ink">{percent(value)}</p><p className="text-[10px] text-ink-muted">Uptime {label}</p></div>
         ))}
       </div>
-      <div className="mt-3 flex flex-wrap items-center justify-between gap-2 text-[10px] text-slate-500 dark:text-slate-400">
+      <div className="mt-3 flex flex-wrap items-center justify-between gap-2 text-[10px] text-ink-secondary dark:text-ink-muted">
         <span>Response {milliseconds(component.responseTimeMs)}</span>
         <span>{component.checkedAt ? formatThaiDateTime(component.checkedAt) : 'ยังไม่มีผลตรวจ'}</span>
       </div>
-      {component.averageResponseTimeMs.days30 !== null && <p className="mt-1 text-[10px] text-slate-400">เฉลี่ย 30 วัน {milliseconds(component.averageResponseTimeMs.days30)}</p>}
+      {component.averageResponseTimeMs.days30 !== null && <p className="mt-1 text-[10px] text-ink-muted">เฉลี่ย 30 วัน {milliseconds(component.averageResponseTimeMs.days30)}</p>}
       {component.lastFailureAt && <p className="mt-2 rounded-md bg-red-50 px-2.5 py-2 text-[10px] leading-4 text-red-700 dark:bg-red-950/30 dark:text-red-200">Last failure: {formatThaiDateTime(component.lastFailureAt)} · {component.lastFailureReason ?? 'health check failed'}</p>}
-      {component.status === 'not_configured' && <p className="mt-2 rounded-md bg-slate-50 px-2.5 py-2 text-[10px] leading-4 text-slate-500 dark:bg-slate-900/60 dark:text-slate-400">ยังไม่มี configuration สำหรับตรวจการเชื่อมต่อ</p>}
+      {component.status === 'not_configured' && <p className="mt-2 rounded-md bg-surface-header px-2.5 py-2 text-[10px] leading-4 text-ink-secondary dark:bg-surface-page/60 dark:text-ink-muted">ยังไม่มี configuration สำหรับตรวจการเชื่อมต่อ</p>}
     </article>
   );
 }
@@ -87,11 +87,11 @@ function ComponentCard({ component }: { component: SystemStatusComponent }) {
 function IncidentHistory({ incidents }: { incidents: SystemStatusResponse['incidents'] }) {
   return (
     <Card className="overflow-hidden">
-      <CardHeader className="flex items-center justify-between gap-2"><span className="flex items-center gap-2"><History className="h-4 w-4 text-primary-600" />Incident History</span><span className="font-mono text-[10px] font-normal text-slate-400">เก็บรายการล่าสุด 50 รายการ</span></CardHeader>
-      {incidents.length ? <div>{incidents.map((incident) => <div key={incident.id} className="grid gap-2 border-b border-slate-100 px-4 py-3 last:border-0 dark:border-white/[.07] md:grid-cols-[minmax(0,1fr)_130px_150px] md:items-center">
-        <div className="min-w-0"><div className="flex flex-wrap items-center gap-2"><p className="truncate text-xs font-semibold text-slate-800 dark:text-slate-100">{incident.title}</p><Badge variant={incident.status === 'open' ? 'danger' : 'success'}>{incident.status === 'open' ? 'กำลังดำเนินการ' : 'แก้ไขแล้ว'}</Badge><Badge variant={incident.severity === 'critical' ? 'danger' : incident.severity === 'major' ? 'warning' : 'secondary'}>{incident.severity}</Badge></div><p className="mt-1 text-[11px] text-slate-500 dark:text-slate-400">{incident.componentName} · {incident.summary}</p></div>
-        <div className="text-[10px] text-slate-500"><span className="font-semibold">เริ่ม:</span> {formatThaiDateTime(incident.startedAt)}<br /><span className="font-semibold">Failure:</span> {formatThaiDateTime(incident.lastFailureAt)}</div>
-        <div className="text-[10px] text-slate-500 md:text-right">{incident.resolvedAt ? `แก้ไข ${formatThaiDateTime(incident.resolvedAt)}` : 'ยังเปิดอยู่'} · {incident.failureCount} ครั้ง</div>
+      <CardHeader className="flex items-center justify-between gap-2"><span className="flex items-center gap-2"><History className="h-4 w-4 text-primary-600" />Incident History</span><span className="font-mono text-[10px] font-normal text-ink-muted">เก็บรายการล่าสุด 50 รายการ</span></CardHeader>
+      {incidents.length ? <div>{incidents.map((incident) => <div key={incident.id} className="grid gap-2 border-b border-hairline-row px-4 py-3 last:border-0 dark:border-white/[.07] md:grid-cols-[minmax(0,1fr)_130px_150px] md:items-center">
+        <div className="min-w-0"><div className="flex flex-wrap items-center gap-2"><p className="truncate text-xs font-semibold text-ink dark:text-ink">{incident.title}</p><Badge variant={incident.status === 'open' ? 'danger' : 'success'}>{incident.status === 'open' ? 'กำลังดำเนินการ' : 'แก้ไขแล้ว'}</Badge><Badge variant={incident.severity === 'critical' ? 'danger' : incident.severity === 'major' ? 'warning' : 'secondary'}>{incident.severity}</Badge></div><p className="mt-1 text-[11px] text-ink-secondary dark:text-ink-muted">{incident.componentName} · {incident.summary}</p></div>
+        <div className="text-[10px] text-ink-secondary"><span className="font-semibold">เริ่ม:</span> {formatThaiDateTime(incident.startedAt)}<br /><span className="font-semibold">Failure:</span> {formatThaiDateTime(incident.lastFailureAt)}</div>
+        <div className="text-[10px] text-ink-secondary md:text-right">{incident.resolvedAt ? `แก้ไข ${formatThaiDateTime(incident.resolvedAt)}` : 'ยังเปิดอยู่'} · {incident.failureCount} ครั้ง</div>
       </div>)}</div> : <CardBody><EmptyState icon={<CheckCircle2 className="h-9 w-9" />} title="ยังไม่มี Incident" message="เมื่อ health check พบปัญหา ระบบจะบันทึก incident และปิดรายการเมื่อกลับมาปกติ" /></CardBody>}
     </Card>
   );
@@ -122,9 +122,9 @@ export function SystemStatusPage() {
           <StatCard icon={<AlertTriangle className="h-5 w-5" />} label="Incident ที่เปิดอยู่" value={data.summary.openIncidents} tone={data.summary.openIncidents ? 'danger' : 'gray'} />
         </div>
 
-        <Card><CardHeader className="flex flex-wrap items-center justify-between gap-2"><span className="flex items-center gap-2"><ShieldCheck className="h-4 w-4 text-primary-600" />SLO / SLA</span><span className="font-mono text-[10px] font-normal text-slate-400">ตรวจล่าสุด {formatThaiDateTime(data.generatedAt)}</span></CardHeader><CardBody className="grid gap-3 text-xs sm:grid-cols-3"><div className="rounded-lg bg-primary-50 p-3 dark:bg-primary-950/30"><p className="font-mono text-[10px] uppercase text-primary-700 dark:text-primary-300">SLO · 30 วัน</p><p className="mt-1 text-lg font-bold text-slate-800 dark:text-slate-100">{data.targets.sloPercent}%</p><p className="mt-1 text-[11px] text-slate-500">เป้าหมาย availability จาก health samples</p></div><div className="rounded-lg bg-slate-50 p-3 dark:bg-slate-900/60"><p className="font-mono text-[10px] uppercase text-slate-500">SLA</p><p className="mt-1 text-lg font-bold text-slate-800 dark:text-slate-100">{data.targets.slaPercent}%</p><p className="mt-1 text-[11px] text-slate-500">เป้าหมาย availability สำหรับรายงานภายใน</p></div><div className="rounded-lg bg-slate-50 p-3 dark:bg-slate-900/60"><p className="font-mono text-[10px] uppercase text-slate-500">Response target</p><p className="mt-1 text-lg font-bold text-slate-800 dark:text-slate-100">{data.targets.responseTimeMs.toLocaleString('th-TH')} ms</p><p className="mt-1 text-[11px] text-slate-500">วัดแยกตาม component ทุกครั้งที่ตรวจ</p></div></CardBody></Card>
+        <Card><CardHeader className="flex flex-wrap items-center justify-between gap-2"><span className="flex items-center gap-2"><ShieldCheck className="h-4 w-4 text-primary-600" />SLO / SLA</span><span className="font-mono text-[10px] font-normal text-ink-muted">ตรวจล่าสุด {formatThaiDateTime(data.generatedAt)}</span></CardHeader><CardBody className="grid gap-3 text-xs sm:grid-cols-3"><div className="rounded-lg bg-primary-50 p-3 dark:bg-primary-950/30"><p className="font-mono text-[10px] uppercase text-primary-700 dark:text-primary-300">SLO · 30 วัน</p><p className="mt-1 text-lg font-bold text-ink dark:text-ink">{data.targets.sloPercent}%</p><p className="mt-1 text-[11px] text-ink-secondary">เป้าหมาย availability จาก health samples</p></div><div className="rounded-lg bg-surface-header p-3 dark:bg-surface-page/60"><p className="font-mono text-[10px] uppercase text-ink-secondary">SLA</p><p className="mt-1 text-lg font-bold text-ink dark:text-ink">{data.targets.slaPercent}%</p><p className="mt-1 text-[11px] text-ink-secondary">เป้าหมาย availability สำหรับรายงานภายใน</p></div><div className="rounded-lg bg-surface-header p-3 dark:bg-surface-page/60"><p className="font-mono text-[10px] uppercase text-ink-secondary">Response target</p><p className="mt-1 text-lg font-bold text-ink dark:text-ink">{data.targets.responseTimeMs.toLocaleString('th-TH')} ms</p><p className="mt-1 text-[11px] text-ink-secondary">วัดแยกตาม component ทุกครั้งที่ตรวจ</p></div></CardBody></Card>
 
-        <div><div className="mb-3 flex items-center justify-between gap-2"><h2 className="flex items-center gap-2 text-sm font-bold text-ink-heading dark:text-white"><Server className="h-4 w-4 text-primary-600" />Component Health</h2><span className="flex items-center gap-1 text-[10px] text-slate-400"><Clock3Icon />{data.responseTimeMs} ms query</span></div><div className="grid gap-3 md:grid-cols-2 xl:grid-cols-3">{data.components.map((component) => <ComponentCard key={component.id} component={component} />)}</div></div>
+        <div><div className="mb-3 flex items-center justify-between gap-2"><h2 className="flex items-center gap-2 text-sm font-bold text-ink-heading dark:text-white"><Server className="h-4 w-4 text-primary-600" />Component Health</h2><span className="flex items-center gap-1 text-[10px] text-ink-muted"><Clock3Icon />{data.responseTimeMs} ms query</span></div><div className="grid gap-3 md:grid-cols-2 xl:grid-cols-3">{data.components.map((component) => <ComponentCard key={component.id} component={component} />)}</div></div>
         <IncidentHistory incidents={data.incidents} />
       </>}
     </div>

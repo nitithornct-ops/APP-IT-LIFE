@@ -409,11 +409,11 @@ export function PdfFormEditor({ sources, pages, filename }: PdfFormEditorProps) 
         <div className="border-b border-hairline-row px-4 py-3 dark:border-white/[.07]">
           <div className="flex flex-wrap items-center justify-between gap-3">
             <div>
-              <div className="flex items-center gap-2 text-sm font-bold text-ink-heading dark:text-[#e8eef9]">
+              <div className="flex items-center gap-2 text-sm font-bold text-ink-heading dark:text-ink-heading">
                 <FilePenLine className="h-4 w-4 text-primary-600" aria-hidden="true" />
                 แก้ไขแบบฟอร์มในระบบ — โหมดฟรี
               </div>
-              <p className="mt-1 text-xs text-slate-500 dark:text-slate-400">
+              <p className="mt-1 text-xs text-ink-secondary dark:text-ink-muted">
                 PDF ต้นฉบับจะไม่ถูกขยับหรือแก้โครงสร้าง คลิกเครื่องมือแล้วคลิกตำแหน่งบนเอกสารเพื่อวางช่องกรอก
               </p>
             </div>
@@ -436,7 +436,7 @@ export function PdfFormEditor({ sources, pages, filename }: PdfFormEditorProps) 
           </div>
 
           <div className="mt-3 flex flex-wrap items-center gap-2" aria-label="เครื่องมือเพิ่มช่องกรอก">
-            <span className="mr-1 inline-flex items-center gap-1 text-xs font-semibold text-slate-600 dark:text-slate-300">
+            <span className="mr-1 inline-flex items-center gap-1 text-xs font-semibold text-ink-secondary dark:text-ink-muted">
               <Plus className="h-3.5 w-3.5" aria-hidden="true" /> เพิ่มช่อง:
             </span>
             {(Object.keys(FIELD_LABELS) as FieldKind[]).map((kind) => {
@@ -460,7 +460,7 @@ export function PdfFormEditor({ sources, pages, filename }: PdfFormEditorProps) 
                 <MousePointer2 className="h-3.5 w-3.5" aria-hidden="true" /> คลิกบนหน้า PDF เพื่อวาง “{FIELD_LABELS[activeTool]}”
                 <button
                   type="button"
-                  className="ml-1 rounded p-0.5 hover:bg-slate-100 dark:hover:bg-white/10"
+                  className="ml-1 rounded p-0.5 hover:bg-surface-header dark:hover:bg-white/10"
                   onClick={() => setActiveTool(null)}
                   aria-label="ยกเลิกการวางช่อง"
                 >
@@ -477,16 +477,16 @@ export function PdfFormEditor({ sources, pages, filename }: PdfFormEditorProps) 
           </div>
         )}
 
-        <div ref={viewerRef} className="min-h-[620px] overflow-auto bg-slate-100 px-3 py-5 dark:bg-slate-950">
-          {isLoading && <p className="py-16 text-center text-sm text-slate-500">กำลังเตรียมเอกสาร…</p>}
+        <div ref={viewerRef} className="min-h-[620px] overflow-auto bg-surface-header px-3 py-5 dark:bg-slate-950">
+          {isLoading && <p className="py-16 text-center text-sm text-ink-secondary">กำลังเตรียมเอกสาร…</p>}
           {!isLoading && pageViews.length === 0 && !error && (
-            <p className="py-16 text-center text-sm text-slate-500">กรุณาเพิ่มไฟล์ PDF ก่อนเริ่มแก้ไขแบบฟอร์ม</p>
+            <p className="py-16 text-center text-sm text-ink-secondary">กรุณาเพิ่มไฟล์ PDF ก่อนเริ่มแก้ไขแบบฟอร์ม</p>
           )}
           <div className="mx-auto flex max-w-[980px] flex-col items-center gap-5">
             {pageViews.map((view) => (
               <div
                 key={view.pageIndex}
-                className="relative shrink-0 bg-white shadow-lg"
+                className="relative shrink-0 bg-surface shadow-lg"
                 style={{ width: view.width, height: view.height, cursor: activeTool ? 'crosshair' : 'default' }}
                 onClick={(event) => placeField(event, view)}
                 onPointerDown={() => {
@@ -528,7 +528,7 @@ export function PdfFormEditor({ sources, pages, filename }: PdfFormEditorProps) 
                             placeholder={FIELD_LABELS[field.kind]}
                             value={field.value}
                             onChange={(event) => updateField(field.id, { value: event.target.value })}
-                            className="h-full w-full border-0 bg-transparent px-1 text-xs text-slate-900 outline-none placeholder:text-primary-700/60 dark:text-white"
+                            className="h-full w-full border-0 bg-transparent px-1 text-xs text-ink outline-none placeholder:text-primary-700/60 dark:text-white"
                           />
                         )}
                       </div>

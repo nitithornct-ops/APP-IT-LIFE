@@ -18,7 +18,7 @@ test.describe('public redesign acceptance', () => {
 
     await expect(page.locator('html')).toHaveClass(/dark/);
     await expect(page.getByRole('heading', { name: 'เข้าสู่ระบบ' })).toBeVisible();
-    await expect(page.getByRole('button', { name: 'เข้าสู่ระบบ' })).toBeVisible();
+    await expect(page.getByRole('button', { name: 'เข้าสู่ระบบ', exact: true })).toBeVisible();
     await expect(page.getByRole('link', { name: 'ลืมรหัสผ่าน?' })).toBeVisible();
     await expectNoHorizontalOverflow(page);
 

@@ -3,6 +3,11 @@ import { test } from './fixtures';
 import { installTicketUxFixture } from './helpers/ticketUxFixture';
 
 test('protects unsaved Form Studio work on browser back and menu navigation', async ({ page }) => {
+  const eagerPdfRequests: string[] = [];
+  page.on('request', request => {
+    const path = new URL(request.url()).pathname;
+    if (/\/pdf-(?:engine|designer)-[^/]+\.js$/.test(path)) eagerPdfRequests.push(path);
+  });
   await installTicketUxFixture(page);
   await page.route('**/api/v1/auth/me', (route) => route.fulfill({ json: { success: true, data: {
     profile: { id: 'staff-1', full_name: 'IT', email: 'test@example.test', status: 'active' },
@@ -18,6 +23,8 @@ test('protects unsaved Form Studio work on browser back and menu navigation', as
   });
   await page.goto('/tickets');
   await page.locator('a[href="/forms"]').first().click();
+  await expect(page.getByRole('button', { name: 'เปิดใน Editor' })).toBeVisible();
+  expect(eagerPdfRequests).toEqual([]);
   await page.getByRole('button', { name: 'เปิดใน Editor' }).click();
   const title = page.getByLabel('ชื่อเอกสาร');
   await expect(title).toBeVisible();

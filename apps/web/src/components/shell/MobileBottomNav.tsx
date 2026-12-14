@@ -28,8 +28,8 @@ export function MobileBottomNav() {
           aria-label={item.label}
           end={item.path === '/'}
           className={({ isActive }) => cn(
-            'relative flex min-h-16 min-w-0 flex-col items-center justify-center gap-1 rounded-lg px-1 py-2 text-xs font-semibold leading-5 text-slate-600 transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-primary-500',
-            isActive ? 'text-primary-700 dark:text-primary-300' : 'hover:text-primary-700 dark:text-slate-400',
+            'relative flex min-h-16 min-w-0 flex-col items-center justify-center gap-1 rounded-lg px-1 py-2 text-xs font-semibold leading-5 text-ink-secondary transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-primary-500',
+            isActive ? 'text-primary-700 dark:text-primary-300' : 'hover:text-primary-700 dark:text-ink-muted',
           )}
         >
           {({ isActive }) => (

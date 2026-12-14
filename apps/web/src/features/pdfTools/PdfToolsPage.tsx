@@ -74,8 +74,8 @@ const LABEL_FORMATS: { value: PageLabelFormat; label: string }[] = [
 ];
 
 const fieldClass =
-  'mt-1 min-h-10 w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm text-slate-900 outline-none focus:border-primary-500 focus:ring-2 focus:ring-primary-500/20 dark:border-slate-600 dark:bg-slate-900 dark:text-white';
-const labelClass = 'block text-xs font-semibold text-slate-600 dark:text-slate-300';
+  'mt-1 min-h-10 w-full rounded-lg border border-hairline-control bg-surface px-3 py-2 text-sm text-ink outline-none focus:border-primary-500 focus:ring-2 focus:ring-primary-500/20 dark:border-hairline-control dark:bg-surface-page dark:text-white';
+const labelClass = 'block text-xs font-semibold text-ink-secondary dark:text-ink-muted';
 
 const ACCEPTED_FILES = '.pdf,application/pdf,image/jpeg,image/png,image/webp,image/gif,image/bmp';
 
@@ -305,16 +305,16 @@ export function PdfToolsPage() {
           pages.length === 0 ? 'px-4 py-6' : 'flex flex-wrap items-center justify-center gap-3 px-4 py-3',
           isDropping
             ? 'border-primary-500 bg-primary-50/60 dark:bg-primary-900/20'
-            : 'border-hairline-control bg-white dark:border-white/[.12] dark:bg-white/[.02]',
+            : 'border-hairline-control bg-surface dark:border-white/[.12] dark:bg-white/[.02]',
         )}
       >
         {pages.length === 0 ? (
           <>
             <Upload className="mx-auto h-6 w-6 text-primary-600 dark:text-primary-300" aria-hidden="true" />
-            <p className="mt-2 text-sm font-semibold text-slate-700 dark:text-slate-200">
+            <p className="mt-2 text-sm font-semibold text-ink dark:text-ink">
               ลากไฟล์ PDF หรือรูปภาพมาวางที่นี่
             </p>
-            <p className="mt-1 text-xs text-slate-500 dark:text-slate-400">
+            <p className="mt-1 text-xs text-ink-secondary dark:text-ink-muted">
               เพิ่มได้หลายไฟล์พร้อมกัน ทุกหน้าจะต่อกันในพื้นที่ทำงานเดียว รูปภาพจะถูกแปลงเป็นหน้า A4 อัตโนมัติ
             </p>
             <div className="mt-3">
@@ -326,7 +326,7 @@ export function PdfToolsPage() {
         ) : (
           <>
             <Upload className="h-4 w-4 text-primary-600 dark:text-primary-300" aria-hidden="true" />
-            <span className="text-xs text-slate-500 dark:text-slate-400">
+            <span className="text-xs text-ink-secondary dark:text-ink-muted">
               ลากไฟล์เพิ่มมาวางที่นี่เพื่อต่อท้ายพื้นที่ทำงาน
             </span>
             <Button variant="outline" size="sm" onClick={() => fileInputRef.current?.click()} isLoading={workspace.isLoadingFiles}>
@@ -365,7 +365,7 @@ export function PdfToolsPage() {
                   'rounded-lg px-4 py-2 text-sm font-semibold',
                   tab === item.key
                     ? 'bg-primary-700 text-white'
-                    : 'bg-slate-100 text-slate-600 dark:bg-slate-800 dark:text-slate-300',
+                    : 'bg-surface-header text-ink-secondary dark:bg-surface dark:text-ink-muted',
                 )}
               >
                 {item.label}
@@ -377,7 +377,7 @@ export function PdfToolsPage() {
             <Card id="pdf-panel-organize" role="tabpanel" aria-labelledby="pdf-tab-organize">
               <CardHeader className="flex flex-wrap items-center justify-between gap-2">
                 <span>ลำดับหน้าในไฟล์ผลลัพธ์</span>
-                <span className="text-xs font-normal text-slate-500 dark:text-slate-400">
+                <span className="text-xs font-normal text-ink-secondary dark:text-ink-muted">
                   ลากการ์ดเพื่อสลับลำดับ หรือใช้ปุ่มลูกศรบนการ์ด
                 </span>
               </CardHeader>
@@ -461,17 +461,17 @@ export function PdfToolsPage() {
                 <Stamp className="h-4 w-4" aria-hidden="true" /> ลายน้ำและเลขหน้า
               </CardHeader>
               <CardBody className="space-y-5">
-                <p className="text-xs text-slate-500 dark:text-slate-400">
+                <p className="text-xs text-ink-secondary dark:text-ink-muted">
                   ค่าที่ตั้งไว้จะถูกใส่ให้ทุกหน้าตอนกดบันทึก ทั้งจากแท็บจัดการหน้าและแท็บแยกไฟล์
                 </p>
 
                 <fieldset className="space-y-3">
-                  <label className="flex items-center gap-2 text-sm font-bold text-ink-heading dark:text-[#e8eef9]">
+                  <label className="flex items-center gap-2 text-sm font-bold text-ink-heading dark:text-ink-heading">
                     <input
                       type="checkbox"
                       checked={watermark.enabled}
                       onChange={(event) => setWatermark({ ...watermark, enabled: event.target.checked })}
-                      className="h-4 w-4 rounded border-slate-300 text-primary-600 focus:ring-primary-500"
+                      className="h-4 w-4 rounded border-hairline-control text-primary-600 focus:ring-primary-500"
                     />
                     ใส่ลายน้ำข้อความ
                   </label>
@@ -535,13 +535,13 @@ export function PdfToolsPage() {
                         onChange={(event) => setWatermark({ ...watermark, color: event.target.value })}
                       />
                     </label>
-                    <label className="flex items-center gap-2 self-end pb-2 text-xs font-semibold text-slate-600 dark:text-slate-300">
+                    <label className="flex items-center gap-2 self-end pb-2 text-xs font-semibold text-ink-secondary dark:text-ink-muted">
                       <input
                         type="checkbox"
                         checked={watermark.bold}
                         disabled={!watermark.enabled}
                         onChange={(event) => setWatermark({ ...watermark, bold: event.target.checked })}
-                        className="h-4 w-4 rounded border-slate-300 text-primary-600 focus:ring-primary-500"
+                        className="h-4 w-4 rounded border-hairline-control text-primary-600 focus:ring-primary-500"
                       />
                       ตัวหนา
                     </label>
@@ -549,12 +549,12 @@ export function PdfToolsPage() {
                 </fieldset>
 
                 <fieldset className="space-y-3 border-t border-hairline-row pt-4 dark:border-white/[.07]">
-                  <label className="flex items-center gap-2 text-sm font-bold text-ink-heading dark:text-[#e8eef9]">
+                  <label className="flex items-center gap-2 text-sm font-bold text-ink-heading dark:text-ink-heading">
                     <input
                       type="checkbox"
                       checked={pageLabel.enabled}
                       onChange={(event) => setPageLabel({ ...pageLabel, enabled: event.target.checked })}
-                      className="h-4 w-4 rounded border-slate-300 text-primary-600 focus:ring-primary-500"
+                      className="h-4 w-4 rounded border-hairline-control text-primary-600 focus:ring-primary-500"
                     />
                     ใส่เลขหน้า
                   </label>
@@ -617,7 +617,7 @@ export function PdfToolsPage() {
                       />
                     </label>
                   </div>
-                  <p className="text-xs text-slate-500 dark:text-slate-400">
+                  <p className="text-xs text-ink-secondary dark:text-ink-muted">
                     ตัวอย่างหน้าแรก: <span className="font-semibold">{previewPageLabel(pageLabel, pages.length)}</span>
                   </p>
                 </fieldset>
@@ -702,7 +702,7 @@ export function PdfToolsPage() {
             <Suspense
               fallback={
                 <Card id="pdf-panel-editor" role="tabpanel" aria-labelledby="pdf-tab-editor">
-                  <CardBody className="py-12 text-center text-sm text-slate-500 dark:text-slate-400">
+                  <CardBody className="py-12 text-center text-sm text-ink-secondary dark:text-ink-muted">
                     กำลังเตรียมตัวแก้แบบฟอร์ม…
                   </CardBody>
                 </Card>

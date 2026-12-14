@@ -23,7 +23,7 @@ export function LineTicketCard({ ticket, onOpen }: { ticket: LineTicketSummary; 
     <button
       type="button"
       onClick={() => onOpen(ticket.id)}
-      className="flex w-full items-center gap-3 rounded-card border border-hairline bg-white p-3.5 text-left shadow-card transition hover:border-primary-300 dark:border-slate-700 dark:bg-slate-900"
+      className="flex w-full items-center gap-3 rounded-card border border-hairline bg-surface p-3.5 text-left shadow-card transition hover:border-primary-300 dark:border-hairline dark:bg-surface-page"
     >
       <span className="min-w-0 flex-1">
         <span className="flex flex-wrap items-center gap-x-2 gap-y-1">
@@ -32,14 +32,14 @@ export function LineTicketCard({ ticket, onOpen }: { ticket: LineTicketSummary; 
           <span className="ml-auto">
             {/* ป้ายขวาบนต้องบอกให้ชัดว่าเป็นเวลาอะไร ตัวเลขลอย ๆ อ่านสับสนกับเวลาที่เหลือตาม SLA */}
             {group === 'closed'
-              ? <span className="text-[11px] text-slate-400 dark:text-slate-500">ปิดเมื่อ {relativeThaiTime(ticket.closed_at ?? ticket.updated_at ?? ticket.created_at)}</span>
+              ? <span className="text-[11px] text-ink-muted dark:text-ink-secondary">ปิดเมื่อ {relativeThaiTime(ticket.closed_at ?? ticket.updated_at ?? ticket.created_at)}</span>
               : <SlaBadge display={sla} fallback={`อัปเดต ${relativeThaiTime(ticket.updated_at ?? ticket.created_at)}`} />}
           </span>
         </span>
-        <span className="mt-1.5 line-clamp-2 block text-sm font-bold leading-5 text-slate-900 dark:text-slate-100">{ticket.title}</span>
-        <span className="mt-1 line-clamp-1 block text-[11px] text-slate-500 dark:text-slate-400">{ticketContextLine(ticket)}</span>
+        <span className="mt-1.5 line-clamp-2 block text-sm font-bold leading-5 text-ink dark:text-ink">{ticket.title}</span>
+        <span className="mt-1 line-clamp-1 block text-[11px] text-ink-secondary dark:text-ink-muted">{ticketContextLine(ticket)}</span>
       </span>
-      <ChevronRight className="h-4 w-4 shrink-0 text-slate-300 dark:text-slate-600" aria-hidden="true" />
+      <ChevronRight className="h-4 w-4 shrink-0 text-ink-muted dark:text-ink-secondary" aria-hidden="true" />
     </button>
   );
 }

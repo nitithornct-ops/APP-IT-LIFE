@@ -9,6 +9,7 @@ const mocks = vi.hoisted(() => ({
   apiFetch: vi.fn(),
   getSession: vi.fn(),
   onAuthStateChange: vi.fn(),
+  signOut: vi.fn(), lineToken: vi.fn(), clearLine: vi.fn(), lineLogout: vi.fn(),
   emit: null as null | ((event: string, session: Session | null) => void),
 }));
 
@@ -22,9 +23,13 @@ vi.mock('../lib/supabase', () => ({
     auth: {
       getSession: mocks.getSession,
       onAuthStateChange: mocks.onAuthStateChange,
-      signOut: vi.fn().mockResolvedValue({ error: null }),
+      signOut: mocks.signOut,
     },
   },
+}));
+
+vi.mock('../services/lineApiClient', () => ({
+  getLineSessionToken: mocks.lineToken, clearLineSessionToken: mocks.clearLine, lineApiFetch: mocks.lineLogout,
 }));
 
 /** auth-js สร้าง object ใหม่ทุกครั้งที่ parse session จาก storage แม้เนื้อในจะเหมือนเดิมเป๊ะ */
@@ -57,11 +62,13 @@ const ME: MeResponse = {
 
 let renderCount = 0;
 let refreshMfa: () => Promise<void>;
+let signOut: () => Promise<void>;
 
 function Probe() {
   renderCount += 1;
   const auth = useAuth();
   refreshMfa = auth.refreshMfa;
+  signOut = auth.signOut;
   return (
     <div>
       <span data-testid="mfa-loading">{String(auth.isMfaLoading)}</span>
@@ -98,6 +105,9 @@ async function waitForInitialLoad() {
 beforeEach(() => {
   renderCount = 0;
   mocks.emit = null;
+  mocks.signOut.mockResolvedValue({ error: null });
+  mocks.lineToken.mockReturnValue(null);
+  mocks.lineLogout.mockResolvedValue({ loggedOut: true });
   mocks.getSession.mockResolvedValue({ data: { session: makeSession() } });
   mocks.onAuthStateChange.mockImplementation((callback: (event: string, session: Session | null) => void) => {
     mocks.emit = callback;
@@ -115,6 +125,28 @@ beforeEach(() => {
 afterEach(() => {
   cleanup();
   vi.clearAllMocks();
+});
+
+describe('AuthProvider logout', () => {
+  it('clears a pending LINE browser binding even when no LINE session exists', async () => {
+    renderProvider();
+    await waitForInitialLoad();
+    await act(async () => { await signOut(); });
+    expect(mocks.clearLine).toHaveBeenCalledOnce();
+    expect(mocks.lineLogout).not.toHaveBeenCalled();
+    expect(mocks.signOut).toHaveBeenCalledOnce();
+  });
+
+  it('clears the LINE session and signs out when server revocation fails', async () => {
+    mocks.lineToken.mockReturnValue('line-token');
+    mocks.lineLogout.mockRejectedValue(new Error('network unavailable'));
+    renderProvider();
+    await waitForInitialLoad();
+    await act(async () => { await signOut(); });
+    expect(mocks.clearLine).toHaveBeenCalledOnce();
+    expect(mocks.lineLogout).toHaveBeenCalledWith('/api/v1/line/logout', expect.objectContaining({ method: 'POST' }));
+    expect(mocks.signOut).toHaveBeenCalledOnce();
+  });
 });
 
 /**

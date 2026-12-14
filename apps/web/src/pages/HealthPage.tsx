@@ -14,12 +14,12 @@ export function HealthPage() {
       </div>
       <div>
         <p className="font-mono text-[10px] font-semibold uppercase tracking-[0.14em] text-primary-700 dark:text-primary-300">LIFE IT</p>
-        <h1 className="mt-1 text-xl font-semibold text-slate-800 dark:text-slate-100">สถานะบริการ</h1>
-        <p className="mt-1 text-sm text-slate-500 dark:text-slate-400">Public Health Check</p>
+        <h1 className="mt-1 text-xl font-semibold text-ink dark:text-ink">สถานะบริการ</h1>
+        <p className="mt-1 text-sm text-ink-secondary dark:text-ink-muted">Public Health Check</p>
       </div>
 
       {isLoading && (
-        <div className="flex items-center gap-2 text-slate-500" role="status">
+        <div className="flex items-center gap-2 text-ink-secondary" role="status">
           <Loader2 className="h-5 w-5 animate-spin" aria-hidden="true" />
           <span>กำลังตรวจสอบสถานะบริการ...</span>
         </div>
@@ -42,7 +42,7 @@ export function HealthPage() {
         </div>
       )}
 
-      <p className="max-w-md text-xs leading-5 text-slate-400">หน้านี้แสดงเฉพาะข้อมูลที่ปลอดภัยสำหรับการตรวจสอบสาธารณะ</p>
+      <p className="max-w-md text-xs leading-5 text-ink-muted">หน้านี้แสดงเฉพาะข้อมูลที่ปลอดภัยสำหรับการตรวจสอบสาธารณะ</p>
       <Link to="/" className="public-link text-sm">กลับหน้าหลัก</Link>
     </main>
   );

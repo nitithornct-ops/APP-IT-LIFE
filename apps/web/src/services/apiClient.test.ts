@@ -1,9 +1,11 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { requestApiData } from './apiClient';
+import { apiFetch, requestApiData } from './apiClient';
+import { supabase } from '../lib/supabase';
 
 afterEach(() => {
   vi.useRealTimers();
   vi.unstubAllGlobals();
+  vi.restoreAllMocks();
 });
 
 describe('requestApiData', () => {
@@ -40,4 +42,17 @@ describe('requestApiData', () => {
     await vi.advanceTimersByTimeAsync(25);
     await pending;
   });
+});
+
+it('describes a snooze removal without implying that the work record was deleted', async () => {
+  vi.spyOn(supabase.auth, 'getSession').mockResolvedValue({ data: { session: null }, error: null });
+  vi.stubGlobal('fetch', vi.fn().mockImplementation(() => Promise.resolve(new Response(JSON.stringify({ success: true, data: { ok: true } }), { status: 200 }))));
+  const messages: string[] = [];
+  const listener = (event: Event) => messages.push((event as CustomEvent<{ message: string }>).detail.message);
+  window.addEventListener('itlife:toast', listener);
+  try {
+    await apiFetch('/work/snooze', { method: 'DELETE' }, { successMessage: 'นำรายการกลับมาแสดงแล้ว' });
+    await apiFetch('/work', { method: 'DELETE' });
+    expect(messages).toEqual(['นำรายการกลับมาแสดงแล้ว', 'ลบข้อมูลเรียบร้อยแล้ว']);
+  } finally { window.removeEventListener('itlife:toast', listener); }
 });

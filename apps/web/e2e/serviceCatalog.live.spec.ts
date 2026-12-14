@@ -79,7 +79,7 @@ test('workspace matches catalog, request and management flows', async ({ page })
   // หลัง refactor Modal.tsx ปุ่มปิดเป็นไอคอนที่มี aria-label 'ปิดหน้าต่าง' — ใช้ testid ที่ตั้งไว้แทน
   await page.getByTestId('service-request-close').click();
 
-  await page.getByRole('button', { name: 'จัดการ Catalog', exact: true }).click();
+  await page.getByRole('button', { name: 'จัดการรายการบริการ', exact: true }).click();
   const catalogSearch = page.getByRole('searchbox', { name: 'ค้นหาในตาราง', exact: true });
   await expect(catalogSearch).toBeVisible();
   await catalogSearch.fill(serviceCode);

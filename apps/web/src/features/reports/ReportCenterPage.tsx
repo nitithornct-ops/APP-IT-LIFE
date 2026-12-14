@@ -1,5 +1,6 @@
-import { DataTable } from '../../components/table/DataTable';
-import { useMutation, useQuery } from '@tanstack/react-query';
+import { CollapsibleSection } from '../../components/ui/CollapsibleSection';
+import { DataTable, TablePagination } from '../../components/table/DataTable';
+import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { Activity, BarChart3, Bookmark, Building2, CalendarClock, Camera, Download, ExternalLink, FileDown, FileText, GitCompare, Loader2, Printer, RefreshCw, Save, Search, UploadCloud, UserRound } from 'lucide-react';
 import { useEffect, useMemo, useState } from 'react';
 import { Link, useSearchParams } from 'react-router-dom';
@@ -14,6 +15,8 @@ import type { ExecutivePack, ReportDataset, ReportFilters, ReportKey, ReportOpti
 import { formatThaiDateTime } from '../../utils/date';
 import { breakdownWidth, reportCell, reportSearchText } from './reportDisplay';
 import { CsatAnalyticsPanel } from './CsatAnalyticsPanel';
+import { ReportHistoryPanel } from './ReportHistoryPanel';
+import { downloadCsv, downloadPdf } from './reportDownloads';
 
 const RANGE_OPTIONS = [
   { value: 7, label: '7 วัน' },
@@ -25,25 +28,6 @@ const RANGE_OPTIONS = [
 
 function errorText(reason: unknown): string {
   return reason instanceof ApiError || reason instanceof Error ? reason.message : 'ไม่สามารถโหลดรายงานได้';
-}
-
-function downloadCsv(filename: string, csv: string) {
-  const url = URL.createObjectURL(new Blob([`\uFEFF${csv}`], { type: 'text/csv;charset=utf-8' }));
-  const anchor = document.createElement('a');
-  anchor.href = url;
-  anchor.download = filename;
-  anchor.click();
-  URL.revokeObjectURL(url);
-}
-
-function downloadPdf(filename: string, pdfBase64: string) {
-  const bytes = Uint8Array.from(atob(pdfBase64), (char) => char.charCodeAt(0));
-  const url = URL.createObjectURL(new Blob([bytes], { type: 'application/pdf' }));
-  const anchor = document.createElement('a');
-  anchor.href = url;
-  anchor.download = filename;
-  anchor.click();
-  URL.revokeObjectURL(url);
 }
 
 interface ReportPdfResult {
@@ -83,6 +67,7 @@ function detailPath(row: Record<string, string | number | boolean | null>): stri
 }
 
 export function ReportCenterPage() {
+  const queryClient = useQueryClient();
   const { hasPermission } = useAuth();
   const [searchParams] = useSearchParams();
   const driveEnabled = useGoogleDriveEnabled();
@@ -90,6 +75,13 @@ export function ReportCenterPage() {
   const [rangeDays, setRangeDays] = useState(30);
   const [activeKey, setActiveKey] = useState<ReportKey>(() => (searchParams.get('report') as ReportKey | null) ?? 'service-desk');
   const [search, setSearch] = useState('');
+  const [page, setPage] = useState(1);
+  const [debouncedSearch, setDebouncedSearch] = useState('');
+  useEffect(() => {
+    if (search.trim() === debouncedSearch) return;
+    const timer = window.setTimeout(() => { setDebouncedSearch(search.trim()); setPage(1); }, 250);
+    return () => window.clearTimeout(timer);
+  }, [search, debouncedSearch]);
   const [departmentId, setDepartmentId] = useState('');
   const [ownerId, setOwnerId] = useState('');
   const [comparePrevious, setComparePrevious] = useState(true);
@@ -105,6 +97,7 @@ export function ReportCenterPage() {
     ...(ownerId ? { ownerId } : {}),
     comparePrevious,
   }), [comparePrevious, departmentId, ownerId, rangeDays]);
+  useEffect(() => { setPage(1); }, [activeKey, filters]);
 
   const optionsQuery = useQuery({
     queryKey: ['reports', 'options'],
@@ -114,11 +107,6 @@ export function ReportCenterPage() {
   const savedFiltersQuery = useQuery({
     queryKey: ['reports', 'saved-filters', activeKey],
     queryFn: () => apiFetch<SavedReportFilter[]>(`/api/v1/reports/saved-filters?reportKey=${activeKey}`),
-  });
-  const schedulesQuery = useQuery({
-    queryKey: ['reports', 'schedules'],
-    queryFn: () => apiFetch<ReportSchedule[]>('/api/v1/reports/schedules'),
-    enabled: true,
   });
   const packQuery = useQuery({
     queryKey: ['reports', 'executive-pack', packMonth],
@@ -139,16 +127,17 @@ export function ReportCenterPage() {
   }, [activeKey, definitions]);
 
   const reportQuery = useQuery({
-    queryKey: ['reports', activeKey, filters],
-    queryFn: () => apiFetch<ReportDataset>(`/api/v1/reports/${activeKey}?${reportQueryString(filters)}`),
+    queryKey: ['reports', activeKey, filters, page, debouncedSearch],
+    queryFn: () => apiFetch<ReportDataset>(`/api/v1/reports/${activeKey}/page?${reportQueryString(filters)}&page=${page}&search=${encodeURIComponent(debouncedSearch)}`),
     enabled: definitions.some((item) => item.key === activeKey),
   });
 
   const rows = useMemo(() => {
+    if (reportQuery.data?.pagination) return reportQuery.data.rows;
     const query = search.trim().toLocaleLowerCase('th');
     if (!query) return reportQuery.data?.rows ?? [];
     return (reportQuery.data?.rows ?? []).filter((row) => reportSearchText(row).includes(query));
-  }, [reportQuery.data?.rows, search]);
+  }, [reportQuery.data, search]);
 
   const csvMutation = useMutation({
     mutationFn: () => apiFetch<{ filename: string; csv: string }>(`/api/v1/reports/${activeKey}/exports/csv`, {
@@ -157,10 +146,21 @@ export function ReportCenterPage() {
     onSuccess: ({ filename, csv }) => downloadCsv(filename, csv),
   });
   const printMutation = useMutation({
-    mutationFn: () => apiFetch(`/api/v1/reports/${activeKey}/exports/print`, {
+    mutationFn: () => apiFetch<{ html: string }>(`/api/v1/reports/${activeKey}/exports/print`, {
       method: 'POST', body: JSON.stringify(filters),
     }),
-    onSuccess: () => window.print(),
+    onSuccess: ({ html }) => {
+      const frame = document.createElement('iframe');
+      frame.title = 'พิมพ์รายงานฉบับเต็ม';
+      frame.style.position = 'fixed'; frame.style.width = '0'; frame.style.height = '0'; frame.style.border = '0';
+      frame.onload = () => {
+        const target = frame.contentWindow;
+        if (target) { target.onafterprint = () => frame.remove(); target.focus(); target.print(); }
+      };
+      frame.srcdoc = html;
+      document.body.appendChild(frame);
+      window.setTimeout(() => frame.remove(), 60_000);
+    },
   });
   const pdfMutation = useMutation({
     mutationFn: () => apiFetch<ReportPdfResult>(`/api/v1/reports/${activeKey}/exports/pdf`, {
@@ -191,25 +191,25 @@ export function ReportCenterPage() {
   });
   const snapshotMutation = useMutation({
     mutationFn: () => apiFetch(`/api/v1/reports/${activeKey}/snapshots`, {
-      method: 'POST', body: JSON.stringify({ ...filters, snapshotKind: rangeDays <= 31 ? 'monthly' : 'manual' }),
+      method: 'POST', body: JSON.stringify({ ...filters, snapshotKind: rangeDays > 0 && rangeDays <= 31 ? 'monthly' : 'manual' }),
     }),
-    onSuccess: () => showToast('success', 'บันทึก Snapshot รายงานแล้ว'),
+    onSuccess: () => { showToast('success', 'บันทึก Snapshot รายงานแล้ว'); void queryClient.invalidateQueries({ queryKey: ['reports', 'snapshots', activeKey] }); },
   });
   const scheduleMutation = useMutation({
     mutationFn: () => apiFetch<ReportSchedule>('/api/v1/reports/schedules', {
       method: 'POST', body: JSON.stringify({ reportKey: activeKey, name: scheduleName.trim() || 'รายงานประจำเดือน', frequency: 'monthly', dayOfMonth: 1, runHour: scheduleHour, format: 'PDF', saveToDrive: driveEnabled, filters }),
     }),
-    onSuccess: () => { setShowScheduling(true); void schedulesQuery.refetch(); showToast('success', 'ตั้งเวลา Scheduled Report แล้ว'); },
+    onSuccess: () => { setShowScheduling(true); void queryClient.invalidateQueries({ queryKey: ['reports', 'schedules'] }); showToast('success', 'ตั้งเวลา Scheduled Report แล้ว'); },
   });
   const schedulePackMutation = useMutation({
     mutationFn: () => apiFetch<ReportSchedule>('/api/v1/reports/schedules', {
       method: 'POST', body: JSON.stringify({ reportKey: 'executive-pack', name: 'Monthly Executive Pack', frequency: 'monthly', dayOfMonth: 1, runHour: scheduleHour, format: 'PDF', saveToDrive: driveEnabled, filters: { rangeDays: 0, comparePrevious: true } }),
     }),
-    onSuccess: () => { void schedulesQuery.refetch(); showToast('success', 'ตั้งเวลา Monthly Executive Pack แล้ว'); },
+    onSuccess: () => { void queryClient.invalidateQueries({ queryKey: ['reports', 'schedules'] }); showToast('success', 'ตั้งเวลา Monthly Executive Pack แล้ว'); },
   });
   const packSnapshotMutation = useMutation({
     mutationFn: () => apiFetch('/api/v1/reports/executive-pack/snapshots', { method: 'POST', body: JSON.stringify({ month: packMonth }) }),
-    onSuccess: () => showToast('success', 'บันทึก Monthly Executive Pack แล้ว'),
+    onSuccess: () => { showToast('success', 'บันทึก Monthly Executive Pack แล้ว'); void queryClient.invalidateQueries({ queryKey: ['reports', 'snapshots', 'executive-pack'] }); },
   });
   const packPdfMutation = useMutation({
     mutationFn: () => apiFetch<ReportPdfResult>('/api/v1/reports/executive-pack/exports/pdf', { method: 'POST', body: JSON.stringify({ month: packMonth }) }),
@@ -230,13 +230,13 @@ export function ReportCenterPage() {
       <div className="flex flex-wrap items-start justify-between gap-3" data-print-hide>
         <PageTitle eyebrow="ธรรมาภิบาลและรายงาน / Report Center" title="Report Center" description="รายงานมาตรฐานรวมสำหรับบริการ สินทรัพย์ ความมั่นคง และธรรมาภิบาล" />
         <div className="flex flex-wrap items-center gap-2">
-          <label className="text-xs font-semibold text-slate-500">
+          <label className="text-xs font-semibold text-ink-secondary">
             ช่วงข้อมูล
             <select
               aria-label="ช่วงข้อมูลรายงาน"
               value={rangeDays}
               onChange={(event) => { setRangeDays(Number(event.target.value)); setSearch(''); }}
-              className="ml-2 rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm text-slate-700 dark:border-slate-600 dark:bg-slate-800 dark:text-slate-200"
+              className="ml-2 rounded-lg border border-hairline-control bg-surface px-3 py-2 text-sm text-ink dark:border-hairline-control dark:bg-surface dark:text-ink"
             >
               {RANGE_OPTIONS.map((option) => <option key={option.value} value={option.value}>{option.label}</option>)}
             </select>
@@ -251,28 +251,28 @@ export function ReportCenterPage() {
         โมดูลนี้ใช้รายงานมาตรฐานที่ตรวจสอบย้อนหลังได้ พร้อม CSV, พิมพ์ผ่านเบราว์เซอร์ และดาวน์โหลด PDF จริง (Cloudflare Browser Rendering) — Field/PDF Designer แบบลากวางถูกตัดออกจากขอบเขตถาวรตามการตัดสินใจ R-05
       </div>
 
-      <Card data-print-hide data-testid="report-filter-panel">
-        <CardHeader className="flex flex-wrap items-center justify-between gap-2"><span className="flex items-center gap-2"><Search className="h-4 w-4 text-primary-600" />ตัวกรองรายงาน</span><span className="text-xs font-normal text-slate-400">กรองก่อนคำนวณ KPI และ export</span></CardHeader>
+      <CollapsibleSection title="ตัวกรองรายงาน"><Card data-print-hide data-testid="report-filter-panel">
+        <CardHeader className="flex flex-wrap items-center justify-between gap-2"><span className="flex items-center gap-2"><Search className="h-4 w-4 text-primary-600" />ตัวกรองรายงาน</span><span className="text-xs font-normal text-ink-muted">กรองก่อนคำนวณ KPI และ export</span></CardHeader>
         <CardBody className="space-y-3">
           {optionsQuery.isError && <p role="alert" className="text-sm text-red-600">โหลดตัวเลือกหน่วยงานและผู้รับผิดชอบไม่สำเร็จ: {errorText(optionsQuery.error)}</p>}
           <div data-ui="form-grid" className="grid gap-3 md:grid-cols-3">
-            <label className="text-xs font-semibold text-slate-600 dark:text-slate-300"><span className="mb-1 flex items-center gap-1"><Building2 className="h-3.5 w-3.5" />Department</span><select value={departmentId} onChange={(event) => setDepartmentId(event.target.value)} className="w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm font-normal dark:border-slate-600 dark:bg-slate-800"><option value="">ทุกหน่วยงาน</option>{optionsQuery.data?.departments.map((item) => <option key={item.id} value={item.id}>{item.label}</option>)}</select></label>
-            <label className="text-xs font-semibold text-slate-600 dark:text-slate-300"><span className="mb-1 flex items-center gap-1"><UserRound className="h-3.5 w-3.5" />Owner</span><select value={ownerId} onChange={(event) => setOwnerId(event.target.value)} className="w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm font-normal dark:border-slate-600 dark:bg-slate-800"><option value="">ทุกผู้รับผิดชอบ</option>{optionsQuery.data?.owners.map((item) => <option key={item.id} value={item.id}>{item.label}</option>)}</select></label>
-            <label className="text-xs font-semibold text-slate-600 dark:text-slate-300"><span className="mb-1 flex items-center gap-1"><Bookmark className="h-3.5 w-3.5" />Saved Filter</span><select defaultValue="" onChange={(event) => { const saved = savedFiltersQuery.data?.find((item) => item.id === event.target.value); if (saved) applySavedFilter(saved); }} className="w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm font-normal dark:border-slate-600 dark:bg-slate-800"><option value="">เลือก filter ที่บันทึกไว้</option>{savedFiltersQuery.data?.map((item) => <option key={item.id} value={item.id}>{item.name}</option>)}</select></label>
+            <label className="text-xs font-semibold text-ink-secondary dark:text-ink-muted"><span className="mb-1 flex items-center gap-1"><Building2 className="h-3.5 w-3.5" />Department</span><select value={departmentId} onChange={(event) => setDepartmentId(event.target.value)} className="w-full rounded-lg border border-hairline-control bg-surface px-3 py-2 text-sm font-normal dark:border-hairline-control dark:bg-surface"><option value="">ทุกหน่วยงาน</option>{optionsQuery.data?.departments.map((item) => <option key={item.id} value={item.id}>{item.label}</option>)}</select></label>
+            <label className="text-xs font-semibold text-ink-secondary dark:text-ink-muted"><span className="mb-1 flex items-center gap-1"><UserRound className="h-3.5 w-3.5" />Owner</span><select value={ownerId} onChange={(event) => setOwnerId(event.target.value)} className="w-full rounded-lg border border-hairline-control bg-surface px-3 py-2 text-sm font-normal dark:border-hairline-control dark:bg-surface"><option value="">ทุกผู้รับผิดชอบ</option>{optionsQuery.data?.owners.map((item) => <option key={item.id} value={item.id}>{item.label}</option>)}</select></label>
+            <label className="text-xs font-semibold text-ink-secondary dark:text-ink-muted"><span className="mb-1 flex items-center gap-1"><Bookmark className="h-3.5 w-3.5" />Saved Filter</span><select defaultValue="" onChange={(event) => { const saved = savedFiltersQuery.data?.find((item) => item.id === event.target.value); if (saved) applySavedFilter(saved); }} className="w-full rounded-lg border border-hairline-control bg-surface px-3 py-2 text-sm font-normal dark:border-hairline-control dark:bg-surface"><option value="">เลือก filter ที่บันทึกไว้</option>{savedFiltersQuery.data?.map((item) => <option key={item.id} value={item.id}>{item.name}</option>)}</select></label>
           </div>
-          <div className="flex flex-wrap items-center gap-3"><label className="flex items-center gap-2 text-xs text-slate-600 dark:text-slate-300"><input type="checkbox" checked={comparePrevious} onChange={(event) => setComparePrevious(event.target.checked)} /><GitCompare className="h-3.5 w-3.5" />เปรียบเทียบงวดก่อนหน้า</label><div className="flex w-full min-w-0 flex-col gap-2 sm:w-auto sm:flex-1 sm:flex-row sm:items-center"><input value={filterName} onChange={(event) => setFilterName(event.target.value)} placeholder="ชื่อ Saved Filter ใหม่" className="min-w-0 w-full flex-1 rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm dark:border-slate-600 dark:bg-slate-800" /><Button size="sm" variant="outline" isLoading={saveFilterMutation.isPending} disabled={!filterName.trim()} onClick={() => saveFilterMutation.mutate()}><Save className="h-4 w-4" />บันทึก Filter</Button></div></div>
+          <div className="flex flex-wrap items-center gap-3"><label className="flex items-center gap-2 text-xs text-ink-secondary dark:text-ink-muted"><input type="checkbox" checked={comparePrevious} onChange={(event) => setComparePrevious(event.target.checked)} /><GitCompare className="h-3.5 w-3.5" />เปรียบเทียบงวดก่อนหน้า</label><div className="flex w-full min-w-0 flex-col gap-2 sm:w-auto sm:flex-1 sm:flex-row sm:items-center"><input value={filterName} onChange={(event) => setFilterName(event.target.value)} placeholder="ชื่อ Saved Filter ใหม่" className="min-w-0 w-full flex-1 rounded-lg border border-hairline-control bg-surface px-3 py-2 text-sm dark:border-hairline-control dark:bg-surface" /><Button size="sm" variant="outline" isLoading={saveFilterMutation.isPending} disabled={!filterName.trim()} onClick={() => saveFilterMutation.mutate()}><Save className="h-4 w-4" />บันทึก Filter</Button></div></div>
           {saveFilterMutation.isError && <p className="text-xs text-red-600">{errorText(saveFilterMutation.error)}</p>}
         </CardBody>
-      </Card>
+      </Card></CollapsibleSection>
 
-      <Card data-print-hide>
+      <CollapsibleSection title="รายงานผู้บริหารรายเดือน"><Card data-print-hide>
         <CardBody className="flex flex-wrap items-center justify-between gap-3">
           <div>
-            <p className="flex items-center gap-2 font-semibold text-slate-800 dark:text-slate-100"><CalendarClock className="h-4 w-4 text-primary-600" />Monthly Executive Pack</p>
-            <p className="mt-1 text-xs text-slate-500">สร้าง PDF template สำหรับเสนอผู้จัดการ พร้อม KPI, เทียบเดือนก่อน และ Data Freshness</p>
+            <p className="flex items-center gap-2 font-semibold text-ink dark:text-ink"><CalendarClock className="h-4 w-4 text-primary-600" />Monthly Executive Pack</p>
+            <p className="mt-1 text-xs text-ink-secondary">สร้าง PDF template สำหรับเสนอผู้จัดการ พร้อม KPI, เทียบเดือนก่อน และ Data Freshness</p>
           </div>
           <div className="flex flex-wrap items-center gap-2">
-            <input type="month" value={packMonth} onChange={(event) => setPackMonth(event.target.value)} className="rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm dark:border-slate-600 dark:bg-slate-800" />
+            <input type="month" value={packMonth} onChange={(event) => setPackMonth(event.target.value)} className="rounded-lg border border-hairline-control bg-surface px-3 py-2 text-sm dark:border-hairline-control dark:bg-surface" />
             <Button size="sm" variant="outline" isLoading={packQuery.isFetching} onClick={() => { void packQuery.refetch(); }}><FileText className="h-4 w-4" />Generate</Button>
             {hasPermission('report.export') && <>
               <Button size="sm" variant="outline" isLoading={packSnapshotMutation.isPending} onClick={() => packSnapshotMutation.mutate()}><Camera className="h-4 w-4" />Snapshot</Button>
@@ -281,30 +281,27 @@ export function ReportCenterPage() {
             {hasPermission('report.schedule') && <Button size="sm" variant="outline" isLoading={schedulePackMutation.isPending} onClick={() => schedulePackMutation.mutate()}><CalendarClock className="h-4 w-4" />ตั้งเวลาทุกวันที่ 1</Button>}
           </div>
         </CardBody>
-      </Card>
-
-      {packQuery.data && <Card data-testid="executive-pack-preview">
+      </Card>{packQuery.data && <Card data-testid="executive-pack-preview">
         <CardHeader>{packQuery.data.title}</CardHeader>
         <CardBody className="space-y-3">
           <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-4">{packQuery.data.metrics.map((item) => <StatCard key={item.label} icon={<BarChart3 className="h-5 w-5" />} {...item} />)}</div>
           <div className="grid gap-3 lg:grid-cols-3">
-            <div className="rounded-lg border border-slate-200 p-3 dark:border-slate-700">
+            <div className="rounded-lg border border-hairline p-3 dark:border-hairline">
               <p className="mb-2 text-xs font-bold">Compare Previous Period</p>
-              {packQuery.data.comparison.map((item) => <div key={item.label} className="flex justify-between border-b border-slate-100 py-1.5 text-xs last:border-0 dark:border-slate-700"><span>{item.label}</span><span className="font-semibold">{item.current ?? '—'} <span className="text-slate-400">({item.delta === null ? '—' : item.delta > 0 ? `+${item.delta}` : item.delta})</span></span></div>)}
+              {packQuery.data.comparison.map((item) => <div key={item.label} className="flex justify-between border-b border-hairline-row py-1.5 text-xs last:border-0 dark:border-hairline"><span>{item.label}</span><span className="font-semibold">{item.current ?? '—'} <span className="text-ink-muted">({item.delta === null ? '—' : item.delta > 0 ? `+${item.delta}` : item.delta})</span></span></div>)}
             </div>
-            <div className="rounded-lg border border-slate-200 p-3 dark:border-slate-700">
+            <div className="rounded-lg border border-hairline p-3 dark:border-hairline">
               <p className="mb-2 text-xs font-bold">Data Freshness</p>
-              {packQuery.data.freshness.slice(0, 6).map((item) => <div key={item.source} className="flex justify-between gap-2 border-b border-slate-100 py-1.5 text-xs last:border-0 dark:border-slate-700"><span>{item.source}</span><span className={item.status === 'stale' ? 'font-semibold text-amber-600' : 'text-slate-500'}>{item.lastUpdatedAt ? formatThaiDateTime(item.lastUpdatedAt) : 'ไม่พบข้อมูล'}</span></div>)}
+              {packQuery.data.freshness.slice(0, 6).map((item) => <div key={item.source} className="flex justify-between gap-2 border-b border-hairline-row py-1.5 text-xs last:border-0 dark:border-hairline"><span>{item.source}</span><span className={item.status === 'stale' ? 'font-semibold text-amber-600' : 'text-ink-secondary'}>{item.lastUpdatedAt ? formatThaiDateTime(item.lastUpdatedAt) : 'ไม่พบข้อมูล'}</span></div>)}
             </div>
-            <div className="rounded-lg border border-slate-200 p-3 dark:border-slate-700" data-testid="kpi-definition-panel">
+            <div className="rounded-lg border border-hairline p-3 dark:border-hairline" data-testid="kpi-definition-panel">
               <p className="mb-2 text-xs font-bold">KPI Definition</p>
-              {packQuery.data.kpis.length ? packQuery.data.kpis.map((item) => <div key={item.key} className="border-b border-slate-100 py-1.5 text-xs last:border-0 dark:border-slate-700"><div className="flex justify-between gap-2 font-semibold"><span>{item.label}</span><span className="text-slate-400">เป้าหมาย {item.target === null ? '—' : `${item.target} ${item.unit}`}</span></div><p className="mt-0.5 text-slate-500">{item.description} · {item.formula}</p></div>) : <p className="text-xs text-slate-400">ยังไม่มีนิยาม KPI</p>}
+              {packQuery.data.kpis.length ? packQuery.data.kpis.map((item) => <div key={item.key} className="border-b border-hairline-row py-1.5 text-xs last:border-0 dark:border-hairline"><div className="flex justify-between gap-2 font-semibold"><span>{item.label}</span><span className="text-ink-muted">เป้าหมาย {item.target === null ? '—' : `${item.target} ${item.unit}`}</span></div><p className="mt-0.5 text-ink-secondary">{item.description} · {item.formula}</p></div>) : <p className="text-xs text-ink-muted">ยังไม่มีนิยาม KPI</p>}
             </div>
           </div>
-          <div className="grid gap-2 md:grid-cols-2">{packQuery.data.sections.map((section) => <div key={section.key} className="rounded-lg bg-slate-50 p-3 text-xs dark:bg-slate-800/60"><div className="flex justify-between font-semibold"><span>{section.label}</span><span>{section.totalRows.toLocaleString('th-TH')} รายการ</span></div>{section.alerts.slice(0, 2).map((alert) => <p key={alert} className="mt-1 text-amber-700">⚠ {alert}</p>)}</div>)}</div>
-          {schedulesQuery.data?.filter((item) => item.reportKey === 'executive-pack').map((item) => <div key={item.id} className="rounded-lg bg-slate-50 px-3 py-2 text-xs dark:bg-slate-800/60"><span className="font-semibold">Scheduled: {item.name}</span><span className="ml-2 text-slate-500">ครั้งถัดไป {formatThaiDateTime(item.nextRunAt)}{item.saveToDrive ? ' · Drive' : ''}</span></div>)}
+          <div className="grid gap-2 md:grid-cols-2">{packQuery.data.sections.map((section) => <div key={section.key} className="rounded-lg bg-surface-header p-3 text-xs dark:bg-surface/60"><div className="flex justify-between font-semibold"><span>{section.label}</span><span>{section.totalRows.toLocaleString('th-TH')} รายการ</span></div>{section.alerts.slice(0, 2).map((alert) => <p key={alert} className="mt-1 text-amber-700">⚠ {alert}</p>)}</div>)}</div>
         </CardBody>
-      </Card>}
+      </Card>}<ReportHistoryPanel reportKey="executive-pack" driveEnabled={driveEnabled} /></CollapsibleSection>
 
       {overviewQuery.isLoading && <div className="flex justify-center py-20"><Loader2 className="h-7 w-7 animate-spin text-primary-600" /></div>}
       {overviewQuery.isError && <EmptyState icon={<Activity className="h-10 w-10" />} title="โหลด Report Center ไม่สำเร็จ" message={errorText(overviewQuery.error)} />}
@@ -317,7 +314,7 @@ export function ReportCenterPage() {
               <button
                 key={definition.key}
                 onClick={() => { setActiveKey(definition.key); setSearch(''); }}
-                className={`whitespace-nowrap rounded-full border px-3 py-2 text-xs font-semibold ${activeKey === definition.key ? 'border-primary-700 bg-primary-700 text-white' : 'border-slate-200 bg-white text-slate-600 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-300'}`}
+                className={`whitespace-nowrap rounded-full border px-3 py-2 text-xs font-semibold ${activeKey === definition.key ? 'border-primary-700 bg-primary-700 text-white' : 'border-hairline bg-surface text-ink-secondary dark:border-hairline dark:bg-surface dark:text-ink-muted'}`}
               >
                 {definition.label}
               </button>
@@ -333,9 +330,10 @@ export function ReportCenterPage() {
                 <CardBody className="flex flex-wrap items-start gap-3">
                   <FileText className="mt-0.5 h-6 w-6 text-primary-600" />
                   <div className="min-w-[240px] flex-1">
-                    <h2 className="font-bold text-slate-800 dark:text-slate-100">{reportQuery.data.definition.label}</h2>
-                    <p className="mt-1 text-sm text-slate-500">{reportQuery.data.definition.description}</p>
-                    <p className="mt-2 text-xs text-slate-400">สร้างเมื่อ {formatThaiDateTime(reportQuery.data.generatedAt)} · {reportQuery.data.totalRows.toLocaleString('th-TH')} รายการ</p>
+                    <h2 className="font-bold text-ink dark:text-ink">{reportQuery.data.definition.label}</h2>
+                    <p className="mt-1 text-sm text-ink-secondary">{reportQuery.data.definition.description}</p>
+                    <p className="mt-2 text-xs text-ink-muted">สร้างเมื่อ {formatThaiDateTime(reportQuery.data.generatedAt)} · {reportQuery.data.totalRows.toLocaleString('th-TH')} รายการ</p>
+                    <p className="mt-1 text-xs text-ink-secondary">ยอดสรุปนับข้อมูลทั้งหมด ตารางแบ่งหน้าละ 25 รายการ · ค้นหาใช้กับตาราง ส่วนไฟล์ส่งออกใช้ตัวกรองช่วงข้อมูลและผู้รับผิดชอบ โดยจำกัด 5,000 รายการต่อแหล่งข้อมูล</p>
                   </div>
                   {hasPermission('report.export') && (
                     <div className="flex w-full min-w-0 flex-col items-start gap-1 sm:items-end xl:w-auto" data-print-hide>
@@ -365,8 +363,8 @@ export function ReportCenterPage() {
               </div>
 
               {(reportQuery.data.comparison?.length || reportQuery.data.freshness?.length) && <div className="grid gap-4 lg:grid-cols-2" data-testid="report-insights-panel">
-                {reportQuery.data.comparison && <Card><CardHeader className="flex items-center gap-2"><GitCompare className="h-4 w-4 text-primary-600" />Compare Previous Period</CardHeader><CardBody className="space-y-2">{reportQuery.data.comparison.map((item) => <div key={item.label} className="flex items-center justify-between border-b border-slate-100 py-2 text-xs last:border-0 dark:border-slate-700"><span>{item.label}</span><span className="font-semibold">{item.current ?? '—'} <span className={item.delta !== null && item.delta > 0 ? 'text-amber-600' : 'text-teal-600'}>({item.delta === null ? '—' : item.delta > 0 ? `+${item.delta}` : item.delta})</span></span></div>)}</CardBody></Card>}
-                {reportQuery.data.freshness && <Card><CardHeader className="flex items-center gap-2"><Activity className="h-4 w-4 text-primary-600" />Data Freshness</CardHeader><CardBody className="space-y-2">{reportQuery.data.freshness.map((item) => <div key={item.source} className="flex items-center justify-between gap-3 border-b border-slate-100 py-2 text-xs last:border-0 dark:border-slate-700"><span>{item.source}</span><span className={item.status === 'stale' ? 'font-semibold text-amber-600' : item.status === 'unknown' ? 'text-slate-400' : 'text-teal-600'}>{item.lastUpdatedAt ? formatThaiDateTime(item.lastUpdatedAt) : 'ไม่พบเวลาอัปเดต'}</span></div>)}</CardBody></Card>}
+                {reportQuery.data.comparison && <Card><CardHeader className="flex items-center gap-2"><GitCompare className="h-4 w-4 text-primary-600" />Compare Previous Period</CardHeader><CardBody className="space-y-2">{reportQuery.data.comparison.map((item) => <div key={item.label} className="flex items-center justify-between border-b border-hairline-row py-2 text-xs last:border-0 dark:border-hairline"><span>{item.label}</span><span className="font-semibold">{item.current ?? '—'} <span className={item.delta !== null && item.delta > 0 ? 'text-amber-600' : 'text-teal-600'}>({item.delta === null ? '—' : item.delta > 0 ? `+${item.delta}` : item.delta})</span></span></div>)}</CardBody></Card>}
+                {reportQuery.data.freshness && <Card><CardHeader className="flex items-center gap-2"><Activity className="h-4 w-4 text-primary-600" />Data Freshness</CardHeader><CardBody className="space-y-2">{reportQuery.data.freshness.map((item) => <div key={item.source} className="flex items-center justify-between gap-3 border-b border-hairline-row py-2 text-xs last:border-0 dark:border-hairline"><span>{item.source}</span><span className={item.status === 'stale' ? 'font-semibold text-amber-600' : item.status === 'unknown' ? 'text-ink-muted' : 'text-teal-600'}>{item.lastUpdatedAt ? formatThaiDateTime(item.lastUpdatedAt) : 'ไม่พบเวลาอัปเดต'}</span></div>)}</CardBody></Card>}
               </div>}
 
               {activeKey === 'service-desk' && reportQuery.data.csat && <CsatAnalyticsPanel data={reportQuery.data.csat} />}
@@ -387,10 +385,10 @@ export function ReportCenterPage() {
                         {breakdown.items.length ? breakdown.items.slice(0, 10).map((item) => (
                           <div key={item.label} className="grid grid-cols-[minmax(90px,1fr)_3fr_48px] items-center gap-2 text-xs">
                             <span className="truncate font-medium" title={item.label}>{item.label}</span>
-                            <div className="h-2.5 overflow-hidden rounded-full bg-slate-100 dark:bg-slate-700"><div className="h-full rounded-full bg-primary-600" style={{ width: `${breakdownWidth(item, breakdown.items)}%` }} /></div>
+                            <div className="h-2.5 overflow-hidden rounded-full bg-surface-header dark:bg-surface"><div className="h-full rounded-full bg-primary-600" style={{ width: `${breakdownWidth(item, breakdown.items)}%` }} /></div>
                             <span className="text-right font-bold">{item.value.toLocaleString('th-TH')}</span>
                           </div>
-                        )) : <p className="text-sm text-slate-400">ไม่มีข้อมูล</p>}
+                        )) : <p className="text-sm text-ink-muted">ไม่มีข้อมูล</p>}
                       </CardBody>
                     </Card>
                   ))}
@@ -398,13 +396,13 @@ export function ReportCenterPage() {
                     <Card>
                       <CardHeader>แนวโน้ม 6 เดือน</CardHeader>
                       <CardBody>
-                        <div className="flex h-48 items-end gap-3 border-b border-slate-200 px-2 dark:border-slate-700">
+                        <div className="flex h-48 items-end gap-3 border-b border-hairline px-2 dark:border-hairline">
                           {reportQuery.data.trend.map((point) => {
                             const maximum = Math.max(1, ...reportQuery.data.trend.flatMap((item) => [item.primary, item.secondary ?? 0]));
-                            return <div key={point.label} className="flex h-full min-w-0 flex-1 flex-col justify-end gap-1 text-center"><div className="flex items-end justify-center gap-1"><div title={`${reportQuery.data.trendLabels?.primary ?? 'หลัก'} ${point.primary}`} className="w-3 rounded-t bg-primary-600" style={{ height: `${Math.max(3, point.primary / maximum * 150)}px` }} />{point.secondary !== undefined && <div title={`${reportQuery.data.trendLabels?.secondary ?? 'รอง'} ${point.secondary}`} className="w-3 rounded-t bg-teal-600" style={{ height: `${Math.max(3, point.secondary / maximum * 150)}px` }} />}</div><span className="truncate text-[10px] text-slate-400">{point.label}</span></div>;
+                            return <div key={point.label} className="flex h-full min-w-0 flex-1 flex-col justify-end gap-1 text-center"><div className="flex items-end justify-center gap-1"><div title={`${reportQuery.data.trendLabels?.primary ?? 'หลัก'} ${point.primary}`} className="w-3 rounded-t bg-primary-600" style={{ height: `${Math.max(3, point.primary / maximum * 150)}px` }} />{point.secondary !== undefined && <div title={`${reportQuery.data.trendLabels?.secondary ?? 'รอง'} ${point.secondary}`} className="w-3 rounded-t bg-teal-600" style={{ height: `${Math.max(3, point.secondary / maximum * 150)}px` }} />}</div><span className="truncate text-[10px] text-ink-muted">{point.label}</span></div>;
                           })}
                         </div>
-                        <p className="mt-3 text-center text-xs text-slate-400">{reportQuery.data.trendLabels?.primary}{reportQuery.data.trendLabels?.secondary ? ` · ${reportQuery.data.trendLabels.secondary}` : ''}</p>
+                        <p className="mt-3 text-center text-xs text-ink-muted">{reportQuery.data.trendLabels?.primary}{reportQuery.data.trendLabels?.secondary ? ` · ${reportQuery.data.trendLabels.secondary}` : ''}</p>
                       </CardBody>
                     </Card>
                   )}
@@ -414,20 +412,22 @@ export function ReportCenterPage() {
               <Card>
                 <CardHeader className="flex flex-wrap items-center justify-between gap-3">
                   <span>รายละเอียด</span>
-                  <div className="flex min-w-[240px] items-center gap-2 font-normal" data-print-hide><Search className="h-4 w-4 text-slate-400" /><input type="search" value={search} onChange={(event) => setSearch(event.target.value)} placeholder="ค้นหาในรายงาน..." className="w-full bg-transparent text-sm outline-none" /><span className="whitespace-nowrap text-xs text-slate-400">{rows.length} รายการ</span></div>
+                  <div className="flex min-w-[240px] items-center gap-2 font-normal" data-print-hide><Search className="h-4 w-4 text-ink-muted" /><input type="search" value={search} onChange={(event) => setSearch(event.target.value)} placeholder="ค้นหาในรายงาน..." className="w-full bg-transparent text-sm outline-none" /><span className="whitespace-nowrap text-xs text-ink-muted">{reportQuery.data.pagination?.total ?? rows.length} รายการ</span></div>
                 </CardHeader>
                 <div className="overflow-x-auto">
-                  <DataTable className="min-w-full text-left text-xs">
-                    <thead className="bg-slate-50 text-slate-500 dark:bg-slate-900/40"><tr>{reportQuery.data.columns.map((column) => <th key={column.key} className="whitespace-nowrap px-4 py-3 font-semibold">{column.label}</th>)}</tr></thead>
-                    <tbody className="divide-y divide-slate-100 dark:divide-slate-700">{rows.map((row, index) => { const path = detailPath(row); return <tr key={String(row.id ?? row.code ?? index)} className="hover:bg-slate-50 dark:hover:bg-slate-700/30">{reportQuery.data.columns.map((column) => <td key={column.key} className="max-w-[260px] whitespace-nowrap px-4 py-3 text-slate-700 dark:text-slate-200" title={reportCell(row[column.key])}>{column.key === 'title' && path ? <Link to={path} className="font-semibold text-primary-700 hover:underline dark:text-primary-300">{reportCell(row[column.key])}</Link> : reportCell(row[column.key])}</td>)}</tr>; })}</tbody>
+                  <DataTable currentPageExport={false} className="min-w-full text-left text-xs" mode={reportQuery.data.pagination ? 'server' : 'client'} pagination={reportQuery.data.pagination ? false : undefined} rowNumberStart={reportQuery.data.pagination ? (page - 1) * 25 + 1 : undefined}>
+                    <thead className="bg-surface-header text-ink-secondary dark:bg-surface-page/40"><tr>{reportQuery.data.columns.map((column) => <th key={column.key} className="whitespace-nowrap px-4 py-3 font-semibold">{column.label}</th>)}</tr></thead>
+                    <tbody className="divide-y divide-slate-100 dark:divide-slate-700">{rows.map((row, index) => { const path = detailPath(row); return <tr key={String(row.id ?? row.code ?? index)} className="hover:bg-surface-header dark:hover:bg-slate-700/30">{reportQuery.data.columns.map((column) => <td key={column.key} className="max-w-[260px] whitespace-nowrap px-4 py-3 text-ink dark:text-ink" title={reportCell(row[column.key])}>{column.key === 'title' && path ? <Link to={path} className="font-semibold text-primary-700 hover:underline dark:text-primary-300">{reportCell(row[column.key])}</Link> : reportCell(row[column.key])}</td>)}</tr>; })}</tbody>
                   </DataTable>
-                  {!rows.length && <p className="p-8 text-center text-sm text-slate-400">ไม่พบข้อมูลในช่วงเวลาหรือคำค้นนี้</p>}
+                  {reportQuery.data.pagination && <TablePagination page={page} pageSize={25} totalItems={reportQuery.data.pagination.total} onPageChange={setPage} />}
+                  {!rows.length && <p className="p-8 text-center text-sm text-ink-muted">ไม่พบข้อมูลในช่วงเวลาหรือคำค้นนี้</p>}
                 </div>
               </Card>
 
-              {showScheduling && <Card data-print-hide data-testid="report-scheduling-panel"><CardHeader className="flex items-center gap-2"><CalendarClock className="h-4 w-4 text-primary-600" />Scheduled Report</CardHeader><CardBody className="space-y-3"><div data-ui="form-grid" className="grid gap-3 sm:grid-cols-[1fr_120px_auto]"><input value={scheduleName} onChange={(event) => setScheduleName(event.target.value)} aria-label="ชื่อกำหนดการรายงาน" className="rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm dark:border-slate-600 dark:bg-slate-800" /><label className="flex items-center gap-2 text-xs text-slate-500">เวลา <input type="number" min={0} max={23} value={scheduleHour} onChange={(event) => setScheduleHour(Number(event.target.value))} className="w-16 rounded-lg border border-slate-300 bg-white px-2 py-2 text-sm dark:border-slate-600 dark:bg-slate-800" />:00</label><Button size="sm" isLoading={scheduleMutation.isPending} onClick={() => scheduleMutation.mutate()}><CalendarClock className="h-4 w-4" />ตั้งเวลาทุกวันที่ 1</Button></div>{scheduleMutation.isError && <p className="text-xs text-red-600">{errorText(scheduleMutation.error)}</p>}{schedulesQuery.isLoading && <p className="text-xs text-slate-400">กำลังโหลดกำหนดการ...</p>}{schedulesQuery.data?.filter((item) => item.reportKey === activeKey).map((item) => <div key={item.id} className="flex flex-wrap items-center justify-between gap-2 rounded-lg bg-slate-50 px-3 py-2 text-xs dark:bg-slate-800/60"><span className="font-semibold">{item.name}</span><span className="text-slate-500">ครั้งถัดไป {formatThaiDateTime(item.nextRunAt)} · {item.format}{item.saveToDrive ? ' · Drive' : ''}</span></div>)}</CardBody></Card>}
+              {showScheduling && <Card data-print-hide data-testid="report-scheduling-panel"><CardHeader className="flex items-center gap-2"><CalendarClock className="h-4 w-4 text-primary-600" />สร้างกำหนดการรายงาน</CardHeader><CardBody className="space-y-3"><div data-ui="form-grid" className="grid gap-3 sm:grid-cols-[1fr_120px_auto]"><input value={scheduleName} onChange={(event) => setScheduleName(event.target.value)} aria-label="ชื่อกำหนดการรายงาน" className="rounded-lg border border-hairline-control bg-surface px-3 py-2 text-sm dark:border-hairline-control dark:bg-surface" /><label className="flex items-center gap-2 text-xs text-ink-secondary">เวลา <input type="number" min={0} max={23} value={scheduleHour} onChange={(event) => setScheduleHour(Number(event.target.value))} className="w-16 rounded-lg border border-hairline-control bg-surface px-2 py-2 text-sm dark:border-hairline-control dark:bg-surface" />:00</label><Button size="sm" isLoading={scheduleMutation.isPending} onClick={() => scheduleMutation.mutate()}><CalendarClock className="h-4 w-4" />ตั้งเวลาทุกวันที่ 1</Button></div>{scheduleMutation.isError && <p className="text-xs text-red-600">{errorText(scheduleMutation.error)}</p>}</CardBody></Card>}
 
               {(csvMutation.isError || printMutation.isError) && <p className="text-sm text-red-600" data-print-hide>{errorText(csvMutation.error ?? printMutation.error)}</p>}
+              <ReportHistoryPanel key={activeKey} reportKey={activeKey} driveEnabled={driveEnabled} />
             </section>
           )}
         </>

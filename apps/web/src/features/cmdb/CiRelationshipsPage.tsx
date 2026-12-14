@@ -59,19 +59,19 @@ function CreateRelationshipForm({ nodeOptions, onClose }: { nodeOptions: CiNodeO
   return (
     <form data-ui="form-grid"
       onSubmit={handleSubmit((values) => mutation.mutate(values))}
-      className="mb-4 grid grid-cols-1 gap-3 rounded-xl border border-slate-200 bg-slate-50 p-4 sm:grid-cols-3 dark:border-slate-700 dark:bg-slate-900/40"
+      className="mb-4 grid grid-cols-1 gap-3 rounded-xl border border-hairline bg-surface-header p-4 sm:grid-cols-3 dark:border-hairline dark:bg-surface-page/40"
       noValidate
     >
       <div className="flex items-center justify-between sm:col-span-3">
-        <h3 className="text-sm font-bold text-slate-800 dark:text-slate-100">เพิ่มความสัมพันธ์</h3>
-        <button type="button" onClick={onClose} className="text-slate-400 hover:text-slate-600">
+        <h3 className="text-sm font-bold text-ink dark:text-ink">เพิ่มความสัมพันธ์</h3>
+        <button type="button" onClick={onClose} className="text-ink-muted hover:text-ink-secondary">
           <X className="h-4 w-4" aria-hidden="true" />
         </button>
       </div>
 
       <div>
-        <label htmlFor="rel-source-type" className="mb-1 block text-xs font-semibold text-slate-600 dark:text-slate-300">ประเภทต้นทาง</label>
-        <select id="rel-source-type" className="w-full rounded-lg border border-slate-300 px-3 py-1.5 text-sm dark:border-slate-600 dark:bg-slate-900" {...register('sourceType')}>
+        <label htmlFor="rel-source-type" className="mb-1 block text-xs font-semibold text-ink-secondary dark:text-ink-muted">ประเภทต้นทาง</label>
+        <select id="rel-source-type" className="w-full rounded-lg border border-hairline-control px-3 py-1.5 text-sm dark:border-hairline-control dark:bg-surface-page" {...register('sourceType')}>
           <option value="CI">CI</option>
           <option value="Asset">Asset</option>
           <option value="Incident">Incident</option>
@@ -79,8 +79,8 @@ function CreateRelationshipForm({ nodeOptions, onClose }: { nodeOptions: CiNodeO
         </select>
       </div>
       <div className="sm:col-span-2">
-        <label htmlFor="rel-source" className="mb-1 block text-xs font-semibold text-slate-600 dark:text-slate-300">ต้นทาง</label>
-        <select id="rel-source" data-testid="rel-create-source" className="w-full rounded-lg border border-slate-300 px-3 py-1.5 text-sm dark:border-slate-600 dark:bg-slate-900" {...register('sourceId')}>
+        <label htmlFor="rel-source" className="mb-1 block text-xs font-semibold text-ink-secondary dark:text-ink-muted">ต้นทาง</label>
+        <select id="rel-source" data-testid="rel-create-source" className="w-full rounded-lg border border-hairline-control px-3 py-1.5 text-sm dark:border-hairline-control dark:bg-surface-page" {...register('sourceId')}>
           <option value="">— เลือก —</option>
           {nodeOptions.filter((n) => n.type === sourceType).map((n) => <option key={n.id} value={n.id}>{n.label}</option>)}
         </select>
@@ -88,8 +88,8 @@ function CreateRelationshipForm({ nodeOptions, onClose }: { nodeOptions: CiNodeO
       </div>
 
       <div>
-        <label htmlFor="rel-target-type" className="mb-1 block text-xs font-semibold text-slate-600 dark:text-slate-300">ประเภทปลายทาง</label>
-        <select id="rel-target-type" className="w-full rounded-lg border border-slate-300 px-3 py-1.5 text-sm dark:border-slate-600 dark:bg-slate-900" {...register('targetType')}>
+        <label htmlFor="rel-target-type" className="mb-1 block text-xs font-semibold text-ink-secondary dark:text-ink-muted">ประเภทปลายทาง</label>
+        <select id="rel-target-type" className="w-full rounded-lg border border-hairline-control px-3 py-1.5 text-sm dark:border-hairline-control dark:bg-surface-page" {...register('targetType')}>
           <option value="CI">CI</option>
           <option value="Asset">Asset</option>
           <option value="Incident">Incident</option>
@@ -97,8 +97,8 @@ function CreateRelationshipForm({ nodeOptions, onClose }: { nodeOptions: CiNodeO
         </select>
       </div>
       <div className="sm:col-span-2">
-        <label htmlFor="rel-target" className="mb-1 block text-xs font-semibold text-slate-600 dark:text-slate-300">ปลายทาง</label>
-        <select id="rel-target" data-testid="rel-create-target" className="w-full rounded-lg border border-slate-300 px-3 py-1.5 text-sm dark:border-slate-600 dark:bg-slate-900" {...register('targetId')}>
+        <label htmlFor="rel-target" className="mb-1 block text-xs font-semibold text-ink-secondary dark:text-ink-muted">ปลายทาง</label>
+        <select id="rel-target" data-testid="rel-create-target" className="w-full rounded-lg border border-hairline-control px-3 py-1.5 text-sm dark:border-hairline-control dark:bg-surface-page" {...register('targetId')}>
           <option value="">— เลือก —</option>
           {nodeOptions.filter((n) => n.type === targetType).map((n) => <option key={n.id} value={n.id}>{n.label}</option>)}
         </select>
@@ -106,27 +106,27 @@ function CreateRelationshipForm({ nodeOptions, onClose }: { nodeOptions: CiNodeO
       </div>
 
       <div>
-        <label htmlFor="rel-type" className="mb-1 block text-xs font-semibold text-slate-600 dark:text-slate-300">ความสัมพันธ์</label>
-        <select id="rel-type" data-testid="rel-create-type" className="w-full rounded-lg border border-slate-300 px-3 py-1.5 text-sm dark:border-slate-600 dark:bg-slate-900" {...register('relationshipType')}>
+        <label htmlFor="rel-type" className="mb-1 block text-xs font-semibold text-ink-secondary dark:text-ink-muted">ความสัมพันธ์</label>
+        <select id="rel-type" data-testid="rel-create-type" className="w-full rounded-lg border border-hairline-control px-3 py-1.5 text-sm dark:border-hairline-control dark:bg-surface-page" {...register('relationshipType')}>
           {RELATIONSHIP_TYPES_ENABLED.map((t) => <option key={t} value={t}>{t}</option>)}
         </select>
       </div>
       <div>
-        <label htmlFor="rel-direction" className="mb-1 block text-xs font-semibold text-slate-600 dark:text-slate-300">ทิศทาง</label>
-        <select id="rel-direction" className="w-full rounded-lg border border-slate-300 px-3 py-1.5 text-sm dark:border-slate-600 dark:bg-slate-900" {...register('direction')}>
+        <label htmlFor="rel-direction" className="mb-1 block text-xs font-semibold text-ink-secondary dark:text-ink-muted">ทิศทาง</label>
+        <select id="rel-direction" className="w-full rounded-lg border border-hairline-control px-3 py-1.5 text-sm dark:border-hairline-control dark:bg-surface-page" {...register('direction')}>
           {RELATIONSHIP_DIRECTIONS.map((d) => <option key={d} value={d}>{d}</option>)}
         </select>
       </div>
       <div>
-        <label htmlFor="rel-impact" className="mb-1 block text-xs font-semibold text-slate-600 dark:text-slate-300">Impact Level</label>
-        <select id="rel-impact" className="w-full rounded-lg border border-slate-300 px-3 py-1.5 text-sm dark:border-slate-600 dark:bg-slate-900" {...register('impactLevel')}>
+        <label htmlFor="rel-impact" className="mb-1 block text-xs font-semibold text-ink-secondary dark:text-ink-muted">Impact Level</label>
+        <select id="rel-impact" className="w-full rounded-lg border border-hairline-control px-3 py-1.5 text-sm dark:border-hairline-control dark:bg-surface-page" {...register('impactLevel')}>
           {RELATIONSHIP_IMPACT_LEVELS.map((i) => <option key={i} value={i}>{i}</option>)}
         </select>
       </div>
 
       <div className="sm:col-span-3">
-        <label htmlFor="rel-desc" className="mb-1 block text-xs font-semibold text-slate-600 dark:text-slate-300">คำอธิบาย</label>
-        <input id="rel-desc" className="w-full rounded-lg border border-slate-300 px-3 py-1.5 text-sm dark:border-slate-600 dark:bg-slate-900" {...register('description')} />
+        <label htmlFor="rel-desc" className="mb-1 block text-xs font-semibold text-ink-secondary dark:text-ink-muted">คำอธิบาย</label>
+        <input id="rel-desc" className="w-full rounded-lg border border-hairline-control px-3 py-1.5 text-sm dark:border-hairline-control dark:bg-surface-page" {...register('description')} />
       </div>
 
       {serverError && <p className="text-xs text-red-600 sm:col-span-3">{serverError}</p>}
@@ -158,13 +158,13 @@ function RelationshipActions({ rel, onDone }: { rel: CiRelationship; onDone: () 
   });
 
   return (
-    <div className="flex flex-wrap items-center gap-2 rounded-lg border border-slate-200 bg-slate-50 p-2 text-xs dark:border-slate-700 dark:bg-slate-900/40">
-      <select value={statusValue} onChange={(e) => setStatusValue(e.target.value)} data-testid={`rel-status-select-${rel.id}`} className="rounded-lg border border-slate-300 px-2 py-1 dark:border-slate-600 dark:bg-slate-900">
+    <div className="flex flex-wrap items-center gap-2 rounded-lg border border-hairline bg-surface-header p-2 text-xs dark:border-hairline dark:bg-surface-page/40">
+      <select value={statusValue} onChange={(e) => setStatusValue(e.target.value)} data-testid={`rel-status-select-${rel.id}`} className="rounded-lg border border-hairline-control px-2 py-1 dark:border-hairline-control dark:bg-surface-page">
         <option value="">เปลี่ยนสถานะ...</option>
         {RELATIONSHIP_STATUSES.map((s) => <option key={s} value={s}>{s}</option>)}
       </select>
       {statusValue === 'Inactive' && (
-        <input value={reason} onChange={(e) => setReason(e.target.value)} placeholder="เหตุผล (จำเป็น)" className="rounded-lg border border-slate-300 px-2 py-1 dark:border-slate-600 dark:bg-slate-900" />
+        <input value={reason} onChange={(e) => setReason(e.target.value)} placeholder="เหตุผล (จำเป็น)" className="rounded-lg border border-hairline-control px-2 py-1 dark:border-hairline-control dark:bg-surface-page" />
       )}
       <Button size="sm" variant="outline" disabled={!statusValue} isLoading={statusMutation.isPending} data-testid={`rel-status-save-${rel.id}`} onClick={() => statusMutation.mutate()}>
         บันทึกสถานะ
@@ -218,11 +218,11 @@ export function CiRelationshipsPage() {
         <CardHeader className="flex flex-wrap items-center justify-between gap-2">
           <span>รายการความสัมพันธ์</span>
           <div className="flex flex-wrap items-center gap-2 text-xs font-normal">
-            <select value={relationshipType} onChange={(e) => { setRelationshipType(e.target.value); setPage(1); }} className="rounded-full border border-slate-300 px-3 py-1 dark:border-slate-600 dark:bg-slate-900">
+            <select value={relationshipType} onChange={(e) => { setRelationshipType(e.target.value); setPage(1); }} className="rounded-full border border-hairline-control px-3 py-1 dark:border-hairline-control dark:bg-surface-page">
               <option value="">ทุกประเภทความสัมพันธ์</option>
               {RELATIONSHIP_TYPES_ENABLED.map((t) => <option key={t} value={t}>{t}</option>)}
             </select>
-            <select value={status} onChange={(e) => { setStatus(e.target.value); setPage(1); }} className="rounded-full border border-slate-300 px-3 py-1 dark:border-slate-600 dark:bg-slate-900">
+            <select value={status} onChange={(e) => { setStatus(e.target.value); setPage(1); }} className="rounded-full border border-hairline-control px-3 py-1 dark:border-hairline-control dark:bg-surface-page">
               <option value="">ทุกสถานะ</option>
               {RELATIONSHIP_STATUSES.map((s) => <option key={s} value={s}>{s}</option>)}
             </select>
@@ -233,7 +233,7 @@ export function CiRelationshipsPage() {
 
           {relationshipsQuery.isLoading && (
             <div className="flex justify-center py-8" role="status">
-              <Loader2 className="h-5 w-5 animate-spin text-slate-400" aria-hidden="true" />
+              <Loader2 className="h-5 w-5 animate-spin text-ink-muted" aria-hidden="true" />
             </div>
           )}
 
@@ -241,12 +241,12 @@ export function CiRelationshipsPage() {
 
           <div className="flex flex-col gap-2">
             {items.map((r) => (
-              <div key={r.id} data-testid={`rel-row-${r.id}`} className="rounded-lg border border-slate-100 p-3 dark:border-slate-700">
+              <div key={r.id} data-testid={`rel-row-${r.id}`} className="rounded-lg border border-hairline-row p-3 dark:border-hairline">
                 <div className="flex flex-wrap items-center justify-between gap-2">
                   <div className="text-sm">
-                    <span className="font-medium text-slate-800 dark:text-slate-200">{r.sourceName ?? `${r.source_type}:${r.source_id.slice(0, 8)}`}</span>
-                    <span className="mx-2 text-slate-400">— {r.relationship_type} →</span>
-                    <span className="font-medium text-slate-800 dark:text-slate-200">{r.targetName ?? `${r.target_type}:${r.target_id.slice(0, 8)}`}</span>
+                    <span className="font-medium text-ink dark:text-ink">{r.sourceName ?? `${r.source_type}:${r.source_id.slice(0, 8)}`}</span>
+                    <span className="mx-2 text-ink-muted">— {r.relationship_type} →</span>
+                    <span className="font-medium text-ink dark:text-ink">{r.targetName ?? `${r.target_type}:${r.target_id.slice(0, 8)}`}</span>
                   </div>
                   <div className="flex items-center gap-2">
                     <Badge variant="secondary">{r.impact_level}</Badge>

@@ -204,7 +204,7 @@ export function Sidebar({ collapsed, onToggleCollapsed, mobileOpen, onCloseMobil
               const groupClosed = closedGroups.includes(group.title);
               const groupActive = group.items.some((item) => pathMatches(location.pathname, item.path));
               return (
-              <section key={group.title} data-tone="primary" className="life-nav-group mb-2">
+              <section key={group.title} data-tone={group.tone ?? 'primary'} className="life-nav-group mb-2">
                 <button
                   type="button"
                   onClick={() => toggleGroup(group.title)}

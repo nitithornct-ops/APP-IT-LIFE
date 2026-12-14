@@ -42,7 +42,7 @@ function ConversationComposer({
   return (
     <div className="mt-3 border-t border-hairline-row pt-3 dark:border-white/[.07]">
       {canInternalNote && (
-        <label className="mb-2 flex items-center gap-2 text-xs font-semibold text-slate-600 dark:text-slate-300">
+        <label className="mb-2 flex items-center gap-2 text-xs font-semibold text-ink-secondary dark:text-ink-muted">
           <input
             type="checkbox"
             checked={internal}
@@ -53,7 +53,7 @@ function ConversationComposer({
         </label>
       )}
       <div className="flex flex-col gap-2 sm:flex-row sm:items-end">
-        <label className="flex-1 text-xs font-semibold text-slate-600 dark:text-slate-300">
+        <label className="flex-1 text-xs font-semibold text-ink-secondary dark:text-ink-muted">
           {internal ? 'บันทึกสำหรับเจ้าหน้าที่' : 'ข้อความถึงผู้เกี่ยวข้อง'}
           <textarea
             aria-label={internal ? 'บันทึกภายใน' : 'ข้อความสนทนา'}
@@ -61,7 +61,7 @@ function ConversationComposer({
             value={message}
             disabled={selectedLocked}
             onChange={(event) => setMessage(event.target.value)}
-            className="mt-1 w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm dark:border-slate-600 dark:bg-slate-900"
+            className="mt-1 w-full rounded-lg border border-hairline-control bg-surface px-3 py-2 text-sm dark:border-hairline-control dark:bg-surface-page"
           />
         </label>
         <Button size="sm" disabled={!message.trim() || selectedLocked} isLoading={mutation.isPending} onClick={() => mutation.mutate()}>
@@ -107,12 +107,12 @@ export function TicketConversationPanel({
       <CardHeader>
         <span className="flex items-center justify-between gap-2">
           <span className="flex items-center gap-2"><MessageSquare className="h-4 w-4" aria-hidden="true" />การสนทนากับผู้แจ้ง</span>
-          <span className="text-xs font-normal text-slate-400">{messages.length} ข้อความ</span>
+          <span className="text-xs font-normal text-ink-muted">{messages.length} ข้อความ</span>
         </span>
       </CardHeader>
       <CardBody data-testid="ticket-conversation">
         {messages.length === 0 ? (
-          <p className="rounded-lg border border-dashed border-slate-200 px-3 py-6 text-center text-xs text-slate-500 dark:border-slate-700 dark:text-slate-400">
+          <p className="rounded-lg border border-dashed border-hairline px-3 py-6 text-center text-xs text-ink-secondary dark:border-hairline dark:text-ink-muted">
             ยังไม่มีข้อความ — พิมพ์ด้านล่างเพื่อสอบถามหรือแจ้งความคืบหน้ากับผู้แจ้ง
           </p>
         ) : (
@@ -122,7 +122,7 @@ export function TicketConversationPanel({
               const internalNote = log.entry_type === 'internal_note';
               return (
                 <li key={log.id} className={cn('flex flex-col', mine ? 'items-end' : 'items-start')}>
-                  <span className="text-[11px] text-slate-400 dark:text-slate-500">
+                  <span className="text-[11px] text-ink-muted dark:text-ink-secondary">
                     {conversationAuthor(log, ticket, viewerId)} · {formatThaiDate(log.created_at, 'd MMM yyyy HH:mm')}
                     {internalNote && <span className="ml-1 font-semibold text-amber-600">· ภายใน</span>}
                   </span>
@@ -133,7 +133,7 @@ export function TicketConversationPanel({
                         ? 'border border-amber-300 bg-amber-50 text-amber-900 dark:border-amber-500/40 dark:bg-amber-900/20 dark:text-amber-100'
                         : mine
                           ? 'bg-primary-700 text-white'
-                          : 'bg-slate-100 text-slate-700 dark:bg-slate-800 dark:text-slate-200',
+                          : 'bg-surface-header text-ink dark:bg-surface dark:text-ink',
                     )}
                   >
                     {log.detail ?? log.action}

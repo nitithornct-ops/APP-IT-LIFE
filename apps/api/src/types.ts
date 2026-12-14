@@ -55,6 +55,8 @@ export interface LineUserProfile {
   friend_status: string | null;
   last_used_at?: string | null;
   linked_at?: string | null;
+  line_sso_user_id?: string | null;
+  unlinked_reason?: string | null;
 }
 
 export interface VendorPortalProfile {
@@ -83,7 +85,7 @@ export interface Variables {
   /** Per-account MFA switch resolved from the caller's profile. */
   mfaEnabled: boolean;
   /** LINE session — ตั้งค่าโดย requireLineSession/requireUsableLineSession ใน routes/line.ts เท่านั้น */
-  lineSession?: { token: string; user: LineUserProfile };
+  lineSession?: { token: string; user: LineUserProfile; browserBindingHash: string | null };
   /** Company session — never shares the internal Supabase JWT/RBAC context. */
   vendorSession?: { token: string; sessionId: string; profile: VendorPortalProfile };
 }

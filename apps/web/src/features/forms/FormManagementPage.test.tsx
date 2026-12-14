@@ -13,6 +13,7 @@ vi.mock('../../services/apiClient', async (importOriginal) => {
 vi.mock('../../stores/authContext', () => ({
   useAuth: () => ({ hasPermission: () => true }),
 }));
+vi.mock('./PdfmeTicketTrial', () => ({ default: ({ onChange }: { onChange: (template: unknown) => void }) => <button onClick={() => onChange({ basePdf: { width: 210, height: 297, padding: [15, 15, 15, 15] }, schemas: [[{ name: 'heading', type: 'text', position: { x: 15, y: 15 }, width: 180, height: 12, content: '**แม่แบบที่แก้ไข**', textFormat: 'inline-markdown', readOnly: true }]] })}>แก้ข้อความบนกระดาษ</button> }));
 
 const template = {
   id: 'template-1', template_code: 'IT-ERP-ISSUE', name: 'แบบฟอร์มการแจ้งปัญหา IT Support', description: 'ใช้กับงานแจ้งซ่อม',
@@ -48,6 +49,40 @@ function renderPage(initialPath = '/forms') {
 afterEach(() => { cleanup(); apiFetchMock.mockReset(); });
 
 describe('Form Studio เป็นแบบฟอร์มหลักที่ผูกกับ Ticket', () => {
+  it('saves the PDF layout together with the template before publishing', async () => {
+    renderPage('/forms?template=template-1');
+    await screen.findByLabelText('ชื่อเอกสาร');
+    fireEvent.click(screen.getByRole('button', { name: 'รูปแบบพิมพ์' }));
+    fireEvent.click(await screen.findByRole('button', { name: 'แก้ข้อความบนกระดาษ' }));
+    expect(screen.getByRole('button', { name: 'บันทึก' })).toBeEnabled();
+    const writes: string[] = [];
+    apiFetchMock.mockImplementation((url: string, options?: RequestInit) => {
+      if (options?.method === 'PATCH') {
+        writes.push('save');
+        const payload = JSON.parse(options.body as string);
+        expect(payload.pageSettings.pdfmeTemplate.schemas[0][0].content).toBe('**แม่แบบที่แก้ไข**');
+        expect(payload.contentHtml).toBe(template.content_html);
+        return Promise.resolve({ ...template, page_settings: payload.pageSettings });
+      }
+      if (url.endsWith('/publish')) { writes.push('publish'); return Promise.resolve({ ...template, current_version: 3 }); }
+      return Promise.resolve(url.endsWith('/templates') ? [template] : []);
+    });
+    fireEvent.click(screen.getByRole('button', { name: 'เผยแพร่เวอร์ชัน' }));
+    await waitFor(() => expect(writes).toEqual(['save', 'publish']));
+    await waitFor(() => expect(screen.getByRole('button', { name: 'บันทึก' })).toBeDisabled());
+  });
+
+  it('keeps a modified PDF draft when leaving is cancelled', async () => {
+    renderPage('/forms?template=template-1');
+    await screen.findByLabelText('ชื่อเอกสาร');
+    fireEvent.click(screen.getByRole('button', { name: 'รูปแบบพิมพ์' }));
+    fireEvent.click(await screen.findByRole('button', { name: 'แก้ข้อความบนกระดาษ' }));
+    fireEvent.click(screen.getByRole('button', { name: 'กลับไปหน้ารายการ' }));
+    const dialog = await screen.findByRole('dialog');
+    fireEvent.click(within(dialog).getByRole('button', { name: 'อยู่ต่อ' }));
+    expect(screen.getByRole('button', { name: 'บันทึก' })).toBeEnabled();
+    expect(screen.getByRole('button', { name: 'แก้ข้อความบนกระดาษ' })).toBeVisible();
+  });
   it('asks before closing a dirty editor and keeps edits when staying', async () => {
     renderPage('/forms?issue=issue-1');
     const title = await screen.findByLabelText('ชื่อเอกสาร');

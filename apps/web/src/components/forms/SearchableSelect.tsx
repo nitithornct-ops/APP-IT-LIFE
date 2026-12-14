@@ -20,7 +20,7 @@ interface SearchableSelectProps {
   testId?: string;
 }
 
-const controlClass = 'min-h-11 w-full rounded-xl border border-slate-300 bg-white px-2.5 py-2 text-left text-sm text-slate-800 shadow-sm transition focus-within:border-primary-500 focus-within:ring-2 focus-within:ring-primary-100 dark:border-slate-600 dark:bg-slate-900 dark:text-slate-100 dark:focus-within:ring-primary-900/40';
+const controlClass = 'min-h-11 w-full rounded-xl border border-hairline-control bg-surface px-2.5 py-2 text-left text-sm text-ink shadow-sm transition focus-within:border-primary-500 focus-within:ring-2 focus-within:ring-primary-100 dark:border-hairline-control dark:bg-surface-page dark:text-ink dark:focus-within:ring-primary-900/40';
 
 /** Single-value searchable picker for governed foreign-key references. */
 export function SearchableSelect({ label, options, value, onChange, required, placeholder = 'พิมพ์ค้นหาเพื่อเลือก', disabled, testId }: SearchableSelectProps) {
@@ -80,10 +80,10 @@ export function SearchableSelect({ label, options, value, onChange, required, pl
 
   return (
     <div data-ui="picker" ref={rootRef} className="relative" data-testid={testId}>
-      <label htmlFor={listId + '-input'} className="mb-2 block text-sm font-semibold text-slate-700 dark:text-slate-200">{label}{required && <span className="ml-1 text-red-600">*</span>}</label>
+      <label htmlFor={listId + '-input'} className="mb-2 block text-sm font-semibold text-ink dark:text-ink">{label}{required && <span className="ml-1 text-red-600">*</span>}</label>
       <div ref={controlRef} className={`${controlClass} ${disabled ? 'cursor-not-allowed opacity-60' : ''}`} onClick={() => !disabled && setOpen(true)}>
         <div className="flex items-center gap-2">
-          <Search className="h-4 w-4 shrink-0 text-slate-400" aria-hidden="true" />
+          <Search className="h-4 w-4 shrink-0 text-ink-muted" aria-hidden="true" />
           <input
             type="search"
             id={listId + '-input'}
@@ -100,15 +100,15 @@ export function SearchableSelect({ label, options, value, onChange, required, pl
             required={required && !value}
             disabled={disabled}
             aria-label={label}
-            className="min-w-0 flex-1 bg-transparent py-0.5 text-sm outline-none placeholder:text-slate-400"
+            className="min-w-0 flex-1 bg-transparent py-0.5 text-sm outline-none placeholder:text-ink-muted"
           />
-          {value && <button type="button" disabled={disabled} aria-label={`ล้าง ${label}`} className="rounded-full p-1 text-slate-400 hover:bg-slate-100 dark:hover:bg-slate-800" onClick={(event) => { event.stopPropagation(); onChange(''); setSearch(''); }}><X className="h-4 w-4" aria-hidden="true" /></button>}
-          <ChevronDown className={`h-4 w-4 shrink-0 text-slate-400 transition-transform ${open ? 'rotate-180' : ''}`} aria-hidden="true" />
+          {value && <button type="button" disabled={disabled} aria-label={`ล้าง ${label}`} className="rounded-full p-1 text-ink-muted hover:bg-surface-header dark:hover:bg-slate-800" onClick={(event) => { event.stopPropagation(); onChange(''); setSearch(''); }}><X className="h-4 w-4" aria-hidden="true" /></button>}
+          <ChevronDown className={`h-4 w-4 shrink-0 text-ink-muted transition-transform ${open ? 'rotate-180' : ''}`} aria-hidden="true" />
         </div>
       </div>
       {open && !disabled && menuPosition && createPortal(
-        <div ref={menuRef} id={listId} role="listbox" aria-label={label} style={menuPosition} className="fixed z-modal-popover overflow-y-auto rounded-xl border border-slate-200 bg-white p-1.5 shadow-xl dark:border-slate-700 dark:bg-slate-900">
-          {filtered.length === 0 && <p className="px-3 py-3 text-xs text-slate-500">ไม่พบรายการที่ค้นหา</p>}
+        <div ref={menuRef} id={listId} role="listbox" aria-label={label} style={menuPosition} className="fixed z-modal-popover overflow-y-auto rounded-xl border border-hairline bg-surface p-1.5 shadow-xl dark:border-hairline dark:bg-surface-page">
+          {filtered.length === 0 && <p className="px-3 py-3 text-xs text-ink-secondary">ไม่พบรายการที่ค้นหา</p>}
           {filtered.map((option, index) => (
             <button
               key={option.id}
@@ -123,13 +123,13 @@ export function SearchableSelect({ label, options, value, onChange, required, pl
               onClick={() => pick(option.id)}
             >
               <span className="mt-0.5 h-4 w-4 shrink-0">{option.id === value && <Check className="h-4 w-4 text-primary-600" aria-hidden="true" />}</span>
-              <span className="min-w-0"><span className="block whitespace-normal font-medium">{option.label}</span>{option.description && <span className="block whitespace-normal text-xs text-slate-500">{option.description}</span>}</span>
+              <span className="min-w-0"><span className="block whitespace-normal font-medium">{option.label}</span>{option.description && <span className="block whitespace-normal text-xs text-ink-secondary">{option.description}</span>}</span>
             </button>
           ))}
         </div>,
         document.body,
       )}
-      <p className="mt-2 text-xs text-slate-500">พิมพ์ค้นหา ใช้ปุ่มลูกศรเลือกรายการ แล้วกด Enter</p>
+      <p className="mt-2 text-xs text-ink-secondary">พิมพ์ค้นหา ใช้ปุ่มลูกศรเลือกรายการ แล้วกด Enter</p>
     </div>
   );
 }

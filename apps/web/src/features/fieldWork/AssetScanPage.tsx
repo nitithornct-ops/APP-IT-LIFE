@@ -55,7 +55,7 @@ export function AssetScanPage() {
           <CardBody>
             <QrScanner busy={lookup.isPending} onDetected={(raw) => lookup.mutate(raw)} />
             {lookup.isPending && (
-              <p className="mt-3 text-center text-[12px] text-slate-500 dark:text-slate-400" role="status">กำลังค้นหาเครื่อง...</p>
+              <p className="mt-3 text-center text-[12px] text-ink-secondary dark:text-ink-muted" role="status">กำลังค้นหาเครื่อง...</p>
             )}
             {error && (
               <p className="mt-3 flex items-start gap-2 rounded-[8px] border border-danger-100 bg-danger-50 px-3 py-2.5 text-[12px] leading-5 text-danger-700 dark:border-danger-700 dark:bg-danger-700/20 dark:text-danger-100" role="alert">
@@ -100,7 +100,7 @@ export function AssetScanPage() {
             </CardHeader>
             <CardBody className="space-y-2">
               {summary.history.length === 0 ? (
-                <p className="text-[12px] text-slate-500 dark:text-slate-400">
+                <p className="text-[12px] text-ink-secondary dark:text-ink-muted">
                   {summary.historyScope === 'personal'
                     ? 'ไม่มีใบงานของเครื่องนี้ที่ท่านเกี่ยวข้อง — เครื่องนี้อาจเคยซ่อมโดยช่างคนอื่น'
                     : 'เครื่องนี้ยังไม่เคยมีใบงานซ่อมในระบบ'}
@@ -109,7 +109,7 @@ export function AssetScanPage() {
                 summary.history.map((ticket) => <TicketRow key={ticket.id} ticket={ticket} />)
               )}
               {summary.historySampled && (
-                <p className="text-[11px] text-slate-400 dark:text-slate-500">แสดงเฉพาะรายการล่าสุด เครื่องนี้มีประวัติมากกว่าที่แสดง</p>
+                <p className="text-[11px] text-ink-muted dark:text-ink-secondary">แสดงเฉพาะรายการล่าสุด เครื่องนี้มีประวัติมากกว่าที่แสดง</p>
               )}
             </CardBody>
           </Card>
@@ -129,7 +129,7 @@ export function AssetScanPage() {
               </Button>
               <Link
                 to={`/assets/${summary.asset.id}`}
-                className="inline-flex min-h-10 items-center justify-center gap-2 rounded-[7px] border border-slate-300 bg-white px-4 text-[13.5px] font-semibold text-slate-700 hover:bg-primary-50 dark:border-slate-600 dark:bg-slate-800 dark:text-slate-200"
+                className="inline-flex min-h-10 items-center justify-center gap-2 rounded-[7px] border border-hairline-control bg-surface px-4 text-[13.5px] font-semibold text-ink hover:bg-primary-50 dark:border-hairline-control dark:bg-surface dark:text-ink"
               >
                 <ExternalLink className="h-4 w-4" aria-hidden="true" />รายละเอียดเครื่อง
               </Link>
@@ -151,7 +151,7 @@ function AssetIdentityCard({ summary }: { summary: AssetFieldSummary }) {
   ];
 
   return (
-    <div className="rounded-[12px] bg-[#0B1B36] p-4 text-white shadow-card">
+    <div className="life-highlight rounded-card p-4 text-white shadow-card">
       <div className="flex items-start justify-between gap-3">
         <div className="min-w-0">
           <p className="font-mono text-[11px] text-white/55">{asset.assetCode}</p>
@@ -195,17 +195,17 @@ function TicketRow({ ticket }: { ticket: AssetFieldTicket }) {
     >
       <span className="min-w-0 flex-1">
         <span className="flex items-center gap-2">
-          <span className="font-mono text-[10.5px] font-semibold text-slate-400">{ticket.ticketNo}</span>
+          <span className="font-mono text-[10.5px] font-semibold text-ink-muted">{ticket.ticketNo}</span>
           {ticket.overdue && <Badge variant="danger">เกินกำหนด</Badge>}
         </span>
-        <span className="mt-0.5 block truncate text-[12.5px] font-semibold text-ink-heading dark:text-slate-100">{ticket.title}</span>
-        <span className="mt-0.5 block truncate text-[11px] text-slate-500 dark:text-slate-400">
+        <span className="mt-0.5 block truncate text-[12.5px] font-semibold text-ink-heading dark:text-ink">{ticket.title}</span>
+        <span className="mt-0.5 block truncate text-[11px] text-ink-secondary dark:text-ink-muted">
           {ticket.status}
           {ticket.assigneeName && ` · ${ticket.assigneeName}`}
           {ticket.closedAt ? ` · ปิด ${formatThaiDate(ticket.closedAt)}` : ticket.createdAt ? ` · แจ้ง ${formatThaiDate(ticket.createdAt)}` : ''}
         </span>
       </span>
-      <ArrowRight className="h-4 w-4 shrink-0 text-slate-300" aria-hidden="true" />
+      <ArrowRight className="h-4 w-4 shrink-0 text-ink-muted" aria-hidden="true" />
     </Link>
   );
 }

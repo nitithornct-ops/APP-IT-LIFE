@@ -1,7 +1,17 @@
 import { describe, expect, it } from 'vitest';
-import { refreshTicketFormAttachmentLinks, refreshTicketFormSignatureSlots, renderTicketFormTemplate, ticketFormFlow } from '../src/services/ticketFormDocument';
+import { refreshTicketFormAttachmentLinks, refreshTicketFormSignatureSlots, renderTicketFormTemplate, ticketFormFlow, ticketFormValues } from '../src/services/ticketFormDocument';
 
 describe('Ticket Form Studio document', () => {
+  it('binds imported manual fields and source priority without inventing sign-off evidence', () => {
+    const values = ticketFormValues({ ticket_no: 'TCK-001', priority: 'สูง', requester_name_snapshot: 'Requester' }, {
+      form_data: { requester_name: 'override', severity_high: true, target_completion_days: 4, credit_note: 'Manual note', unsafe: { nested: true } },
+      vendor_response: { creditType: 'none', slaCategory: 'Minor Case' },
+    });
+    expect(values).toMatchObject({ ticket_no: 'TCK-001', requester_name: 'Requester', severity_high: true, target_completion_days: 4, credit_note: 'Manual note', priority_high: true, priority_medium: false, priority_low: false, sla_minor: true, sla_emergency: false, credit_none: true, credit_manday: false });
+    expect(values).not.toHaveProperty('requester_tested');
+    expect(values).not.toHaveProperty('signature_approver');
+    expect(values).not.toHaveProperty('unsafe');
+  });
   it('links image attachments safely and refreshes saved links', () => {
     const assets = { imageAttachments: [
       { name: '<ภาพ>.png', url: 'https://signed.test/image.png?a=1&b=2' },

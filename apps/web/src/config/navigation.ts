@@ -53,6 +53,7 @@ export interface NavItem {
 
 export interface NavGroup {
   title: string;
+  tone?: 'primary' | 'teal' | 'purple' | 'amber';
   items: NavItem[];
 }
 
@@ -60,6 +61,7 @@ export interface NavGroup {
 export const NAV_GROUPS: NavGroup[] = [
   {
     title: 'พื้นที่ทำงาน',
+    tone: 'primary',
     items: [
       // route '/' ต้องมี dashboard.view อยู่แล้ว เมนูจึงต้องประกาศให้ตรงกัน ไม่งั้นบาง role กดแล้วเจอ Access Denied
       { label: 'หน้าหลัก', path: '/', icon: LayoutDashboard, permission: 'dashboard.view' },
@@ -74,6 +76,7 @@ export const NAV_GROUPS: NavGroup[] = [
   },
   {
     title: 'บริการและกระบวนการ IT',
+    tone: 'purple',
     items: [
       { label: 'คำขอสิทธิ์', path: '/access-requests', icon: KeyRound, permission: 'access_request.view' },
       { label: 'Incident', path: '/incidents', icon: Siren, permission: 'incident.view' },
@@ -86,6 +89,7 @@ export const NAV_GROUPS: NavGroup[] = [
   },
   {
     title: 'ทรัพย์สินและโครงสร้างพื้นฐาน',
+    tone: 'teal',
     items: [
       { label: 'ทะเบียนทรัพย์สิน', path: '/assets', icon: Boxes, permission: 'asset.view' },
       { label: 'ยืม / คืน Asset', path: '/asset-borrow', icon: ArrowLeftRight, permission: 'asset.view' },
@@ -108,6 +112,7 @@ export const NAV_GROUPS: NavGroup[] = [
   },
   {
     title: 'ธรรมาภิบาลและรายงาน',
+    tone: 'amber',
     items: [
       {
         label: 'Governance Center', path: '/governance', icon: ShieldCheck,
@@ -119,6 +124,7 @@ export const NAV_GROUPS: NavGroup[] = [
   },
   {
     title: 'บุคลากรและสิทธิ์',
+    tone: 'purple',
     items: [
       { label: 'ผู้ใช้งาน', path: '/admin/users', icon: Users, permission: 'user.manage' },
       { label: 'พนักงาน', path: '/admin/employees', icon: UserSquare2, permission: 'employee.manage' },
@@ -132,15 +138,16 @@ export const NAV_GROUPS: NavGroup[] = [
   },
   {
     title: 'ตั้งค่าและบัญชี',
+    tone: 'teal',
     items: [
       {
-        label: 'Master Data',
+        label: 'ข้อมูลกลาง',
         path: '/admin/master-data',
         icon: Tags,
         anyPermission: ['ticket_category.manage', 'asset_category.manage', 'access_system.manage'],
       },
-      { label: 'Service Catalog', path: '/admin/service-catalog', icon: ShoppingBag, permission: 'service_catalog.manage' },
-      { label: 'System Settings', path: '/admin/settings', icon: Settings, permission: 'setting.view' },
+      { label: 'จัดการรายการบริการ', path: '/admin/service-catalog', icon: ShoppingBag, permission: 'service_catalog.manage' },
+      { label: 'ตั้งค่าระบบ', path: '/admin/settings', icon: Settings, permission: 'setting.view' },
       { label: 'การเชื่อมต่อ', path: '/admin/integrations', icon: PlugZap, permission: 'integration.view' },
       { label: 'โปรไฟล์ของฉัน', path: '/profile', icon: UserCircle },
     ],

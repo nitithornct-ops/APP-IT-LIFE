@@ -1,0 +1,6 @@
+.pdf-rich-editor ul { list-style-type: disc; padding-inline-start: 1.5em; }
+.pdf-rich-editor ol { list-style-type: decimal; padding-inline-start: 1.5em; }
+.pdf-rich-editor li { margin-block: 0.15em; }
+.pdf-rich-editor strong, .pdf-rich-editor b { font-weight: 700; }
+.pdf-rich-editor em, .pdf-rich-editor i { font-style: italic; }
+.pdf-rich-editor s, .pdf-rich-editor strike { text-decoration: line-through; }

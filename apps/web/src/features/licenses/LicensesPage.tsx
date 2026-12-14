@@ -1,6 +1,7 @@
 import { DataTable } from '../../components/table/DataTable';
 import { RowActions } from '../../components/table/RowActions';
 import { DetailModal, FormModal } from '../../components/ui/Modal';
+import { DashboardRecordPreview } from '../dashboard/DashboardRecordPreview';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import {
   AlertTriangle,
@@ -46,7 +47,7 @@ import { formatThaiDate } from '../../utils/date';
 import { daysUntilLicenseExpiry, licenseHealth, utilizationPercent, type LicenseHealth } from './licenseDisplay';
 
 const LICENSE_TYPES = ['Subscription', 'Perpetual', 'Volume', 'OEM', 'Named User', 'Concurrent', 'Trial', 'อื่นๆ'] as const;
-const fieldClass = 'mt-1 w-full rounded-lg border border-slate-300 px-3 py-2 text-sm dark:border-slate-600 dark:bg-slate-900';
+const fieldClass = 'mt-1 w-full rounded-lg border border-hairline-control px-3 py-2 text-sm dark:border-hairline-control dark:bg-surface-page';
 
 const RENEWAL_APPROVAL_LABELS: Record<(typeof LICENSE_RENEWAL_APPROVAL_STATUSES)[number], string> = {
   pending: 'รออนุมัติ',
@@ -192,9 +193,9 @@ function LicenseForm({
       <CardHeader className="flex items-center justify-between">
         <div>
           <p>{license ? `แก้ไข ${license.software_name}` : 'เพิ่ม Software License'}</p>
-          <p className="mt-0.5 text-xs font-normal text-slate-500">ข้อมูลสิทธิ์ใช้งาน ผู้จำหน่าย สัญญา และรอบอายุ</p>
+          <p className="mt-0.5 text-xs font-normal text-ink-secondary">ข้อมูลสิทธิ์ใช้งาน ผู้จำหน่าย สัญญา และรอบอายุ</p>
         </div>
-        <button type="button" aria-label="ปิดแบบฟอร์ม" onClick={onClose} className="rounded-lg p-1 text-slate-400 hover:bg-slate-100 hover:text-slate-600 dark:hover:bg-slate-700">
+        <button type="button" aria-label="ปิดแบบฟอร์ม" onClick={onClose} className="rounded-lg p-1 text-ink-muted hover:bg-surface-header hover:text-ink-secondary dark:hover:bg-slate-700">
           <X className="h-4 w-4" />
         </button>
       </CardHeader>
@@ -253,7 +254,7 @@ function LicenseForm({
           <label className="text-xs font-semibold">
             ราคาต่อสิทธิ์ (บาท)
             <input type="number" min="0" step="0.01" data-testid="lic-form-unit-price" value={form.unitPrice} onChange={(event) => set('unitPrice', event.target.value)} className={fieldClass} />
-            <span className="mt-1 block text-[10.5px] font-normal text-slate-400 dark:text-slate-500">เว้นว่างได้ถ้ายังไม่รู้ราคา — การ์ดสรุปจะบอกว่ายังไม่รวมรายการนี้</span>
+            <span className="mt-1 block text-[10.5px] font-normal text-ink-muted dark:text-ink-secondary">เว้นว่างได้ถ้ายังไม่รู้ราคา — การ์ดสรุปจะบอกว่ายังไม่รวมรายการนี้</span>
           </label>
           <label className="text-xs font-semibold">
             วันที่เริ่มต้น
@@ -324,9 +325,9 @@ function UsageEditor({ license, onClose }: { license: SoftwareLicense; onClose: 
   return (
     <div className="flex min-w-64 flex-col gap-2 rounded-xl border border-primary-200 bg-primary-50 p-3 dark:border-primary-900 dark:bg-primary-950/30">
       <div className="flex items-center justify-between"><p className="text-xs font-bold">ปรับจำนวนที่ใช้</p><button type="button" aria-label="ปิด" onClick={onClose}><X className="h-3.5 w-3.5" /></button></div>
-      <p className="truncate text-xs text-slate-500">{license.software_name} · ทั้งหมด {license.total_qty}</p>
+      <p className="truncate text-xs text-ink-secondary">{license.software_name} · ทั้งหมด {license.total_qty}</p>
       <div className="flex gap-2">
-        <input type="number" min="0" max={license.total_qty} value={usedQty} onChange={(event) => setUsedQty(event.target.value)} className="w-24 rounded-lg border border-slate-300 px-2 py-1 text-sm dark:border-slate-600 dark:bg-slate-900" />
+        <input type="number" min="0" max={license.total_qty} value={usedQty} onChange={(event) => setUsedQty(event.target.value)} className="w-24 rounded-lg border border-hairline-control px-2 py-1 text-sm dark:border-hairline-control dark:bg-surface-page" />
         <Button size="sm" isLoading={mutation.isPending} onClick={() => { setError(null); mutation.mutate(); }}>บันทึก</Button>
       </div>
       {error && <p className="text-xs text-red-600">{error}</p>}
@@ -336,13 +337,13 @@ function UsageEditor({ license, onClose }: { license: SoftwareLicense; onClose: 
 
 function ExpiryText({ license }: { license: SoftwareLicense }) {
   const days = daysUntilLicenseExpiry(license.expire_date);
-  if (!license.expire_date) return <span className="text-slate-400">ไม่กำหนด</span>;
+  if (!license.expire_date) return <span className="text-ink-muted">ไม่กำหนด</span>;
   return (
     <div>
       <p>{formatThaiDate(license.expire_date, 'd MMM yyyy')}</p>
       {days !== null && days < 0 && <p className="text-xs font-semibold text-red-600">เลยกำหนด {Math.abs(days)} วัน</p>}
       {days !== null && days >= 0 && days <= 30 && <p className="text-xs font-semibold text-amber-600">เหลือ {days} วัน</p>}
-      {days !== null && days > 30 && <p className="text-xs text-slate-400">เหลือ {days} วัน</p>}
+      {days !== null && days > 30 && <p className="text-xs text-ink-muted">เหลือ {days} วัน</p>}
     </div>
   );
 }
@@ -414,15 +415,15 @@ function AllocationPanel({
       <div className="flex flex-wrap items-start justify-between gap-3">
         <div>
           <p className="flex items-center gap-2 text-sm font-bold"><Users className="h-4 w-4 text-primary-700" />License Allocation</p>
-          <p className="mt-1 text-xs text-slate-500">ผูกสิทธิ์ราย User หรือ Device และเก็บประวัติ Reclaimed</p>
+          <p className="mt-1 text-xs text-ink-secondary">ผูกสิทธิ์ราย User หรือ Device และเก็บประวัติ Reclaimed</p>
         </div>
-        <button type="button" aria-label="ปิด allocation" onClick={onClose} className="rounded-lg p-1 text-slate-400 hover:bg-white hover:text-slate-700 dark:hover:bg-slate-800"><X className="h-4 w-4" /></button>
+        <button type="button" aria-label="ปิด allocation" onClick={onClose} className="rounded-lg p-1 text-ink-muted hover:bg-white hover:text-ink dark:hover:bg-slate-800"><X className="h-4 w-4" /></button>
       </div>
 
       <div className="mt-3 grid grid-cols-3 gap-2 text-center text-xs">
-        <div className="rounded-lg bg-white p-2 dark:bg-slate-900"><p className="text-slate-500">Assigned</p><p className="mt-1 font-mono text-lg font-bold text-primary-700">{assignedQty}</p></div>
-        <div className={`rounded-lg bg-white p-2 dark:bg-slate-900 ${availableQty < 0 ? 'ring-1 ring-red-300' : ''}`}><p className="text-slate-500">Available</p><p className={`mt-1 font-mono text-lg font-bold ${availableQty < 0 ? 'text-red-700' : 'text-emerald-700'}`}>{availableQty}</p></div>
-        <div className="rounded-lg bg-white p-2 dark:bg-slate-900"><p className="text-slate-500">Reclaimed</p><p className="mt-1 font-mono text-lg font-bold text-slate-700 dark:text-slate-200">{reclaimedQty}</p></div>
+        <div className="rounded-lg bg-surface p-2 dark:bg-surface-page"><p className="text-ink-secondary">Assigned</p><p className="mt-1 font-mono text-lg font-bold text-primary-700">{assignedQty}</p></div>
+        <div className={`rounded-lg bg-surface p-2 dark:bg-surface-page ${availableQty < 0 ? 'ring-1 ring-red-300' : ''}`}><p className="text-ink-secondary">Available</p><p className={`mt-1 font-mono text-lg font-bold ${availableQty < 0 ? 'text-red-700' : 'text-emerald-700'}`}>{availableQty}</p></div>
+        <div className="rounded-lg bg-surface p-2 dark:bg-surface-page"><p className="text-ink-secondary">Reclaimed</p><p className="mt-1 font-mono text-lg font-bold text-ink dark:text-ink">{reclaimedQty}</p></div>
       </div>
 
       <form data-ui="form-grid" className="mt-4 grid gap-2 sm:grid-cols-[120px_minmax(0,1fr)_auto]" onSubmit={(event) => { event.preventDefault(); setError(null); assignMutation.mutate(); }}>
@@ -449,13 +450,13 @@ function AllocationPanel({
       {allocationsQuery.isLoading ? <div className="flex justify-center py-5"><Loader2 className="h-5 w-5 animate-spin text-primary-600" /></div> : allocationsQuery.isError ? <p className="mt-3 text-xs text-red-700">โหลด allocation ไม่สำเร็จ</p> : (
         <div className="mt-4 space-y-3">
           <div>
-            <p className="mb-2 text-xs font-bold text-slate-700 dark:text-slate-200">Assigned now ({activeAllocations.length})</p>
+            <p className="mb-2 text-xs font-bold text-ink dark:text-ink">Assigned now ({activeAllocations.length})</p>
             <div className="space-y-2">
-              {activeAllocations.length === 0 && <p className="text-xs text-slate-500">ยังไม่มีการผูก User/Device</p>}
-              {activeAllocations.map((allocation) => <div key={allocation.id} className="flex flex-wrap items-center justify-between gap-2 rounded-lg bg-white px-3 py-2 text-xs dark:bg-slate-900"><span className="flex min-w-0 items-center gap-2 truncate"><span className="grid h-6 w-6 shrink-0 place-items-center rounded-full bg-primary-100 text-primary-700 dark:bg-primary-900/50 dark:text-primary-200">{allocation.assignee_type === 'user' ? <Users className="h-3.5 w-3.5" /> : <Laptop className="h-3.5 w-3.5" />}</span><span className="truncate">{allocationTargetLabel(allocation)}</span></span><Button size="sm" variant="outline" isLoading={reclaimMutation.isPending && reclaimMutation.variables === allocation.id} onClick={() => reclaimMutation.mutate(allocation.id)}><RotateCcw className="h-3.5 w-3.5" />Reclaim</Button></div>)}
+              {activeAllocations.length === 0 && <p className="text-xs text-ink-secondary">ยังไม่มีการผูก User/Device</p>}
+              {activeAllocations.map((allocation) => <div key={allocation.id} className="flex flex-wrap items-center justify-between gap-2 rounded-lg bg-surface px-3 py-2 text-xs dark:bg-surface-page"><span className="flex min-w-0 items-center gap-2 truncate"><span className="grid h-6 w-6 shrink-0 place-items-center rounded-full bg-primary-100 text-primary-700 dark:bg-primary-900/50 dark:text-primary-200">{allocation.assignee_type === 'user' ? <Users className="h-3.5 w-3.5" /> : <Laptop className="h-3.5 w-3.5" />}</span><span className="truncate">{allocationTargetLabel(allocation)}</span></span><Button size="sm" variant="outline" isLoading={reclaimMutation.isPending && reclaimMutation.variables === allocation.id} onClick={() => reclaimMutation.mutate(allocation.id)}><RotateCcw className="h-3.5 w-3.5" />Reclaim</Button></div>)}
             </div>
           </div>
-          {reclaimedAllocations.length > 0 && <div><p className="mb-2 text-xs font-bold text-slate-500">Reclaimed history ({reclaimedAllocations.length})</p><div className="space-y-1">{reclaimedAllocations.slice(0, 5).map((allocation) => <p key={allocation.id} className="flex items-center gap-2 text-xs text-slate-500"><CheckCircle2 className="h-3.5 w-3.5 text-emerald-600" />{allocationTargetLabel(allocation)} · {allocation.reclaimed_at ? formatThaiDate(allocation.reclaimed_at.slice(0, 10)) : 'reclaimed'}</p>)}</div></div>}
+          {reclaimedAllocations.length > 0 && <div><p className="mb-2 text-xs font-bold text-ink-secondary">Reclaimed history ({reclaimedAllocations.length})</p><div className="space-y-1">{reclaimedAllocations.slice(0, 5).map((allocation) => <p key={allocation.id} className="flex items-center gap-2 text-xs text-ink-secondary"><CheckCircle2 className="h-3.5 w-3.5 text-emerald-600" />{allocationTargetLabel(allocation)} · {allocation.reclaimed_at ? formatThaiDate(allocation.reclaimed_at.slice(0, 10)) : 'reclaimed'}</p>)}</div></div>}
         </div>
       )}
     </div>
@@ -539,6 +540,16 @@ export function LicensesPage() {
 
   return (
     <div className="flex flex-col gap-4" data-testid="licenses-page">
+      <DashboardRecordPreview<SoftwareLicense> endpoint="/api/v1/software-licenses" title={(license) => license.software_name} fields={(license) => [
+        { label: 'รหัส License', value: license.license_code },
+        { label: 'สถานะ', value: license.status },
+        { label: 'วันหมดอายุ', value: license.expire_date ? formatThaiDate(license.expire_date) : 'ไม่กำหนด' },
+        { label: 'จำนวนสิทธิ์', value: `${license.assigned_qty ?? license.used_qty} / ${license.total_qty}` },
+        { label: 'Vendor', value: license.vendor?.name ?? license.vendor_name },
+        { label: 'สัญญา', value: license.contract?.name },
+        { label: 'ผู้ใช้งาน', value: license.assigned_to },
+        { label: 'หมายเหตุ', value: license.notes },
+      ]} />
       <div className="flex flex-wrap items-center justify-between gap-3">
         <PageTitle eyebrow="ทรัพย์สินและโครงสร้างพื้นฐาน / Software License" title="Software License" description="ควบคุมจำนวนสิทธิ์ ผู้ใช้งาน สัญญา และรอบการต่ออายุซอฟต์แวร์" />
         {canManage && (
@@ -574,38 +585,38 @@ export function LicensesPage() {
         </div>
       )}
 
-      {showForm && <FormModal title={editing ? 'แก้ไข Software License' : 'เพิ่ม Software License'} description="จัดการจำนวนสิทธิ์ Vendor Contract และวันหมดอายุ" size="xl" onClose={resetForm}>{vendorOptionsQuery.isLoading || contractOptionsQuery.isLoading ? <div className="flex items-center justify-center gap-2 py-12 text-sm text-slate-500"><Loader2 className="h-5 w-5 animate-spin" />กำลังเตรียมข้อมูลแบบฟอร์ม</div> : vendorOptionsQuery.isError || contractOptionsQuery.isError ? <div className="flex items-center justify-between gap-3 p-5 text-sm text-red-700 dark:text-red-300"><span>โหลดข้อมูล Vendor/Contract สำหรับแบบฟอร์มไม่สำเร็จ</span><Button size="sm" variant="ghost" onClick={resetForm}>ปิด</Button></div> : <LicenseForm license={editing} vendors={vendorOptionsQuery.data ?? []} contracts={contractOptionsQuery.data ?? []} onClose={resetForm} />}</FormModal>}
+      {showForm && <FormModal title={editing ? 'แก้ไข Software License' : 'เพิ่ม Software License'} description="จัดการจำนวนสิทธิ์ Vendor Contract และวันหมดอายุ" size="xl" onClose={resetForm}>{vendorOptionsQuery.isLoading || contractOptionsQuery.isLoading ? <div className="flex items-center justify-center gap-2 py-12 text-sm text-ink-secondary"><Loader2 className="h-5 w-5 animate-spin" />กำลังเตรียมข้อมูลแบบฟอร์ม</div> : vendorOptionsQuery.isError || contractOptionsQuery.isError ? <div className="flex items-center justify-between gap-3 p-5 text-sm text-red-700 dark:text-red-300"><span>โหลดข้อมูล Vendor/Contract สำหรับแบบฟอร์มไม่สำเร็จ</span><Button size="sm" variant="ghost" onClick={resetForm}>ปิด</Button></div> : <LicenseForm license={editing} vendors={vendorOptionsQuery.data ?? []} contracts={contractOptionsQuery.data ?? []} onClose={resetForm} />}</FormModal>}
 
       <div className="grid min-w-0 gap-4 xl:grid-cols-[minmax(0,1fr)_300px]">
       <Card className="min-w-0">
         <CardHeader className="flex flex-wrap items-center justify-between gap-2">
           <div>
             <p>ทะเบียน Software License</p>
-            <p className="mt-0.5 text-xs font-normal text-slate-500">ติดตามสิทธิ์คงเหลือและรายการที่ต้องต่ออายุ</p>
+            <p className="mt-0.5 text-xs font-normal text-ink-secondary">ติดตามสิทธิ์คงเหลือและรายการที่ต้องต่ออายุ</p>
           </div>
           <div className="flex flex-wrap gap-2">
-            <select aria-label="กรองประเภท License" value={typeFilter} onChange={(event) => setTypeFilter(event.target.value)} className="rounded-full border border-slate-300 px-3 py-1 text-xs dark:border-slate-600 dark:bg-slate-900">
+            <select aria-label="กรองประเภท License" value={typeFilter} onChange={(event) => setTypeFilter(event.target.value)} className="rounded-full border border-hairline-control px-3 py-1 text-xs dark:border-hairline-control dark:bg-surface-page">
               <option value="">ทุกประเภท</option>{types.map((type) => <option key={type} value={type}>{type}</option>)}
             </select>
-            <select aria-label="กรองสถานะ License" value={statusFilter} onChange={(event) => setStatusFilter(event.target.value)} className="rounded-full border border-slate-300 px-3 py-1 text-xs dark:border-slate-600 dark:bg-slate-900">
+            <select aria-label="กรองสถานะ License" value={statusFilter} onChange={(event) => setStatusFilter(event.target.value)} className="rounded-full border border-hairline-control px-3 py-1 text-xs dark:border-hairline-control dark:bg-surface-page">
               <option value="">ทุกสถานะ</option>{LICENSE_STATUSES.map((status) => <option key={status} value={status}>{status}</option>)}
             </select>
           </div>
         </CardHeader>
         <CardBody>
           <div className="mb-4 flex flex-wrap items-center gap-2">
-            <input type="search" placeholder="ค้นหาชื่อซอฟต์แวร์ ผู้จำหน่าย หรือผู้ใช้งาน..." value={search} onChange={(event) => setSearch(event.target.value)} className="w-full max-w-md rounded-lg border border-slate-300 px-3 py-2 text-sm dark:border-slate-600 dark:bg-slate-900" />
+            <input type="search" placeholder="ค้นหาชื่อซอฟต์แวร์ ผู้จำหน่าย หรือผู้ใช้งาน..." value={search} onChange={(event) => setSearch(event.target.value)} className="w-full max-w-md rounded-lg border border-hairline-control px-3 py-2 text-sm dark:border-hairline-control dark:bg-surface-page" />
             {(statusFilter || typeFilter || search) && <Button size="sm" variant="ghost" onClick={() => { setSearch(''); setStatusFilter(''); setTypeFilter(''); }}>ล้างตัวกรอง</Button>}
           </div>
 
-          {licensesQuery.isLoading && <div className="flex justify-center py-10" role="status"><Loader2 className="h-6 w-6 animate-spin text-slate-400" /></div>}
+          {licensesQuery.isLoading && <div className="flex justify-center py-10" role="status"><Loader2 className="h-6 w-6 animate-spin text-ink-muted" /></div>}
           {licensesQuery.isError && <div className="rounded-xl bg-red-50 p-4 text-sm text-red-700 dark:bg-red-950/30 dark:text-red-300">{errorText(licensesQuery.error, 'โหลดทะเบียน License ไม่สำเร็จ')}</div>}
           {!licensesQuery.isLoading && !licensesQuery.isError && visibleItems.length === 0 && <EmptyState icon={<KeyRound className="h-10 w-10" />} title="ไม่พบ Software License" message="ลองเปลี่ยนคำค้นหาหรือตัวกรองสถานะ" />}
 
           {visibleItems.length > 0 && (
             <div className="overflow-x-auto">
               <DataTable tableId="licenses" className="w-full text-left text-sm">
-                <thead className="text-xs uppercase text-slate-500 dark:text-slate-400">
+                <thead className="text-xs uppercase text-ink-secondary dark:text-ink-muted">
                   <tr>
                     <th className="p-2">ซอฟต์แวร์</th>
                     <th className="p-2">การใช้งาน</th>
@@ -626,27 +637,27 @@ export function LicensesPage() {
                     const expanded = expandedId === license.id;
                     return (
                       <Fragment key={license.id}>
-                        <tr data-testid={`lic-row-${license.id}`} className={`border-t align-top ${overAllocation ? 'border-red-200 bg-red-50/50 shadow-[inset_3px_0_0_#dc2626] dark:border-red-900 dark:bg-red-950/10' : 'border-slate-100 dark:border-slate-700'}`}>
+                        <tr data-testid={`lic-row-${license.id}`} className={`border-t align-top ${overAllocation ? 'border-red-200 bg-red-50/50 shadow-[inset_3px_0_0_var(--color-danger)] dark:border-red-900 dark:bg-red-950/10' : 'border-hairline-row dark:border-hairline'}`}>
                           <td className="p-2">
-                            <p className="font-semibold text-slate-800 dark:text-slate-100">{license.software_name}</p>
+                            <p className="font-semibold text-ink dark:text-ink">{license.software_name}</p>
                             <p className="font-mono text-xs text-primary-700 dark:text-primary-300">{license.license_code}</p>
-                            {license.product_name && license.product_name !== license.software_name && <p className="text-xs text-slate-500">Product: {license.product_name}</p>}
-                            {(license.edition || license.version) && <p className="text-xs text-slate-500">{license.edition ?? 'Edition —'} · v{license.version ?? '—'}</p>}
-                            {license.publisher && <p className="text-xs text-slate-400">Publisher: {license.publisher}</p>}
+                            {license.product_name && license.product_name !== license.software_name && <p className="text-xs text-ink-secondary">Product: {license.product_name}</p>}
+                            {(license.edition || license.version) && <p className="text-xs text-ink-secondary">{license.edition ?? 'Edition —'} · v{license.version ?? '—'}</p>}
+                            {license.publisher && <p className="text-xs text-ink-muted">Publisher: {license.publisher}</p>}
                             <Badge variant="secondary">{license.license_model}</Badge>
-                            <p className="text-xs text-slate-400">{license.license_type || 'ไม่ระบุประเภท'}</p>
+                            <p className="text-xs text-ink-muted">{license.license_type || 'ไม่ระบุประเภท'}</p>
                           </td>
                           <td className="min-w-44 p-2">
                             <div className="flex items-center justify-between text-xs"><span>{assignedQty} / {license.total_qty}</span><span className={`font-semibold ${overAllocation ? 'text-red-700 dark:text-red-300' : ''}`}>{utilization}%</span></div>
-                            <div className="mt-1 h-1.5 overflow-hidden rounded-full bg-slate-100 dark:bg-slate-700"><div className={`h-full rounded-full ${overAllocation ? 'bg-red-600' : utilization >= 90 ? 'bg-amber-500' : 'bg-primary-600'}`} style={{ width: `${Math.min(100, Math.max(0, utilization))}%` }} /></div>
-                            <p className={`mt-1 text-xs ${overAllocation ? 'font-semibold text-red-700 dark:text-red-300' : 'text-slate-400'}`}>{overAllocation ? `ใช้เกิน ${assignedQty - Number(license.total_qty)} สิทธิ์` : `คงเหลือ ${Math.max(0, availableQty)} สิทธิ์`}</p>
+                            <div className="mt-1 h-1.5 overflow-hidden rounded-full bg-surface-header dark:bg-surface"><div className={`h-full rounded-full ${overAllocation ? 'bg-red-600' : utilization >= 90 ? 'bg-amber-500' : 'bg-primary-600'}`} style={{ width: `${Math.min(100, Math.max(0, utilization))}%` }} /></div>
+                            <p className={`mt-1 text-xs ${overAllocation ? 'font-semibold text-red-700 dark:text-red-300' : 'text-ink-muted'}`}>{overAllocation ? `ใช้เกิน ${assignedQty - Number(license.total_qty)} สิทธิ์` : `คงเหลือ ${Math.max(0, availableQty)} สิทธิ์`}</p>
                           </td>
-                          <td className="p-2 text-slate-500 dark:text-slate-400"><ExpiryText license={license} /></td>
-                          <td className="max-w-56 p-2 text-slate-500 dark:text-slate-400">
+                          <td className="p-2 text-ink-secondary dark:text-ink-muted"><ExpiryText license={license} /></td>
+                          <td className="max-w-56 p-2 text-ink-secondary dark:text-ink-muted">
                             <p className="flex items-center gap-1"><Building2 className="h-3.5 w-3.5" />{license.vendor?.name ?? license.vendor_name ?? '—'}</p>
                             {license.contract && <p className="mt-1 font-mono text-xs text-primary-700 dark:text-primary-300">{license.contract.contract_number}</p>}
                           </td>
-                          <td className="max-w-48 p-2 text-slate-500 dark:text-slate-400"><p className="flex items-start gap-1"><Users className="mt-0.5 h-3.5 w-3.5 shrink-0" />{license.assigned_to || '—'}</p></td>
+                          <td className="max-w-48 p-2 text-ink-secondary dark:text-ink-muted"><p className="flex items-start gap-1"><Users className="mt-0.5 h-3.5 w-3.5 shrink-0" />{license.assigned_to || '—'}</p></td>
                           <td className="p-2"><Badge variant={healthTone[health]}>{healthLabel[health]}</Badge></td>
                           <td className="p-2">
                             <RowActions
@@ -661,22 +672,22 @@ export function LicensesPage() {
                             />
                             {editingUsageId === license.id && <FormModal title={license.software_name} description={license.license_code} size="lg" onClose={() => setEditingUsageId(null)}><UsageEditor license={license} onClose={() => setEditingUsageId(null)} /></FormModal>}
                             {expanded && <DetailModal title={license.software_name} description={license.license_code} closeOnBackdrop={false} onClose={() => { setExpandedId(null); setAllocationLicenseId(null); }}><div className="grid gap-4 text-xs sm:grid-cols-2 lg:grid-cols-5">
-                                <div><p className="font-semibold text-slate-500">วันที่เริ่มต้น</p><p className="mt-1">{license.start_date ? formatThaiDate(license.start_date) : '—'}</p></div>
-                                <div><p className="font-semibold text-slate-500">วันหมดอายุ</p><p className="mt-1">{license.expire_date ? formatThaiDate(license.expire_date) : 'ไม่กำหนด'}</p></div>
-                                <div><p className="font-semibold text-slate-500">สัญญา</p><p className="mt-1">{license.contract?.name ?? '—'}</p></div>
-                                <div><p className="font-semibold text-slate-500">แจ้งเตือนล่วงหน้า</p><p className="mt-1">{license.expiry_notice_days} วัน</p></div>
-                                 <div><p className="font-semibold text-slate-500">หมายเหตุ</p><p className="mt-1 whitespace-pre-wrap">{license.notes || '—'}</p></div>
+                                <div><p className="font-semibold text-ink-secondary">วันที่เริ่มต้น</p><p className="mt-1">{license.start_date ? formatThaiDate(license.start_date) : '—'}</p></div>
+                                <div><p className="font-semibold text-ink-secondary">วันหมดอายุ</p><p className="mt-1">{license.expire_date ? formatThaiDate(license.expire_date) : 'ไม่กำหนด'}</p></div>
+                                <div><p className="font-semibold text-ink-secondary">สัญญา</p><p className="mt-1">{license.contract?.name ?? '—'}</p></div>
+                                <div><p className="font-semibold text-ink-secondary">แจ้งเตือนล่วงหน้า</p><p className="mt-1">{license.expiry_notice_days} วัน</p></div>
+                                 <div><p className="font-semibold text-ink-secondary">หมายเหตุ</p><p className="mt-1 whitespace-pre-wrap">{license.notes || '—'}</p></div>
                                </div>
                                <div className="mt-4 grid gap-2 text-xs sm:grid-cols-2 lg:grid-cols-4">
-                                 <div data-ui="card" className="rounded-lg border border-slate-200 bg-white p-3 dark:border-slate-700 dark:bg-slate-900"><p className="font-semibold text-slate-500">Renewal recommendation</p><p className={`mt-1 font-bold ${license.renewal_recommendation === 'true_up' || license.renewal_recommendation === 'do_not_renew' ? 'text-red-700 dark:text-red-300' : license.renewal_recommendation === 'renew_reduced' ? 'text-amber-700 dark:text-amber-300' : 'text-primary-700 dark:text-primary-300'}`}>{license.renewal_recommendation ? RENEWAL_RECOMMENDATION_LABELS[license.renewal_recommendation] : 'Monitor'}</p></div>
-                                 <div data-ui="card" className="rounded-lg border border-slate-200 bg-white p-3 dark:border-slate-700 dark:bg-slate-900"><p className="font-semibold text-slate-500">Cost per user</p><p className="mt-1 font-mono font-bold">{license.cost_per_user == null ? '—' : `฿${Number(license.cost_per_user).toLocaleString('th-TH', { maximumFractionDigits: 2 })}`}</p></div>
-                                 <div data-ui="card" className="rounded-lg border border-slate-200 bg-white p-3 dark:border-slate-700 dark:bg-slate-900"><p className="font-semibold text-slate-500">Compliance risk</p><p className={`mt-1 font-bold ${license.compliance_risk ? 'text-red-700 dark:text-red-300' : 'text-emerald-700 dark:text-emerald-300'}`}>{license.compliance_risk ? 'Risk — review required' : 'No known risk'}</p></div>
-                                 <div data-ui="card" className="rounded-lg border border-slate-200 bg-white p-3 dark:border-slate-700 dark:bg-slate-900"><p className="font-semibold text-slate-500">Renewal approval</p>{canManage ? <select aria-label={`Renewal approval ${license.software_name}`} value={license.renewal_approval_status} disabled={renewalApprovalMutation.isPending} onChange={(event) => renewalApprovalMutation.mutate({ id: license.id, status: event.target.value as (typeof LICENSE_RENEWAL_APPROVAL_STATUSES)[number] })} className="mt-1 w-full rounded border border-slate-300 px-2 py-1 text-xs dark:border-slate-600 dark:bg-slate-900">{LICENSE_RENEWAL_APPROVAL_STATUSES.map((status) => <option key={status} value={status}>{RENEWAL_APPROVAL_LABELS[status]}</option>)}</select> : <p className="mt-1 font-bold">{RENEWAL_APPROVAL_LABELS[license.renewal_approval_status]}</p>}</div>
+                                 <div data-ui="card" className="rounded-lg border border-hairline bg-surface p-3 dark:border-hairline dark:bg-surface-page"><p className="font-semibold text-ink-secondary">Renewal recommendation</p><p className={`mt-1 font-bold ${license.renewal_recommendation === 'true_up' || license.renewal_recommendation === 'do_not_renew' ? 'text-red-700 dark:text-red-300' : license.renewal_recommendation === 'renew_reduced' ? 'text-amber-700 dark:text-amber-300' : 'text-primary-700 dark:text-primary-300'}`}>{license.renewal_recommendation ? RENEWAL_RECOMMENDATION_LABELS[license.renewal_recommendation] : 'Monitor'}</p></div>
+                                 <div data-ui="card" className="rounded-lg border border-hairline bg-surface p-3 dark:border-hairline dark:bg-surface-page"><p className="font-semibold text-ink-secondary">Cost per user</p><p className="mt-1 font-mono font-bold">{license.cost_per_user == null ? '—' : `฿${Number(license.cost_per_user).toLocaleString('th-TH', { maximumFractionDigits: 2 })}`}</p></div>
+                                 <div data-ui="card" className="rounded-lg border border-hairline bg-surface p-3 dark:border-hairline dark:bg-surface-page"><p className="font-semibold text-ink-secondary">Compliance risk</p><p className={`mt-1 font-bold ${license.compliance_risk ? 'text-red-700 dark:text-red-300' : 'text-emerald-700 dark:text-emerald-300'}`}>{license.compliance_risk ? 'Risk — review required' : 'No known risk'}</p></div>
+                                 <div data-ui="card" className="rounded-lg border border-hairline bg-surface p-3 dark:border-hairline dark:bg-surface-page"><p className="font-semibold text-ink-secondary">Renewal approval</p>{canManage ? <select aria-label={`Renewal approval ${license.software_name}`} value={license.renewal_approval_status} disabled={renewalApprovalMutation.isPending} onChange={(event) => renewalApprovalMutation.mutate({ id: license.id, status: event.target.value as (typeof LICENSE_RENEWAL_APPROVAL_STATUSES)[number] })} className="mt-1 w-full rounded border border-hairline-control px-2 py-1 text-xs dark:border-hairline-control dark:bg-surface-page">{LICENSE_RENEWAL_APPROVAL_STATUSES.map((status) => <option key={status} value={status}>{RENEWAL_APPROVAL_LABELS[status]}</option>)}</select> : <p className="mt-1 font-bold">{RENEWAL_APPROVAL_LABELS[license.renewal_approval_status]}</p>}</div>
                                </div>
                                {canManage && (
-                                <div className="mt-4 flex items-center gap-2 border-t border-slate-200 pt-3 dark:border-slate-700">
+                                <div className="mt-4 flex items-center gap-2 border-t border-hairline pt-3 dark:border-hairline">
                                   <label className="text-xs font-semibold">สถานะระบบ</label>
-                                  <select aria-label={`สถานะ ${license.software_name}`} value={license.status} disabled={statusMutation.isPending} onChange={(event) => statusMutation.mutate({ id: license.id, status: event.target.value })} className="rounded-lg border border-slate-300 px-2 py-1 text-xs dark:border-slate-600 dark:bg-slate-900">
+                                  <select aria-label={`สถานะ ${license.software_name}`} value={license.status} disabled={statusMutation.isPending} onChange={(event) => statusMutation.mutate({ id: license.id, status: event.target.value })} className="rounded-lg border border-hairline-control px-2 py-1 text-xs dark:border-hairline-control dark:bg-surface-page">
                                     {LICENSE_STATUSES.map((status) => <option key={status}>{status}</option>)}
                                   </select>
                                  </div>
@@ -696,11 +707,11 @@ export function LicensesPage() {
       </Card>
 
       <aside className="flex min-w-0 flex-col gap-3" aria-label="สรุปประสิทธิภาพลิขสิทธิ์">
-        <div className="rounded-[10px] bg-[#0B1B36] p-4 text-white shadow-sm">
-          <p className="font-mono text-[10px] font-semibold tracking-wider text-white/50">LICENSE OPTIMIZATION</p>
+        <div className="life-highlight rounded-card p-4 text-white shadow-sm">
+          <p className="font-mono text-[10px] font-semibold tracking-wider text-white">LICENSE OPTIMIZATION</p>
           <p className="mt-3 text-sm font-bold">สิทธิ์ที่ยังไม่ถูกใช้งาน</p>
           <p className="mt-1 font-mono text-3xl font-bold text-primary-300">{unusedSeats.toLocaleString('th-TH')}</p>
-          <p className="mt-1 text-xs leading-5 text-white/60">จาก {underusedItems.length} รายการที่ใช้งานไม่เกิน 75% ควรทบทวนก่อนรอบต่ออายุครั้งถัดไป</p>
+          <p className="mt-1 text-xs leading-5 text-white">จาก {underusedItems.length} รายการที่ใช้งานไม่เกิน 75% ควรทบทวนก่อนรอบต่ออายุครั้งถัดไป</p>
 
           {/* เงินที่เรียกคืนได้ (design handoff 3e) — ขึ้นเฉพาะเมื่อมีลิขสิทธิ์ที่บันทึกราคาไว้จริง
               ถ้ายังไม่มีใครกรอกราคาเลย การแสดง "฿0" จะอ่านได้ว่าไม่มีอะไรให้ประหยัด ซึ่งไม่จริง */}
@@ -710,7 +721,7 @@ export function LicensesPage() {
               <p className="mt-1 font-mono text-3xl font-bold text-emerald-300">
                 ฿{costQuery.data.reclaimableAmount.toLocaleString('th-TH', { maximumFractionDigits: 0 })}
               </p>
-              <p className="mt-1 text-xs leading-5 text-white/60">
+              <p className="mt-1 text-xs leading-5 text-white">
                 คิดจาก {costQuery.data.reclaimableSeats.toLocaleString('th-TH')} สิทธิ์ใน {costQuery.data.pricedCount.toLocaleString('th-TH')} รายการที่บันทึกราคาไว้
                 {costQuery.data.unpricedCount > 0 && (
                   <> · <span className="text-amber-300">ยังไม่รวมอีก {costQuery.data.unpricedCount.toLocaleString('th-TH')} รายการที่ยังไม่ได้ใส่ราคา</span></>
@@ -719,16 +730,16 @@ export function LicensesPage() {
             </div>
           )}
           {costQuery.data && costQuery.data.pricedCount === 0 && (
-            <p className="mt-4 border-t border-white/10 pt-3 text-xs leading-5 text-white/50">
+            <p className="mt-4 border-t border-white/10 pt-3 text-xs leading-5 text-white">
               ยังคำนวณเงินที่เรียกคืนได้ไม่ได้ เพราะยังไม่มีลิขสิทธิ์รายการใดบันทึกราคาต่อสิทธิ์ไว้
             </p>
           )}
           <button type="button" onClick={() => { setStatusFilter('Active'); setTypeFilter(''); }} className="mt-4 w-full rounded-lg bg-primary-600 px-3 py-2 text-xs font-bold hover:bg-primary-700">ตรวจรายการที่ใช้งานอยู่</button>
         </div>
 
-        {overusedItems.length > 0 && <div className="rounded-[10px] border border-red-200 bg-red-50 p-4 dark:border-red-900 dark:bg-red-950/20"><p className="flex items-center gap-2 text-xs font-bold text-red-700 dark:text-red-300"><AlertTriangle className="h-4 w-4" />ใช้เกินสิทธิ์ที่ซื้อ</p><div className="mt-3 space-y-2">{overusedItems.slice(0, 4).map((item) => <div key={item.id} className="flex items-start justify-between gap-3 text-xs"><span className="min-w-0 truncate font-semibold">{item.software_name}</span><span className="shrink-0 font-mono font-bold text-red-700 dark:text-red-300">+{Number(item.used_qty) - Number(item.total_qty)}</span></div>)}</div><p className="mt-3 text-[11px] leading-5 text-slate-600 dark:text-slate-300">ลดจำนวนผู้ใช้หรือเพิ่มสิทธิ์ให้ตรงกับการติดตั้งจริง เพื่อปิดความเสี่ยงด้าน compliance</p></div>}
+        {overusedItems.length > 0 && <div className="rounded-[10px] border border-red-200 bg-red-50 p-4 dark:border-red-900 dark:bg-red-950/20"><p className="flex items-center gap-2 text-xs font-bold text-red-700 dark:text-red-300"><AlertTriangle className="h-4 w-4" />ใช้เกินสิทธิ์ที่ซื้อ</p><div className="mt-3 space-y-2">{overusedItems.slice(0, 4).map((item) => <div key={item.id} className="flex items-start justify-between gap-3 text-xs"><span className="min-w-0 truncate font-semibold">{item.software_name}</span><span className="shrink-0 font-mono font-bold text-red-700 dark:text-red-300">+{Number(item.used_qty) - Number(item.total_qty)}</span></div>)}</div><p className="mt-3 text-[11px] leading-5 text-ink-secondary dark:text-ink-muted">ลดจำนวนผู้ใช้หรือเพิ่มสิทธิ์ให้ตรงกับการติดตั้งจริง เพื่อปิดความเสี่ยงด้าน compliance</p></div>}
 
-        <Link to="/inventory-items" className="rounded-[10px] border border-slate-200 bg-white p-4 transition hover:border-primary-300 dark:border-slate-700 dark:bg-slate-900"><p className="flex items-center gap-2 text-xs font-bold text-slate-800 dark:text-slate-100"><PackageSearch className="h-4 w-4 text-primary-600" />คลังอะไหล่และวัสดุ</p><p className="mt-2 text-xs text-slate-500">ตรวจสต็อกต่ำ จุดสั่งซื้อ และประวัติการเบิก</p></Link>
+        <Link to="/inventory-items" className="rounded-[10px] border border-hairline bg-surface p-4 transition hover:border-primary-300 dark:border-hairline dark:bg-surface-page"><p className="flex items-center gap-2 text-xs font-bold text-ink dark:text-ink"><PackageSearch className="h-4 w-4 text-primary-600" />คลังอะไหล่และวัสดุ</p><p className="mt-2 text-xs text-ink-secondary">ตรวจสต็อกต่ำ จุดสั่งซื้อ และประวัติการเบิก</p></Link>
       </aside>
       </div>
     </div>

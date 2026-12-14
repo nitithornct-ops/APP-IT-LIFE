@@ -19,6 +19,7 @@ export interface ServiceRequestListItem {
   id: string;
   service_code: string;
   service_name: string;
+  summary: string;
   requester_id: string;
   priority: ServiceRequestPriority;
   status: ServiceRequestStatus;
@@ -76,6 +77,9 @@ export interface ServiceRequestAttachment {
 }
 
 export interface ServiceRequestDetail extends ServiceRequestListItem {
+  catalog_version: number;
+  form_schema_snapshot: ServiceRequestFormField[] | null;
+  permissions: ServiceRequestPermissions;
   catalog_id: string | null;
   service_owner_id: string | null;
   estimated_cost: number | null;
@@ -116,4 +120,27 @@ export interface ServiceRequestDetail extends ServiceRequestListItem {
     approvalMinutes: number | null;
     fulfillmentMinutes: number | null;
   };
+}
+import type { ServiceRequestFormField } from '@itlife/shared';
+
+
+export interface ServiceRequestPermissions {
+  canApprove: boolean;
+  canUpdate: boolean;
+  canAssign: boolean;
+  canClose: boolean;
+  canUpdateTasks: boolean;
+  canConfirm: boolean;
+  canCancel: boolean;
+  canUpload: boolean;
+}
+
+export interface ServiceRequestSummary {
+  visibleTotal: number;
+  mineTotal: number;
+  openMine: number;
+  pendingApproval: number;
+  actionTotal: number;
+  overdue: number;
+  availableCatalog: number;
 }

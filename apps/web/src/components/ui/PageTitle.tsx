@@ -41,8 +41,8 @@ export function PageTitle({ eyebrow, title, description, meta, leading, variant 
       )}
       <div className="min-w-0">
         <p className="life-page-eyebrow text-xs font-semibold text-primary-700 dark:text-primary-300">{eyebrow}</p>
-        <h1 className="mt-1 break-words text-2xl font-semibold text-ink-heading dark:text-[#e8eef9]">{title}</h1>
-        <p className="mt-1 max-w-3xl text-sm text-slate-500 dark:text-white/45">{description}</p>
+        <h1 className="mt-1 break-words text-2xl font-semibold text-ink-heading dark:text-ink-heading">{title}</h1>
+        <p className="mt-1 max-w-3xl text-sm text-ink-secondary dark:text-ink-muted">{description}</p>
         {meta && <div className="mt-2 flex flex-wrap items-center gap-2">{meta}</div>}
       </div>
     </div>

@@ -12,10 +12,13 @@ import { Badge } from '../../components/ui/Badge';
 import { Button } from '../../components/ui/Button';
 import { Card, CardBody, CardHeader, StatCard } from '../../components/ui/Card';
 import { EmptyState } from '../../components/ui/EmptyState';
+import { QueryError } from '../../components/ui/QueryError';
+import { TablePagination } from '../../components/table/DataTable';
+import { useDebouncedValue } from '../../hooks/useDebouncedValue';
 import { PageTitle } from '../../components/ui/PageTitle';
 import { ApiError, apiFetch } from '../../services/apiClient';
 import { sortNewestFirst } from '../../utils/recordOrder';
-import type { ApprovalGroup, ApprovalGroupMember, Department, PaginatedResult, UserListItem } from '../../types/admin';
+import type { ApprovalGroup, ApprovalGroupMember, ApprovalGroupUserOption, Department, PaginatedResult } from '../../types/admin';
 
 function StatusBadge({ status }: { status: 'active' | 'inactive' }) {
   return <Badge variant={status === 'active' ? 'success' : 'secondary'}>{status === 'active' ? 'ใช้งาน' : 'ระงับ'}</Badge>;
@@ -61,48 +64,48 @@ function CreateGroupForm({ departments, onClose }: { departments: Department[]; 
   return (
     <form data-ui="form-grid"
       onSubmit={handleSubmit((values) => mutation.mutate(values))}
-      className="mb-4 grid grid-cols-1 gap-3 rounded-xl border border-slate-200 bg-slate-50 p-4 sm:grid-cols-2 dark:border-slate-700 dark:bg-slate-900/40"
+      className="mb-4 grid grid-cols-1 gap-3 rounded-xl border border-hairline bg-surface-header p-4 sm:grid-cols-2 dark:border-hairline dark:bg-surface-page/40"
       noValidate
     >
       <div className="flex items-center justify-between sm:col-span-2">
-        <h3 className="text-sm font-bold text-slate-800 dark:text-slate-100">เพิ่มกลุ่มอนุมัติ</h3>
-        <button type="button" onClick={onClose} className="text-slate-400 hover:text-slate-600">
+        <h3 className="text-sm font-bold text-ink dark:text-ink">เพิ่มกลุ่มอนุมัติ</h3>
+        <button type="button" onClick={onClose} className="text-ink-muted hover:text-ink-secondary">
           <X className="h-4 w-4" aria-hidden="true" />
         </button>
       </div>
 
       <div>
-        <label htmlFor="ag-code" className="mb-1 block text-xs font-semibold text-slate-600 dark:text-slate-300">
+        <label htmlFor="ag-code" className="mb-1 block text-xs font-semibold text-ink-secondary dark:text-ink-muted">
           รหัสกลุ่ม
         </label>
         <input
           id="ag-code"
           placeholder="เช่น IT-CHANGE"
-          className="w-full rounded-lg border border-slate-300 px-3 py-1.5 text-sm uppercase dark:border-slate-600 dark:bg-slate-900"
+          className="w-full rounded-lg border border-hairline-control px-3 py-1.5 text-sm uppercase dark:border-hairline-control dark:bg-surface-page"
           {...register('code')}
         />
         {errors.code && <p className="mt-1 text-xs text-red-600">{errors.code.message}</p>}
       </div>
 
       <div>
-        <label htmlFor="ag-name" className="mb-1 block text-xs font-semibold text-slate-600 dark:text-slate-300">
+        <label htmlFor="ag-name" className="mb-1 block text-xs font-semibold text-ink-secondary dark:text-ink-muted">
           ชื่อกลุ่ม
         </label>
         <input
           id="ag-name"
-          className="w-full rounded-lg border border-slate-300 px-3 py-1.5 text-sm dark:border-slate-600 dark:bg-slate-900"
+          className="w-full rounded-lg border border-hairline-control px-3 py-1.5 text-sm dark:border-hairline-control dark:bg-surface-page"
           {...register('name')}
         />
         {errors.name && <p className="mt-1 text-xs text-red-600">{errors.name.message}</p>}
       </div>
 
       <div>
-        <label htmlFor="ag-department" className="mb-1 block text-xs font-semibold text-slate-600 dark:text-slate-300">
+        <label htmlFor="ag-department" className="mb-1 block text-xs font-semibold text-ink-secondary dark:text-ink-muted">
           หน่วยงาน (ถ้ามี)
         </label>
         <select
           id="ag-department"
-          className="w-full rounded-lg border border-slate-300 px-3 py-1.5 text-sm dark:border-slate-600 dark:bg-slate-900"
+          className="w-full rounded-lg border border-hairline-control px-3 py-1.5 text-sm dark:border-hairline-control dark:bg-surface-page"
           {...register('departmentId')}
         >
           <option value="">— ไม่ระบุ —</option>
@@ -115,12 +118,12 @@ function CreateGroupForm({ departments, onClose }: { departments: Department[]; 
       </div>
 
       <div>
-        <label htmlFor="ag-desc" className="mb-1 block text-xs font-semibold text-slate-600 dark:text-slate-300">
+        <label htmlFor="ag-desc" className="mb-1 block text-xs font-semibold text-ink-secondary dark:text-ink-muted">
           คำอธิบาย
         </label>
         <input
           id="ag-desc"
-          className="w-full rounded-lg border border-slate-300 px-3 py-1.5 text-sm dark:border-slate-600 dark:bg-slate-900"
+          className="w-full rounded-lg border border-hairline-control px-3 py-1.5 text-sm dark:border-hairline-control dark:bg-surface-page"
           {...register('description')}
         />
       </div>
@@ -144,22 +147,30 @@ const memberSchema = z.object({
 
 type MemberForm = z.infer<typeof memberSchema>;
 
-function GroupMembersPanel({ groupId, allUsers }: { groupId: string; allUsers: UserListItem[] }) {
+function GroupMembersPanel({ groupId }: { groupId: string }) {
   const queryClient = useQueryClient();
   const [showAdd, setShowAdd] = useState(false);
   const [serverError, setServerError] = useState<string | null>(null);
+  const [userSearch, setUserSearch] = useState('');
+  const [userPage, setUserPage] = useState(1);
+  const debouncedSearch = useDebouncedValue(userSearch);
   const queryKey = ['admin', 'approval-groups', groupId, 'members'];
 
   const membersQuery = useQuery({
     queryKey,
     queryFn: () => apiFetch<ApprovalGroupMember[]>(`/api/v1/approval-groups/${groupId}/members`),
   });
+  const usersQuery = useQuery({
+    queryKey: ['admin', 'approval-group-user-options', debouncedSearch, userPage],
+    queryFn: () => apiFetch<PaginatedResult<ApprovalGroupUserOption>>(`/api/v1/approval-groups/user-options?page=${userPage}&pageSize=25&search=${encodeURIComponent(debouncedSearch)}`),
+    enabled: showAdd,
+  });
 
   const {
     register,
     handleSubmit,
     reset,
-    formState: { errors, isSubmitting },
+    formState: { errors },
   } = useForm<MemberForm>({ resolver: zodResolver(memberSchema), defaultValues: { memberRole: 'member', priority: 100 } });
 
   const addMutation = useMutation({
@@ -180,13 +191,14 @@ function GroupMembersPanel({ groupId, allUsers }: { groupId: string; allUsers: U
         method: 'PATCH',
         body: JSON.stringify({ status }),
       }),
-    onSuccess: () => void queryClient.invalidateQueries({ queryKey }),
+    onSuccess: () => { setServerError(null); void queryClient.invalidateQueries({ queryKey }); },
+    onError: (error) => setServerError(error instanceof Error ? error.message : 'เปลี่ยนสถานะสมาชิกไม่สำเร็จ'),
   });
 
   return (
-    <div className="border-t border-slate-100 bg-slate-50 p-4 dark:border-slate-700 dark:bg-slate-900/50">
+    <div className="border-t border-hairline-row bg-surface-header p-4 dark:border-hairline dark:bg-surface-page/50">
       <div className="mb-2 flex items-center justify-between">
-        <p className="text-xs font-medium text-slate-500 dark:text-slate-400">สมาชิกกลุ่มอนุมัติ</p>
+        <p className="text-xs font-medium text-ink-secondary dark:text-ink-muted">สมาชิกกลุ่มอนุมัติ</p>
         <RequirePermission permission="approval_group.manage">
           <button
             type="button"
@@ -202,35 +214,43 @@ function GroupMembersPanel({ groupId, allUsers }: { groupId: string; allUsers: U
       {showAdd && (
         <form data-ui="form-grid"
           onSubmit={handleSubmit((values) => addMutation.mutate(values))}
-          className="mb-3 grid grid-cols-1 gap-2 rounded-md border border-slate-200 bg-white p-3 sm:grid-cols-3 dark:border-slate-700 dark:bg-slate-800"
+          className="mb-3 grid grid-cols-1 gap-2 rounded-md border border-hairline bg-surface p-3 sm:grid-cols-3 dark:border-hairline dark:bg-surface"
           noValidate
         >
+          <div className="sm:col-span-3">
+            <label htmlFor={`m-search-${groupId}`} className="mb-1 block text-xs text-ink-secondary">ค้นหาผู้ใช้จากชื่อ ชื่อผู้ใช้ หรือรหัสพนักงาน</label>
+            <input id={`m-search-${groupId}`} type="search" value={userSearch} onChange={(event) => { setUserSearch(event.target.value); setUserPage(1); reset({ userId: '', memberRole: 'member', priority: 100 }); }} className="w-full rounded-md border border-hairline-control px-3 py-2 text-sm dark:bg-surface-page" />
+            {usersQuery.isLoading && <p role="status" className="mt-2 text-xs text-ink-secondary">กำลังค้นหารายชื่อ...</p>}
+            {usersQuery.isError && <QueryError error={usersQuery.error} onRetry={() => void usersQuery.refetch()} isRetrying={usersQuery.isFetching} />}
+          </div>
           <div>
-            <label htmlFor={`m-user-${groupId}`} className="mb-1 block text-xs text-slate-600 dark:text-slate-300">
+            <label htmlFor={`m-user-${groupId}`} className="mb-1 block text-xs text-ink-secondary dark:text-ink-muted">
               ผู้ใช้
             </label>
             <select
               id={`m-user-${groupId}`}
-              className="w-full rounded-md border border-slate-300 px-2 py-1.5 text-sm dark:border-slate-600 dark:bg-slate-900"
+              disabled={usersQuery.isFetching || userSearch !== debouncedSearch}
+              className="w-full rounded-md border border-hairline-control px-2 py-1.5 text-sm dark:border-hairline-control dark:bg-surface-page"
               {...register('userId')}
             >
               <option value="">— เลือกผู้ใช้ —</option>
-              {allUsers.map((u) => (
+              {(usersQuery.data?.items ?? []).map((u) => (
                 <option key={u.id} value={u.id}>
-                  {u.full_name} ({u.email})
+                  {u.full_name} ({u.username ?? u.employee_code ?? 'บัญชีผู้ใช้งาน'})
                 </option>
               ))}
             </select>
             {errors.userId && <p className="mt-1 text-xs text-red-600">{errors.userId.message}</p>}
+            {usersQuery.data?.items.length === 0 && <p className="mt-1 text-xs text-ink-secondary">ไม่พบผู้ใช้ที่ยังเปิดใช้งาน</p>}
           </div>
 
           <div>
-            <label htmlFor={`m-role-${groupId}`} className="mb-1 block text-xs text-slate-600 dark:text-slate-300">
+            <label htmlFor={`m-role-${groupId}`} className="mb-1 block text-xs text-ink-secondary dark:text-ink-muted">
               บทบาทในกลุ่ม
             </label>
             <select
               id={`m-role-${groupId}`}
-              className="w-full rounded-md border border-slate-300 px-2 py-1.5 text-sm dark:border-slate-600 dark:bg-slate-900"
+              className="w-full rounded-md border border-hairline-control px-2 py-1.5 text-sm dark:border-hairline-control dark:bg-surface-page"
               {...register('memberRole')}
             >
               <option value="primary">หลัก</option>
@@ -240,7 +260,7 @@ function GroupMembersPanel({ groupId, allUsers }: { groupId: string; allUsers: U
           </div>
 
           <div>
-            <label htmlFor={`m-priority-${groupId}`} className="mb-1 block text-xs text-slate-600 dark:text-slate-300">
+            <label htmlFor={`m-priority-${groupId}`} className="mb-1 block text-xs text-ink-secondary dark:text-ink-muted">
               ลำดับความสำคัญ
             </label>
             <input
@@ -248,28 +268,31 @@ function GroupMembersPanel({ groupId, allUsers }: { groupId: string; allUsers: U
               type="number"
               min={1}
               max={999}
-              className="w-full rounded-md border border-slate-300 px-2 py-1.5 text-sm dark:border-slate-600 dark:bg-slate-900"
+              className="w-full rounded-md border border-hairline-control px-2 py-1.5 text-sm dark:border-hairline-control dark:bg-surface-page"
               {...register('priority')}
             />
           </div>
 
-          {serverError && <p className="text-xs text-red-600 sm:col-span-3">{serverError}</p>}
+          {usersQuery.data && <div className="sm:col-span-3"><TablePagination page={usersQuery.data.pagination.page} pageSize={25} totalItems={usersQuery.data.pagination.totalItems} totalPages={usersQuery.data.pagination.totalPages} onPageChange={(next) => { setUserPage(next); reset({ userId: '', memberRole: 'member', priority: 100 }); }} /></div>}
 
           <div className="sm:col-span-3">
             <button
               type="submit"
-              disabled={isSubmitting}
+              disabled={addMutation.isPending || usersQuery.isFetching || usersQuery.isError || userSearch !== debouncedSearch}
               className="flex items-center gap-2 rounded-md bg-primary-700 px-3 py-1.5 text-xs font-medium text-white hover:bg-primary-800 disabled:opacity-60"
             >
-              {isSubmitting && <Loader2 className="h-3.5 w-3.5 animate-spin" aria-hidden="true" />}
+              {addMutation.isPending && <Loader2 className="h-3.5 w-3.5 animate-spin" aria-hidden="true" />}
               บันทึก
             </button>
           </div>
         </form>
       )}
 
+      {serverError && <p role="alert" className="my-2 text-xs text-red-600">{serverError}</p>}
+      {membersQuery.isError && <QueryError error={membersQuery.error} onRetry={() => void membersQuery.refetch()} isRetrying={membersQuery.isFetching} />}
+
       {membersQuery.data && membersQuery.data.length === 0 && (
-        <p className="text-xs text-slate-400">ยังไม่มีสมาชิกในกลุ่มนี้</p>
+        <p className="text-xs text-ink-muted">ยังไม่มีสมาชิกในกลุ่มนี้</p>
       )}
 
       {membersQuery.data && membersQuery.data.length > 0 && (
@@ -277,12 +300,12 @@ function GroupMembersPanel({ groupId, allUsers }: { groupId: string; allUsers: U
           {membersQuery.data.map((m) => (
             <li
               key={m.id}
-              className="flex items-center justify-between rounded-md border border-slate-200 bg-white px-3 py-1.5 text-xs dark:border-slate-700 dark:bg-slate-800"
+              className="flex items-center justify-between rounded-md border border-hairline bg-surface px-3 py-1.5 text-xs dark:border-hairline dark:bg-surface"
             >
               <span className="flex items-center gap-2">
                 <Badge variant="primary">{memberRoleLabel[m.member_role]}</Badge>
-                <span className="text-slate-700 dark:text-slate-200">{m.profiles?.full_name ?? m.user_id}</span>
-                <span className="text-slate-400">ลำดับ {m.priority}</span>
+                <span className="text-ink dark:text-ink">{m.profiles?.full_name ?? m.user_id}</span>
+                <span className="text-ink-muted">ลำดับ {m.priority}</span>
               </span>
               <span className="flex items-center gap-2">
                 <StatusBadge status={m.status} />
@@ -320,11 +343,6 @@ export function ApprovalGroupsPage() {
     queryFn: () => apiFetch<Department[]>('/api/v1/departments'),
   });
 
-  const usersQuery = useQuery({
-    queryKey: ['admin', 'users', 'for-approval-group-picker'],
-    queryFn: () => apiFetch<PaginatedResult<UserListItem>>('/api/v1/users?page=1&pageSize=100'),
-  });
-
   return (
     <div className="flex flex-col gap-4">
       <PageTitle eyebrow="บุคลากรและสิทธิ์ / กลุ่มอนุมัติ" title="กลุ่มอนุมัติ" description="ใช้กำหนดเส้นทางการอนุมัติสำหรับโมดูล Workflow / Access Request / Change ที่จะตามมา" />
@@ -347,11 +365,12 @@ export function ApprovalGroupsPage() {
           </RequirePermission>
         </CardHeader>
         <CardBody>
+          {groupsQuery.isError && <QueryError error={groupsQuery.error} onRetry={() => void groupsQuery.refetch()} isRetrying={groupsQuery.isFetching} />}
           {showCreate && departmentsQuery.data && <FormModal title="เพิ่มกลุ่มผู้อนุมัติ" description="กำหนดกลุ่มและเงื่อนไขผู้อนุมัติ" size="lg" onClose={() => setShowCreate(false)}><CreateGroupForm departments={departmentsQuery.data} onClose={() => setShowCreate(false)} /></FormModal>}
 
           {groupsQuery.isLoading && (
             <div className="flex justify-center py-8" role="status">
-              <Loader2 className="h-5 w-5 animate-spin text-slate-400" aria-hidden="true" />
+              <Loader2 className="h-5 w-5 animate-spin text-ink-muted" aria-hidden="true" />
             </div>
           )}
 
@@ -362,7 +381,7 @@ export function ApprovalGroupsPage() {
           {groupsQuery.data && groupsQuery.data.length > 0 && (
             <div className="overflow-x-auto">
               <DataTable className="w-full text-left text-sm">
-                <thead className="text-xs uppercase text-slate-500 dark:text-slate-400">
+                <thead className="text-xs uppercase text-ink-secondary dark:text-ink-muted">
                   <tr>
                     <th className="px-2 py-2">รหัส</th>
                     <th className="px-2 py-2">ชื่อกลุ่ม</th>
@@ -373,9 +392,9 @@ export function ApprovalGroupsPage() {
                 <tbody>
                   {sortNewestFirst(groupsQuery.data).map((g) => (
                     <Fragment key={g.id}>
-                      <tr className="border-t border-slate-100 dark:border-slate-700">
-                        <td className="px-2 py-2 font-mono text-xs text-slate-500 dark:text-slate-400">{g.code}</td>
-                        <td className="px-2 py-2 font-medium text-slate-800 dark:text-slate-200">{g.name}</td>
+                      <tr className="border-t border-hairline-row dark:border-hairline">
+                        <td className="px-2 py-2 font-mono text-xs text-ink-secondary dark:text-ink-muted">{g.code}</td>
+                        <td className="px-2 py-2 font-medium text-ink dark:text-ink">{g.name}</td>
                         <td className="px-2 py-2">
                           <StatusBadge status={g.status} />
                         </td>
@@ -392,7 +411,7 @@ export function ApprovalGroupsPage() {
                               { kind: 'delete', permission: 'approval_group.manage', deleteEndpoint: `/api/v1/record-deletions/approval-groups/${g.id}` },
                             ]}
                           />
-                          {expandedGroupId === g.id && <DetailModal title={g.name} description={g.code} closeOnBackdrop={false} onClose={() => setExpandedGroupId(null)}><GroupMembersPanel groupId={g.id} allUsers={usersQuery.data?.items ?? []} /></DetailModal>}
+                          {expandedGroupId === g.id && <DetailModal title={g.name} description={g.code} closeOnBackdrop={false} onClose={() => setExpandedGroupId(null)}><GroupMembersPanel groupId={g.id} /></DetailModal>}
                         </td>
                       </tr>
                     </Fragment>

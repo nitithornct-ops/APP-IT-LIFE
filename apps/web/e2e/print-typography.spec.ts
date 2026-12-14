@@ -24,6 +24,11 @@ test('A4 retains its font, page breaks and signature when UI text grows', async 
     size: getComputedStyle(el).fontSize,
     headingFont: getComputedStyle(el.querySelector('h1')!).fontFamily,
     headingSize: getComputedStyle(el.querySelector('h1')!).fontSize,
+    background: getComputedStyle(el).backgroundColor,
+    text: getComputedStyle(el).color,
+    tableHeaderBackground: getComputedStyle(el.querySelector('th')!).backgroundColor,
+    tableHeaderColor: getComputedStyle(el.querySelector('th')!).color,
+    tableBorder: getComputedStyle(el.querySelector('td')!).borderColor,
   }));
   expect(before.font).toContain('TH Sarabun New');
   expect(before.headingFont).toContain('TH Sarabun New');
@@ -32,6 +37,19 @@ test('A4 retains its font, page breaks and signature when UI text grows', async 
   await expect(sheets).toHaveCount(2);
   expect(await sheets.first().evaluate(el => getComputedStyle(el).fontSize)).toBe(before.size);
   expect(await sheets.first().locator('h1').evaluate(el => getComputedStyle(el).fontSize)).toBe(before.headingSize);
+  await page.getByRole('button', { name: /ธีม:/ }).click();
+  await expect(page.locator('html')).toHaveClass(/dark/);
+  expect(await sheets.first().evaluate(el => ({
+    font: getComputedStyle(el).fontFamily,
+    size: getComputedStyle(el).fontSize,
+    headingFont: getComputedStyle(el.querySelector('h1')!).fontFamily,
+    headingSize: getComputedStyle(el.querySelector('h1')!).fontSize,
+    background: getComputedStyle(el).backgroundColor,
+    text: getComputedStyle(el).color,
+    tableHeaderBackground: getComputedStyle(el.querySelector('th')!).backgroundColor,
+    tableHeaderColor: getComputedStyle(el.querySelector('th')!).color,
+    tableBorder: getComputedStyle(el.querySelector('td')!).borderColor,
+  }))).toEqual(before);
   await page.emulateMedia({ media: 'print' });
   await expect(page.locator('#app-sidebar')).toHaveCSS('display', 'none');
   await expect(page.locator('#main-content')).toHaveCSS('padding', '0px');

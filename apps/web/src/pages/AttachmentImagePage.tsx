@@ -21,6 +21,6 @@ export function AttachmentImagePage() {
   return <main className="space-y-4">
     <PageTitle eyebrow="งานบริการ / ไฟล์แนบ" title="รูปภาพแนบ" description="รูปภาพประกอบแบบฟอร์มแจ้งซ่อม" />
     <a className="text-primary-700 underline" href={image.data.url} target="_blank" rel="noopener noreferrer">เปิดรูปภาพขนาดเต็ม</a>
-    <img className="mx-auto max-w-full rounded border bg-white" src={image.data.url} alt="รูปภาพแนบในแบบฟอร์มแจ้งซ่อม" />
+    <img className="mx-auto max-w-full rounded border bg-surface" src={image.data.url} alt="รูปภาพแนบในแบบฟอร์มแจ้งซ่อม" />
   </main>;
 }

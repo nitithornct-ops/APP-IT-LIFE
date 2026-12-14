@@ -1,10 +1,11 @@
 import { describe, expect, it } from 'vitest';
-import { dashboardBarWidth, dashboardDueLabel, dashboardToneForDue } from './dashboardDisplay';
+import { dashboardBarWidth, dashboardDueLabel, dashboardMetricPercent, dashboardToneForDue } from './dashboardDisplay';
 
 describe('dashboard display helpers', () => {
   it('describes overdue, today and upcoming dates', () => {
     expect(dashboardDueLabel(-3)).toBe('เกิน 3 วัน');
     expect(dashboardDueLabel(0)).toBe('วันนี้');
+    expect(dashboardDueLabel(0, true)).toBe('เกินกำหนดวันนี้');
     expect(dashboardDueLabel(12)).toBe('อีก 12 วัน');
   });
 
@@ -14,8 +15,17 @@ describe('dashboard display helpers', () => {
     expect(dashboardToneForDue(8)).toBe('primary');
   });
 
-  it('normalizes bars and keeps zero values visible', () => {
+  it('normalizes comparable bars without giving zero a positive width', () => {
     expect(dashboardBarWidth(5, [5, 10])).toBe(50);
-    expect(dashboardBarWidth(0, [5, 10])).toBe(4);
+    expect(dashboardBarWidth(0, [5, 10])).toBe(0);
+  });
+
+  it('only visualizes valid percentages, without comparing counts with percentages', () => {
+    expect(dashboardMetricPercent(12)).toBeNull();
+    expect(dashboardMetricPercent(0)).toBeNull();
+    expect(dashboardMetricPercent('86%')).toBe(86);
+    expect(dashboardMetricPercent('0%')).toBe(0);
+    expect(dashboardMetricPercent('101%')).toBeNull();
+    expect(dashboardMetricPercent('8 งาน')).toBeNull();
   });
 });

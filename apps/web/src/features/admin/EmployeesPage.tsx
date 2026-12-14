@@ -27,10 +27,12 @@ import { EmptyState } from '../../components/ui/EmptyState';
 import { FormModal, Modal } from '../../components/ui/Modal';
 import { PageTitle } from '../../components/ui/PageTitle';
 import { QueryError } from '../../components/ui/QueryError';
+import { LifecycleResultPanel } from './LifecycleResultPanel';
+import { LifecycleHistoryItem } from './LifecycleHistoryItem';
 import { useDebouncedValue } from '../../hooks/useDebouncedValue';
 import { ApiError, apiFetch } from '../../services/apiClient';
 import { useAuth } from '../../stores/authContext';
-import type { Department, Employee, EmployeeLifecycleAction, EmployeeLifecycleEvent, EmployeeOption, PaginatedResult, Position } from '../../types/admin';
+import type { Department, Employee, EmployeeLifecycleAction, EmployeeLifecycleEvent, EmployeeLifecycleResult, EmployeeOption, PaginatedResult, Position } from '../../types/admin';
 import {
   EMPLOYEE_ASSET_CATEGORIES,
   EMPLOYEE_ASSIGNMENT_STATUSES,
@@ -252,34 +254,55 @@ function AssignmentModal({ employee, assets, canUseAssetRegister, onClose }: { e
   );
 }
 
-function LifecycleModal({ employee, employeeOptions, onClose }: { employee: Employee; employeeOptions: EmployeeOption[]; onClose: () => void }) {
+function LifecycleModal({ employee, employeeOptions, departments, positions, onClose }: {
+  employee: Employee; employeeOptions: EmployeeOption[]; departments: Department[]; positions: Position[]; onClose: () => void;
+}) {
   const queryClient = useQueryClient();
   const [eventType, setEventType] = useState<'JOINER' | 'MOVER' | 'LEAVER'>('MOVER');
   const [effectiveDate, setEffectiveDate] = useState('');
-  const [newDepartment, setNewDepartment] = useState('');
-  const [newPosition, setNewPosition] = useState('');
+  const [newDepartmentId, setNewDepartmentId] = useState('');
+  const [newPositionId, setNewPositionId] = useState('');
   const [managerEmployeeId, setManagerEmployeeId] = useState(employee.manager_employee_id ?? '');
   const [reason, setReason] = useState('');
   const [serverError, setServerError] = useState<string | null>(null);
-  const formId = `lifecycle-${employee.id}`;
+  const [result, setResult] = useState<EmployeeLifecycleResult | null>(null);
+  const formId = 'lifecycle-' + employee.id;
+  const refresh = () => {
+    void queryClient.invalidateQueries({ queryKey: ['admin', 'employees'] });
+    void queryClient.invalidateQueries({ queryKey: ['admin', 'employees-overview'] });
+    void queryClient.invalidateQueries({ queryKey: ['employee-lifecycle', employee.id] });
+    void queryClient.invalidateQueries({ queryKey: ['admin', 'users'] });
+    void queryClient.invalidateQueries({ queryKey: ['employee-assignments'] });
+    void queryClient.invalidateQueries({ queryKey: ['assets'] });
+  };
   const mutation = useMutation({
-    mutationFn: () => apiFetch(`/api/v1/employees/${employee.id}/lifecycle`, { method: 'POST', body: JSON.stringify({ eventType, effectiveDate, newDepartment: newDepartment || undefined, newPosition: newPosition || undefined, managerEmployeeId: managerEmployeeId || undefined, reason }) }),
-    onSuccess: () => { void queryClient.invalidateQueries({ queryKey: ['admin', 'employees'] }); void queryClient.invalidateQueries({ queryKey: ['admin', 'employees-overview'] }); onClose(); },
-    onError: (error) => setServerError(error instanceof ApiError ? error.message : 'เริ่ม Workflow ไม่สำเร็จ'),
+    mutationFn: () => apiFetch<EmployeeLifecycleResult>('/api/v1/employees/' + employee.id + '/lifecycle', {
+      method: 'POST', body: JSON.stringify({ eventType, effectiveDate, newDepartmentId: newDepartmentId || undefined,
+        newPositionId: newPositionId || undefined, managerEmployeeId: managerEmployeeId || null, reason }),
+    }, { silent: true }),
+    onSuccess: (data) => { setResult(data); setServerError(null); refresh(); },
+    onError: (error) => setServerError(error instanceof Error ? error.message : 'เริ่มดำเนินการไม่สำเร็จ'),
   });
-  return (
-    <FormModal title={`เริ่ม Joiner / Mover / Leaver · ${employeeName(employee)}`} size="md" onClose={onClose} testId="employee-lifecycle-dialog" contentClassName="px-5 py-5" footer={<><Button type="button" variant="outline" disabled={mutation.isPending} onClick={onClose}>ยกเลิก</Button><Button type="submit" form={formId} isLoading={mutation.isPending}>เริ่ม Workflow</Button></>}>
-      <form data-ui="form-grid" id={formId} onSubmit={(event) => { event.preventDefault(); if (!effectiveDate || !reason.trim()) { setServerError('กรุณาระบุวันที่มีผลและเหตุผล'); return; } mutation.mutate(); }} className="grid grid-cols-1 gap-4 sm:grid-cols-2">
-        <div><Label htmlFor={`${formId}-type`} required>เหตุการณ์</Label><select id={`${formId}-type`} className={fieldClass} value={eventType} onChange={(event) => setEventType(event.target.value as typeof eventType)}><option value="JOINER">JOINER · เริ่มงาน</option><option value="MOVER">MOVER · ย้ายหน่วยงาน/เปลี่ยนตำแหน่ง</option><option value="LEAVER">LEAVER · พ้นสภาพ</option></select></div>
-        <div><Label htmlFor={`${formId}-date`} required>วันที่มีผล</Label><input id={`${formId}-date`} type="date" className={fieldClass} value={effectiveDate} onChange={(event) => setEffectiveDate(event.target.value)} /></div>
-        {eventType === 'MOVER' && <><div><Label htmlFor={`${formId}-department`}>Department ใหม่</Label><input id={`${formId}-department`} className={fieldClass} value={newDepartment} onChange={(event) => setNewDepartment(event.target.value)} /></div><div><Label htmlFor={`${formId}-position`}>ตำแหน่งใหม่</Label><input id={`${formId}-position`} className={fieldClass} value={newPosition} onChange={(event) => setNewPosition(event.target.value)} /></div></>}
-        <div className="sm:col-span-2"><Label htmlFor={`${formId}-reason`} required>เหตุผล/หมายเหตุ</Label><textarea id={`${formId}-reason`} rows={4} className={textareaClass} value={reason} onChange={(event) => setReason(event.target.value)} /></div>
-        {eventType === 'LEAVER' && <p className="text-xs text-slate-500 sm:col-span-2">LEAVER จะปิดบัญชี ระงับ Access คืน Asset และ reclaim License ให้อัตโนมัติ พร้อมบันทึกผลแยกตาม downstream module</p>}
-        {serverError && <p className="text-sm text-red-600 sm:col-span-2" role="alert">{serverError}</p>}
-        <div className="mt-1"><Label htmlFor={`${formId}-manager`}>Manager</Label><select id={`${formId}-manager`} className={fieldClass} value={managerEmployeeId} onChange={(event) => setManagerEmployeeId(event.target.value)}><option value="">— ไม่ระบุ —</option>{employeeOptions.filter((item) => item.id !== employee.id).map((item) => <option key={item.id} value={item.id}>{item.employee_code} · {employeeOptionName(item)}</option>)}</select></div>
-      </form>
-    </FormModal>
-  );
+  const retryMutation = useMutation({
+    mutationFn: () => apiFetch<EmployeeLifecycleResult>('/api/v1/employees/' + employee.id + '/lifecycle/' + result?.event.id + '/retry', { method: 'POST' }, { silent: true }),
+    onSuccess: (data) => { setResult(data); setServerError(null); refresh(); },
+    onError: (error) => setServerError(error instanceof Error ? error.message : 'ลองดำเนินการใหม่ไม่สำเร็จ'),
+  });
+  return <FormModal title={'รับเข้า / ย้าย / พ้นสภาพ · ' + employeeName(employee)} size="md" onClose={onClose} testId="employee-lifecycle-dialog" contentClassName="px-5 py-5"
+    footer={<><Button type="button" variant="outline" disabled={mutation.isPending || retryMutation.isPending} onClick={onClose}>{result ? 'ปิด' : 'ยกเลิก'}</Button>
+      {result ? result.event.status === 'FAILED' && <Button onClick={() => retryMutation.mutate()} isLoading={retryMutation.isPending}>ลองดำเนินการใหม่</Button>
+        : <Button type="submit" form={formId} isLoading={mutation.isPending}>ยืนยันดำเนินการ</Button>}</>}>
+    {result ? <LifecycleResultPanel result={result} /> : <form data-ui="form-grid" id={formId} onSubmit={(event) => { event.preventDefault(); mutation.mutate(); }} className="grid grid-cols-1 gap-4 sm:grid-cols-2">
+      <div><Label htmlFor={formId + '-type'} required>การดำเนินการ</Label><select id={formId + '-type'} className={fieldClass} value={eventType} onChange={(event) => setEventType(event.target.value as typeof eventType)}><option value="JOINER">รับเข้าทำงาน</option><option value="MOVER">ย้ายหน่วยงาน / ตำแหน่ง</option><option value="LEAVER">พ้นสภาพ</option></select></div>
+      <div><Label htmlFor={formId + '-date'} required>วันที่มีผล (เวลาไทย)</Label><input id={formId + '-date'} type="date" required className={fieldClass} value={effectiveDate} onChange={(event) => setEffectiveDate(event.target.value)} /><p className="mt-1 text-xs text-ink-secondary">วันที่ล่วงหน้าจะเริ่มดำเนินการเมื่อถึงวันนั้น ระบบตรวจทุก 5 นาที</p></div>
+      {eventType === 'MOVER' && <><div><Label htmlFor={formId + '-department'}>หน่วยงานใหม่</Label><select id={formId + '-department'} className={fieldClass} value={newDepartmentId} onChange={(event) => setNewDepartmentId(event.target.value)}><option value="">คงหน่วยงานเดิม</option>{departments.filter((item) => item.status === 'active').map((item) => <option key={item.id} value={item.id}>{item.name_th}</option>)}</select></div>
+        <div><Label htmlFor={formId + '-position'}>ตำแหน่งใหม่</Label><select id={formId + '-position'} className={fieldClass} value={newPositionId} onChange={(event) => setNewPositionId(event.target.value)}><option value="">คงตำแหน่งเดิม</option>{positions.filter((item) => item.status === 'active').map((item) => <option key={item.id} value={item.id}>{item.name_th}</option>)}</select></div></>}
+      <div className="sm:col-span-2"><Label htmlFor={formId + '-reason'} required>เหตุผล</Label><textarea id={formId + '-reason'} required rows={3} className={textareaClass} value={reason} onChange={(event) => setReason(event.target.value)} /></div>
+      {eventType === 'LEAVER' && <p className="text-xs text-ink-secondary sm:col-span-2">เมื่อถึงวันที่มีผล ระบบจะระงับบัญชีและสิทธิ์ คืนทรัพย์สิน เรียกคืนสิทธิ์ซอฟต์แวร์ และระงับสมาชิกกลุ่มอนุมัติ พร้อมแสดงผลแต่ละรายการ</p>}
+      <div className="sm:col-span-2"><Label htmlFor={formId + '-manager'}>หัวหน้างาน</Label><select id={formId + '-manager'} className={fieldClass} value={managerEmployeeId} onChange={(event) => setManagerEmployeeId(event.target.value)}><option value="">ไม่ระบุ</option>{employeeOptions.filter((item) => item.id !== employee.id).map((item) => <option key={item.id} value={item.id}>{item.employee_code} · {employeeOptionName(item)}</option>)}</select></div>
+    </form>}
+    {serverError && <p className="mt-3 text-sm text-red-600" role="alert">{serverError}</p>}
+  </FormModal>;
 }
 
 function EmployeeDetailModal({ employee, departments, positions, employeeOptions, onClose }: { employee: Employee; departments: Department[]; positions: Position[]; employeeOptions: EmployeeOption[]; onClose: () => void }) {
@@ -291,21 +314,22 @@ function EmployeeDetailModal({ employee, departments, positions, employeeOptions
   return (
     <Modal title={`ข้อมูลพนักงาน · ${employeeName(employee)}`} size="lg" onClose={onClose} testId="employee-detail-dialog" contentClassName="px-5 py-5">
       <div className="grid grid-cols-2 gap-4 text-sm md:grid-cols-4">
-        {[['รหัสพนักงาน', employee.employee_code], ['สถานะ', employee.status === 'active' ? 'Active' : 'Inactive'], ['Department', department], ['ตำแหน่ง', position], ['ชื่อภาษาอังกฤษ', englishName(employee) || '—'], ['Username_AD', employee.username_ad || '—'], ['UPN', employee.upn || '—'], ['Email', employee.email || '—']].map(([label, value]) => <div key={label}><p className="text-xs font-semibold text-slate-400">{label}</p><p className="mt-1 font-medium text-slate-700 dark:text-slate-200">{value}</p></div>)}
+        {[['รหัสพนักงาน', employee.employee_code], ['สถานะ', employee.status === 'active' ? 'Active' : 'Inactive'], ['Department', department], ['ตำแหน่ง', position], ['ชื่อภาษาอังกฤษ', englishName(employee) || '—'], ['Username_AD', employee.username_ad || '—'], ['UPN', employee.upn || '—'], ['Email', employee.email || '—']].map(([label, value]) => <div key={label}><p className="text-xs font-semibold text-ink-muted">{label}</p><p className="mt-1 font-medium text-ink dark:text-ink">{value}</p></div>)}
       </div>
-      <div className="mt-5 border-t border-slate-200 pt-4 dark:border-slate-700"><h3 className="mb-3 font-bold text-slate-800 dark:text-slate-100">ทรัพย์สินและสิทธิ์ใช้งาน</h3>{assignmentsQuery.isLoading && <Loader2 className="h-5 w-5 animate-spin text-slate-400" />}{assignmentsQuery.data?.items.length === 0 && <p className="text-sm text-slate-400">ยังไม่มีรายการ</p>}{assignmentsQuery.data?.items.map((item) => <div key={item.id} className="mb-2 flex items-center justify-between rounded-lg border border-slate-200 px-3 py-2 text-sm dark:border-slate-700"><div><p className="font-semibold text-slate-700 dark:text-slate-200">{item.item_name}</p><p className="text-xs text-slate-400">{item.category} · {item.asset?.asset_code ?? item.asset_number ?? 'ไม่มีรหัส Asset'}</p></div><Badge variant={item.status === 'ครอบครอง' ? 'success' : item.status === 'ส่งซ่อม' ? 'warning' : 'secondary'}>{item.status}</Badge></div>)}</div>
-      <div className="mt-5 grid grid-cols-2 gap-3 border-t border-slate-200 pt-4 text-sm dark:border-slate-700 md:grid-cols-4">
-        <div><p className="text-xs font-semibold text-slate-400">Manager</p><p className="mt-1 font-medium text-slate-700 dark:text-slate-200">{manager ? `${manager.employee_code} · ${employeeOptionName(manager)}` : '—'}</p></div>
-        <div><p className="text-xs font-semibold text-slate-400">Start Date</p><p className="mt-1 font-medium text-slate-700 dark:text-slate-200">{employee.start_date || '—'}</p></div>
-        <div><p className="text-xs font-semibold text-slate-400">End Date</p><p className="mt-1 font-medium text-slate-700 dark:text-slate-200">{employee.end_date || '—'}</p></div>
-        <div><p className="text-xs font-semibold text-slate-400">Location</p><p className="mt-1 font-medium text-slate-700 dark:text-slate-200">{employee.location || '—'}</p></div>
-        <div><p className="text-xs font-semibold text-slate-400">Employment Status</p><p className="mt-1 font-medium text-slate-700 dark:text-slate-200">{employee.employment_status}</p></div>
+      <div className="mt-5 border-t border-hairline pt-4 dark:border-hairline"><h3 className="mb-3 font-bold text-ink dark:text-ink">ทรัพย์สินและสิทธิ์ใช้งาน</h3>{assignmentsQuery.isLoading && <Loader2 className="h-5 w-5 animate-spin text-ink-muted" />}{assignmentsQuery.data?.items.length === 0 && <p className="text-sm text-ink-muted">ยังไม่มีรายการ</p>}{assignmentsQuery.data?.items.map((item) => <div key={item.id} className="mb-2 flex items-center justify-between rounded-lg border border-hairline px-3 py-2 text-sm dark:border-hairline"><div><p className="font-semibold text-ink dark:text-ink">{item.item_name}</p><p className="text-xs text-ink-muted">{item.category} · {item.asset?.asset_code ?? item.asset_number ?? 'ไม่มีรหัส Asset'}</p></div><Badge variant={item.status === 'ครอบครอง' ? 'success' : item.status === 'ส่งซ่อม' ? 'warning' : 'secondary'}>{item.status}</Badge></div>)}</div>
+      <div className="mt-5 grid grid-cols-2 gap-3 border-t border-hairline pt-4 text-sm dark:border-hairline md:grid-cols-4">
+        <div><p className="text-xs font-semibold text-ink-muted">Manager</p><p className="mt-1 font-medium text-ink dark:text-ink">{manager ? `${manager.employee_code} · ${employeeOptionName(manager)}` : '—'}</p></div>
+        <div><p className="text-xs font-semibold text-ink-muted">Start Date</p><p className="mt-1 font-medium text-ink dark:text-ink">{employee.start_date || '—'}</p></div>
+        <div><p className="text-xs font-semibold text-ink-muted">End Date</p><p className="mt-1 font-medium text-ink dark:text-ink">{employee.end_date || '—'}</p></div>
+        <div><p className="text-xs font-semibold text-ink-muted">Location</p><p className="mt-1 font-medium text-ink dark:text-ink">{employee.location || '—'}</p></div>
+        <div><p className="text-xs font-semibold text-ink-muted">Employment Status</p><p className="mt-1 font-medium text-ink dark:text-ink">{employee.employment_status}</p></div>
       </div>
-      <div className="mt-5 border-t border-slate-200 pt-4 dark:border-slate-700">
-        <h3 className="mb-3 font-bold text-slate-800 dark:text-slate-100">Lifecycle history</h3>
-        {lifecycleQuery.isLoading && <Loader2 className="h-5 w-5 animate-spin text-slate-400" />}
-        {!lifecycleQuery.isLoading && lifecycleQuery.data?.events.length === 0 && <p className="text-sm text-slate-400">ยังไม่มี Join / Move / Leave event</p>}
-        <div className="space-y-2">{lifecycleQuery.data?.events.map((event) => <div key={event.id} className="rounded-lg border border-slate-200 p-3 dark:border-slate-700"><div className="flex flex-wrap items-center justify-between gap-2"><p className="font-semibold text-slate-700 dark:text-slate-200">{event.event_type} · {event.effective_date}</p><Badge variant={event.status === 'COMPLETED' ? 'success' : event.status === 'FAILED' ? 'danger' : 'warning'}>{event.status}</Badge></div><p className="mt-1 text-xs text-slate-500">{event.lifecycle_code} · {event.reason}</p><div className="mt-2 flex flex-wrap gap-1">{lifecycleQuery.data?.actions.filter((action) => action.lifecycle_event_id === event.id).map((action) => <Badge key={action.id} variant={action.status === 'COMPLETED' ? 'success' : action.status === 'FAILED' ? 'danger' : action.status === 'PENDING' ? 'warning' : 'secondary'}>{action.target_type}: {action.status} ({action.affected_count})</Badge>)}</div></div>)}</div>
+      <div className="mt-5 border-t border-hairline pt-4 dark:border-hairline">
+        <h3 className="mb-3 font-bold text-ink dark:text-ink">Lifecycle history</h3>
+        {lifecycleQuery.isError && <QueryError error={lifecycleQuery.error} onRetry={() => void lifecycleQuery.refetch()} isRetrying={lifecycleQuery.isFetching} />}
+        {lifecycleQuery.isLoading && <Loader2 className="h-5 w-5 animate-spin text-ink-muted" />}
+        {!lifecycleQuery.isLoading && lifecycleQuery.data?.events.length === 0 && <p className="text-sm text-ink-muted">ยังไม่มี Join / Move / Leave event</p>}
+        <div className="space-y-2">{lifecycleQuery.data?.events.map((event) => <LifecycleHistoryItem key={event.id} event={event} actions={lifecycleQuery.data.actions.filter((action) => action.lifecycle_event_id === event.id)} />)}</div>
       </div>
     </Modal>
   );
@@ -572,7 +596,7 @@ export function EmployeesPage() {
       {editingEmployee && <EmployeeEditor employee={editingEmployee} departments={departments} positions={positions} employeeOptions={employeeOptions} onClose={() => setEditingEmployee(null)} />}
       {viewingEmployee && <EmployeeDetailModal employee={viewingEmployee} departments={departments} positions={positions} employeeOptions={employeeOptions} onClose={() => setViewingEmployee(null)} />}
       {assetEmployee && <AssignmentModal employee={assetEmployee} assets={assetsQuery.data ?? []} canUseAssetRegister={canViewAssets} onClose={() => setAssetEmployee(null)} />}
-      {lifecycleEmployee && <LifecycleModal employee={lifecycleEmployee} employeeOptions={employeeOptions} onClose={() => setLifecycleEmployee(null)} />}
+      {lifecycleEmployee && <LifecycleModal employee={lifecycleEmployee} employeeOptions={employeeOptions} departments={departments} positions={positions} onClose={() => setLifecycleEmployee(null)} />}
     </div>
   );
 }

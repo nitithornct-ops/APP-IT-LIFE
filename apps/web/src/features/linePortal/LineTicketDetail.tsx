@@ -14,12 +14,12 @@ import { LineScreenHeader } from './LinePortalChrome';
 import { thaiDateTime, thaiDayTime } from './lineTime';
 import type { LineTicketDetail as LineTicketDetailData, LineTicketWorklog } from './types';
 
-const CARD = 'rounded-card border border-hairline bg-white p-4 shadow-card dark:border-slate-700 dark:bg-slate-900';
+const CARD = 'rounded-card border border-hairline bg-surface p-4 shadow-card dark:border-hairline dark:bg-surface-page';
 const CONVERSATION_LOCKED_STATUSES = ['ปิดงาน', 'ยกเลิก', 'ยกระดับเป็น Incident'];
 
 function Chip({ children }: { children: React.ReactNode }) {
   return (
-    <span className="rounded-full bg-slate-100 px-2.5 py-1 text-[11px] font-semibold text-slate-600 dark:bg-slate-800 dark:text-slate-300">
+    <span className="rounded-full bg-surface-header px-2.5 py-1 text-[11px] font-semibold text-ink-secondary dark:bg-surface dark:text-ink-muted">
       {children}
     </span>
   );
@@ -82,7 +82,7 @@ export function LineTicketDetail({ detail, onBack, onSign, onSendMessage, onReop
 
       <div className="flex flex-col gap-3 px-4 pt-4">
         <div>
-          <h1 className="text-lg font-bold leading-6 text-slate-900 dark:text-slate-100">{ticket.title}</h1>
+          <h1 className="text-lg font-bold leading-6 text-ink dark:text-ink">{ticket.title}</h1>
           <div className="mt-2 flex flex-wrap gap-1.5">
             {ticket.category?.name && <Chip>{ticket.category.name}</Chip>}
             <Chip>ระดับ {ticket.priority}</Chip>
@@ -90,20 +90,20 @@ export function LineTicketDetail({ detail, onBack, onSign, onSendMessage, onReop
             {ticket.location && <Chip>{ticket.location}</Chip>}
             {ticket.department_name_snapshot && <Chip>{ticket.department_name_snapshot}</Chip>}
           </div>
-          <p className="mt-3 whitespace-pre-wrap text-[13px] leading-6 text-slate-600 dark:text-slate-300">{ticket.description}</p>
+          <p className="mt-3 whitespace-pre-wrap text-[13px] leading-6 text-ink-secondary dark:text-ink-muted">{ticket.description}</p>
         </div>
 
         {sla && (
-          <div data-ui="card" className="flex items-center gap-2 rounded-card border border-hairline bg-white px-3 py-2.5 shadow-card dark:border-slate-700 dark:bg-slate-900">
+          <div data-ui="card" className="flex items-center gap-2 rounded-card border border-hairline bg-surface px-3 py-2.5 shadow-card dark:border-hairline dark:bg-surface-page">
             <SlaBadge display={sla} />
-            <span className="text-[11px] text-slate-500 dark:text-slate-400">ครบกำหนด {thaiDayTime(ticket.due_at!)}</span>
+            <span className="text-[11px] text-ink-secondary dark:text-ink-muted">ครบกำหนด {thaiDayTime(ticket.due_at!)}</span>
           </div>
         )}
 
         <section className={CARD} aria-labelledby="line-ticket-progress">
           <div className="flex items-center justify-between gap-3">
-            <h2 id="line-ticket-progress" className="text-sm font-bold text-slate-900 dark:text-slate-100">ความคืบหน้า</h2>
-            <span className="text-[11px] font-semibold text-slate-500 dark:text-slate-400">
+            <h2 id="line-ticket-progress" className="text-sm font-bold text-ink dark:text-ink">ความคืบหน้า</h2>
+            <span className="text-[11px] font-semibold text-ink-secondary dark:text-ink-muted">
               ขั้นที่ {flowIndex + 1} จาก {TICKET_FLOW_STEPS.length} · {TICKET_FLOW_STEPS[flowIndex].label}
             </span>
           </div>
@@ -114,7 +114,7 @@ export function LineTicketDetail({ detail, onBack, onSign, onSendMessage, onReop
                 key={step.label}
                 className={cn(
                   'h-1.5 flex-1 rounded-full',
-                  index < flowIndex ? 'bg-primary-600' : index === flowIndex ? 'bg-primary-400' : 'bg-slate-200 dark:bg-slate-700',
+                  index < flowIndex ? 'bg-primary-600' : index === flowIndex ? 'bg-primary-400' : 'bg-surface-muted dark:bg-surface',
                 )}
               />
             ))}
@@ -128,23 +128,23 @@ export function LineTicketDetail({ detail, onBack, onSign, onSendMessage, onReop
           )}
 
           {timeline.length === 0 ? (
-            <p className="mt-3 text-[11px] text-slate-500 dark:text-slate-400">ยังไม่มีบันทึกความคืบหน้า</p>
+            <p className="mt-3 text-[11px] text-ink-secondary dark:text-ink-muted">ยังไม่มีบันทึกความคืบหน้า</p>
           ) : (
             <ol className="mt-4 flex flex-col">
               {[...timeline].reverse().map((log, index) => (
                 <li key={log.id ?? `${log.created_at}-${index}`} className="relative grid grid-cols-[16px_minmax(0,1fr)] gap-3 pb-4 last:pb-0">
                   <span className="relative flex justify-center">
                     <span className={cn('mt-1 h-2.5 w-2.5 rounded-full ring-4', index === 0 ? 'bg-primary-600 ring-primary-100 dark:ring-primary-900/50' : 'bg-slate-300 ring-white dark:bg-slate-600 dark:ring-slate-900')} aria-hidden="true" />
-                    {index < timeline.length - 1 && <span className="absolute left-1/2 top-4 h-full w-px -translate-x-1/2 bg-slate-200 dark:bg-slate-700" aria-hidden="true" />}
+                    {index < timeline.length - 1 && <span className="absolute left-1/2 top-4 h-full w-px -translate-x-1/2 bg-surface-muted dark:bg-surface" aria-hidden="true" />}
                   </span>
                   <span className="min-w-0">
                     <span className="flex flex-wrap items-baseline justify-between gap-x-2">
-                      <span className="text-[13px] font-semibold text-slate-800 dark:text-slate-100">{log.action}</span>
-                      <span className="text-[11px] text-slate-400 dark:text-slate-500">{thaiDayTime(log.created_at)}</span>
+                      <span className="text-[13px] font-semibold text-ink dark:text-ink">{log.action}</span>
+                      <span className="text-[11px] text-ink-muted dark:text-ink-secondary">{thaiDayTime(log.created_at)}</span>
                     </span>
-                    {log.detail && <span className="mt-0.5 block text-[12px] leading-5 text-slate-600 dark:text-slate-300">{log.detail}</span>}
+                    {log.detail && <span className="mt-0.5 block text-[12px] leading-5 text-ink-secondary dark:text-ink-muted">{log.detail}</span>}
                     {log.status_to && (
-                      <span className="mt-1 block text-[11px] text-slate-500 dark:text-slate-400">
+                      <span className="mt-1 block text-[11px] text-ink-secondary dark:text-ink-muted">
                         สถานะ{log.status_from ? ` ${ticketStatusLabel[log.status_from]} →` : ''} {ticketStatusLabel[log.status_to]}
                       </span>
                     )}
@@ -156,21 +156,21 @@ export function LineTicketDetail({ detail, onBack, onSign, onSendMessage, onReop
         </section>
 
         {ticket.assignee_name_snapshot && (
-          <section data-ui="card" className="flex items-center gap-3 rounded-card border border-hairline bg-white p-3.5 shadow-card dark:border-slate-700 dark:bg-slate-900">
+          <section data-ui="card" className="flex items-center gap-3 rounded-card border border-hairline bg-surface p-3.5 shadow-card dark:border-hairline dark:bg-surface-page">
             <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg bg-primary-50 text-primary-700 dark:bg-primary-900/40 dark:text-primary-200">
               <Headset className="h-4 w-4" aria-hidden="true" />
             </span>
             <span className="min-w-0">
-              <span className="block truncate text-[13px] font-bold text-slate-900 dark:text-slate-100">{ticket.assignee_name_snapshot} · ทีม IT</span>
-              <span className="block text-[11px] text-slate-500 dark:text-slate-400">ผู้รับผิดชอบ Ticket นี้</span>
+              <span className="block truncate text-[13px] font-bold text-ink dark:text-ink">{ticket.assignee_name_snapshot} · ทีม IT</span>
+              <span className="block text-[11px] text-ink-secondary dark:text-ink-muted">ผู้รับผิดชอบ Ticket นี้</span>
             </span>
           </section>
         )}
 
         {ticket.resolution && (
           <section className={CARD}>
-            <h2 className="text-sm font-bold text-slate-900 dark:text-slate-100">ผลการดำเนินการ</h2>
-            <p className="mt-1.5 whitespace-pre-wrap text-[13px] leading-6 text-slate-600 dark:text-slate-300">{ticket.resolution}</p>
+            <h2 className="text-sm font-bold text-ink dark:text-ink">ผลการดำเนินการ</h2>
+            <p className="mt-1.5 whitespace-pre-wrap text-[13px] leading-6 text-ink-secondary dark:text-ink-muted">{ticket.resolution}</p>
           </section>
         )}
 
@@ -200,14 +200,14 @@ export function LineTicketDetail({ detail, onBack, onSign, onSendMessage, onReop
 
         <section className={CARD} aria-labelledby="line-ticket-conversation">
           <div className="flex items-center justify-between gap-3">
-            <h2 id="line-ticket-conversation" className="flex items-center gap-1.5 text-sm font-bold text-slate-900 dark:text-slate-100">
+            <h2 id="line-ticket-conversation" className="flex items-center gap-1.5 text-sm font-bold text-ink dark:text-ink">
               <MessageCircle className="h-4 w-4 text-primary-700 dark:text-primary-300" aria-hidden="true" /> ข้อความถึงทีม IT
             </h2>
-            <span className="text-[11px] text-slate-400 dark:text-slate-500">{conversation.length} ข้อความ</span>
+            <span className="text-[11px] text-ink-muted dark:text-ink-secondary">{conversation.length} ข้อความ</span>
           </div>
 
           {conversation.length === 0 ? (
-            <p className="mt-3 text-[11px] leading-5 text-slate-500 dark:text-slate-400">
+            <p className="mt-3 text-[11px] leading-5 text-ink-secondary dark:text-ink-muted">
               ยังไม่มีข้อความ — ส่งข้อมูลเพิ่มเติมหรือสอบถามความคืบหน้าได้ที่นี่ ทีม IT จะเห็นข้อความบนใบงานเดียวกัน
             </p>
           ) : (
@@ -216,13 +216,13 @@ export function LineTicketDetail({ detail, onBack, onSign, onSendMessage, onReop
                 const mine = Boolean(log.actor_line_user_id);
                 return (
                   <li key={log.id ?? `${log.created_at}-${index}`} className={cn('flex flex-col', mine ? 'items-end' : 'items-start')}>
-                    <span className="text-[10px] text-slate-400 dark:text-slate-500">{worklogAuthor(log)} · {thaiDayTime(log.created_at)}</span>
+                    <span className="text-[10px] text-ink-muted dark:text-ink-secondary">{worklogAuthor(log)} · {thaiDayTime(log.created_at)}</span>
                     <span
                       className={cn(
                         'mt-1 max-w-[85%] whitespace-pre-wrap rounded-card px-3 py-2 text-[12px] leading-5',
                         mine
                           ? 'bg-primary-700 text-white'
-                          : 'bg-slate-100 text-slate-700 dark:bg-slate-800 dark:text-slate-200',
+                          : 'bg-surface-header text-ink dark:bg-surface dark:text-ink',
                       )}
                     >
                       {log.detail ?? log.action}
@@ -234,7 +234,7 @@ export function LineTicketDetail({ detail, onBack, onSign, onSendMessage, onReop
           )}
 
           {conversationLocked ? (
-            <p className="mt-3 text-[11px] text-slate-500 dark:text-slate-400">Ticket นี้ปิดแล้ว หากยังพบปัญหากรุณาแจ้งเรื่องใหม่</p>
+            <p className="mt-3 text-[11px] text-ink-secondary dark:text-ink-muted">Ticket นี้ปิดแล้ว หากยังพบปัญหากรุณาแจ้งเรื่องใหม่</p>
           ) : (
             <form onSubmit={(event) => void send(event)} className="mt-3 flex items-end gap-2">
               <label htmlFor="line-ticket-message" className="sr-only">พิมพ์ข้อความถึงทีม IT</label>
@@ -262,7 +262,7 @@ export function LineTicketDetail({ detail, onBack, onSign, onSendMessage, onReop
 
         {detail.attachments.length > 0 && (
           <section className={CARD} aria-labelledby="line-ticket-attachments">
-            <h2 id="line-ticket-attachments" className="flex items-center gap-1.5 text-sm font-bold text-slate-900 dark:text-slate-100">
+            <h2 id="line-ticket-attachments" className="flex items-center gap-1.5 text-sm font-bold text-ink dark:text-ink">
               <Paperclip className="h-4 w-4 text-primary-700 dark:text-primary-300" aria-hidden="true" /> ไฟล์แนบ
             </h2>
             <ul className="mt-3 flex flex-col gap-2">
@@ -273,13 +273,13 @@ export function LineTicketDetail({ detail, onBack, onSign, onSendMessage, onReop
                       href={attachment.signed_url}
                       target="_blank"
                       rel="noreferrer"
-                      className="flex items-center gap-2 rounded-card border border-hairline px-3 py-2 text-[12px] text-slate-700 transition hover:border-primary-300 dark:border-slate-700 dark:text-slate-200"
+                      className="flex items-center gap-2 rounded-card border border-hairline px-3 py-2 text-[12px] text-ink transition hover:border-primary-300 dark:border-hairline dark:text-ink"
                     >
-                      <FileText className="h-4 w-4 shrink-0 text-slate-400" aria-hidden="true" />
+                      <FileText className="h-4 w-4 shrink-0 text-ink-muted" aria-hidden="true" />
                       <span className="truncate">{attachment.original_filename}</span>
                     </a>
                   ) : (
-                    <span className="flex items-center gap-2 rounded-card border border-hairline px-3 py-2 text-[12px] text-slate-400 dark:border-slate-700">
+                    <span className="flex items-center gap-2 rounded-card border border-hairline px-3 py-2 text-[12px] text-ink-muted dark:border-hairline">
                       <FileText className="h-4 w-4 shrink-0" aria-hidden="true" />
                       <span className="truncate">{attachment.original_filename} (ลิงก์หมดอายุ)</span>
                     </span>
@@ -292,13 +292,13 @@ export function LineTicketDetail({ detail, onBack, onSign, onSendMessage, onReop
 
         {ticket.rating != null && (
           <section className={CARD}>
-            <h2 className="flex items-center gap-1.5 text-sm font-bold text-slate-900 dark:text-slate-100">
+            <h2 className="flex items-center gap-1.5 text-sm font-bold text-ink dark:text-ink">
               <Star className="h-4 w-4 text-warning-600" aria-hidden="true" /> ผลประเมินการบริการ {ticket.rating}/5
             </h2>
             <ul className="mt-2 flex flex-col gap-1">
               {ratingBreakdown.map((criterion) => (
-                <li key={criterion.key} className="flex justify-between text-[11px] text-slate-500 dark:text-slate-400">
-                  <span>{criterion.label}</span><b className="text-slate-700 dark:text-slate-200">{criterion.score}/5</b>
+                <li key={criterion.key} className="flex justify-between text-[11px] text-ink-secondary dark:text-ink-muted">
+                  <span>{criterion.label}</span><b className="text-ink dark:text-ink">{criterion.score}/5</b>
                 </li>
               ))}
             </ul>

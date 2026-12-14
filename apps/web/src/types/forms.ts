@@ -1,8 +1,22 @@
+import type { PdfmeTemplate } from '@itlife/shared';
+
+export interface FormPageSettings {
+  size?: 'A4' | 'Letter'; orientation?: 'portrait' | 'landscape'; marginMm?: number;
+  pdfmeTemplate?: PdfmeTemplate | null;
+}
+
+export const FORM_PDF_FIELDS: Record<string, string[]> = {
+  ticket: ['ticket_no', 'requester_name', 'department', 'phone', 'position', 'incident_date', 'incident_time', 'erp_module', 'issue_detail', 'receiver_name', 'received_at', 'root_cause', 'resolution_and_prevention', 'completed_at', 'requester_signature', 'it_signature', 'vendor_signature', 'org_logo'],
+  incident: ['incident_number'], change: ['change_number'], contract: ['contract_number', 'name'],
+  audit: ['audit_code'], risk: ['risk_code'], service_request: ['service_code', 'service_name', 'summary'], asset_borrow: ['id', 'borrowed_at', 'due_at', 'purpose', 'returned_at', 'condition_before', 'condition_after', 'companion_equipment'], custom: [],
+};
+export const FORM_PDF_SIGNATURE_FIELDS = ['requester', 'it_owner', 'approver', 'vendor'].flatMap((role) => [`signer_${role}`, `signed_at_${role}`, `signature_${role}`, `signature_text_${role}`]);
+
 export type FormTemplateStatus = 'Draft' | 'Published' | 'Archived';
 export type IssueFormStatus = 'Draft' | 'Internal Review' | 'Sent to Vendor' | 'Vendor Replied' | 'Approved' | 'Closed' | 'Cancelled';
 export type FormModuleKey = 'ticket' | 'incident' | 'change' | 'contract' | 'audit' | 'risk' | 'service_request' | 'asset_borrow' | 'custom';
 
-export type FormFieldType = 'text' | 'textarea' | 'number' | 'date' | 'select' | 'checkbox' | 'acknowledgement' | 'signature';
+export type FormFieldType = 'text' | 'textarea' | 'number' | 'date' | 'select' | 'checkbox' | 'acknowledgement' | 'signature' | 'table' | 'image';
 
 export interface FormFieldCondition {
   fieldKey: string;
@@ -50,7 +64,7 @@ export interface FormTemplate {
   acknowledgement_config: FormAcknowledgementConfig;
   approval_signature_config: FormApprovalSignatureConfig;
   document_number_rule: FormDocumentNumberRule;
-  page_settings: { size?: 'A4' | 'Letter'; orientation?: 'portrait' | 'landscape'; marginMm?: number };
+  page_settings: FormPageSettings;
   published_at: string | null;
   created_at: string;
   updated_at: string;

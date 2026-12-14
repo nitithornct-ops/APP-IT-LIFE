@@ -13,6 +13,7 @@
 
 import { readdir, readFile } from 'node:fs/promises';
 import { resolve } from 'node:path';
+import { missingRpcNames, requiredRpcNames } from './database-rpc-contracts.mjs';
 
 /** Fill in any missing Supabase credential from the local, git-ignored .dev.vars file. */
 async function loadLocalDevVars() {
@@ -119,7 +120,8 @@ const REQUIRED_COLUMNS = {
   assets: ['asset_code', 'name', 'status', 'warranty_expire'],
   maintenance_plans: ['work_type'],
   software_licenses: ['unit_price'],
-  personal_tasks: ['title', 'status', 'priority', 'due_date', 'recurrence_rule'],
+  personal_tasks: ['title', 'status', 'priority', 'due_date', 'recurrence_rule', 'recurrence_source_id'],
+  task_creation_requests: ['owner_id', 'request_id', 'payload', 'task_id'],
   file_attachments: ['storage_path', 'original_filename', 'mime_type', 'size_bytes', 'module', 'target_table', 'target_id'],
   login_logs: ['user_id', 'email_attempted', 'success', 'failure_reason', 'ip_address', 'user_agent'],
   audit_logs: ['actor_id', 'actor_email', 'action', 'module', 'target_table', 'target_id', 'detail', 'result', 'request_id'],
@@ -174,6 +176,21 @@ for (const key of ['ORG_NAME', 'ORG_LOGO_URL', 'SLA_BUSINESS_START', 'SLA_BUSINE
 // 3b. RPC functions route handlers call by name. A missing function fails at request time,
 //     not at build time, so it has to be proven here.
 // ---------------------------------------------------------------------------
+// Discover every literal call, including new paging/automation functions. Inspecting
+// OpenAPI avoids executing business mutations just to check that they were deployed.
+const requiredRpcs = await requiredRpcNames(resolve('apps/api/src'));
+try {
+  const schemaResponse = await fetch(`${url}/rest/v1/`, {
+    headers: { ...adminHeaders, Accept: 'application/openapi+json' },
+    signal: AbortSignal.timeout(15000),
+  });
+  if (!schemaResponse.ok) throw new Error(`HTTP ${schemaResponse.status}`);
+  const missing = missingRpcNames(await schemaResponse.json(), requiredRpcs);
+  if (missing.length) fail(`database RPC function(s) missing from schema cache: ${missing.join(', ')}; apply the matching migrations.`);
+} catch (error) {
+  fail(`cannot verify database RPC schema: ${error instanceof Error ? error.message : String(error)}`);
+}
+
 for (const [fn, body] of [
   ['my_profile', {}],
   ['my_roles', {}],
@@ -258,6 +275,7 @@ if (failures.length) {
 
 console.log(
   `Runtime gate passed: ${tables.size} table(s) present, ` +
+  `${requiredRpcs.length} RPC function(s) verified, ` +
   `${Object.values(REQUIRED_COLUMNS).flat().length} required column(s) verified, Auth locked down. ` +
   'No secret values were printed.',
 );

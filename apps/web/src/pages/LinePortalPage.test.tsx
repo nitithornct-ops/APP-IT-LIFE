@@ -1,5 +1,5 @@
 import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
-import { MemoryRouter } from 'react-router-dom';
+import { MemoryRouter, Route, Routes, useLocation } from 'react-router-dom';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { LinePortalPage } from './LinePortalPage';
 
@@ -133,8 +133,17 @@ afterEach(() => {
   vi.clearAllMocks();
 });
 
-function renderPortal() {
-  return render(<MemoryRouter><LinePortalPage /></MemoryRouter>);
+function LoginProbe() {
+  const location = useLocation();
+  return <p>{`login${location.search}`}</p>;
+}
+
+function renderPortal(entry = '/line') {
+  return render(<MemoryRouter initialEntries={[entry]}><Routes>
+    <Route path="/line" element={<LinePortalPage />} />
+    <Route path="/line/register" element={<p>line registration</p>} />
+    <Route path="/login" element={<LoginProbe />} />
+  </Routes></MemoryRouter>);
 }
 
 describe('LinePortalPage', () => {
@@ -203,7 +212,7 @@ describe('LinePortalPage', () => {
     });
   });
 
-  it('ขอให้เข้าสู่ระบบด้วย LINE เมื่อยังไม่มี session', async () => {
+  it('พาลิงก์เดิมไปหน้าเข้าสู่ระบบเดียวและเก็บแท็บงานเมื่อยังไม่มี session', async () => {
     lineApiFetchMock.mockImplementation((path: string) => {
       if (path === '/api/v1/line/bootstrap') {
         return Promise.resolve({ configured: true, enabled: true, message: '', authenticated: false, profile: null });
@@ -211,9 +220,49 @@ describe('LinePortalPage', () => {
       return Promise.reject(new Error(`Unexpected LINE API path: ${path}`));
     });
 
-    renderPortal();
+    renderPortal('/line?mode=status');
 
-    expect(await screen.findByRole('button', { name: 'เข้าสู่ระบบด้วย LINE' })).toBeInTheDocument();
+    expect(await screen.findByText('login?mode=status')).toBeInTheDocument();
     expect(screen.queryByRole('navigation', { name: 'เมนูหลักของพอร์ทัล' })).not.toBeInTheDocument();
+  });
+
+  it('ให้บัญชี LINE ใหม่กรอกชื่อก่อนเข้าใช้งานต่อ', async () => {
+    const defaultFetch = lineApiFetchMock.getMockImplementation()!;
+    lineApiFetchMock.mockImplementation((path: string, init?: RequestInit) => {
+      if (path === '/api/v1/line/bootstrap') {
+        return Promise.resolve({ configured: true, enabled: true, message: '', authenticated: true, profile: { ...PROFILE, fullName: '' } });
+      }
+      if (path === '/api/v1/line/profile' && init?.method === 'PATCH') return Promise.resolve({ fullName: 'สมชาย ใจดี' });
+      return defaultFetch(path, init);
+    });
+
+    renderPortal();
+    fireEvent.change(await screen.findByLabelText(/ชื่อ–นามสกุล/), { target: { value: 'สมชาย ใจดี' } });
+    fireEvent.click(screen.getByRole('button', { name: 'บันทึกและดำเนินการต่อ' }));
+
+    expect(await screen.findByText('สวัสดี คุณสมชาย ใจดี')).toBeInTheDocument();
+    expect(lineApiFetchMock).toHaveBeenCalledWith('/api/v1/line/profile', expect.objectContaining({ method: 'PATCH' }));
+  });
+
+  it('พาบัญชี LINE ใหม่ที่ยังไม่ได้เชื่อมระบบไปกรอกข้อมูลพนักงาน', async () => {
+    lineApiFetchMock.mockResolvedValue({ configured: true, enabled: true, message: '', authenticated: true,
+      profile: { ...PROFILE, fullName: '', linkedToSystemAccount: false } });
+    renderPortal('/line?mode=status');
+    expect(await screen.findByText('line registration')).toBeVisible();
+  });
+
+  it('ออกจากบัญชีที่ถูกระงับกลับไปหน้าเข้าสู่ระบบ แม้การเพิกถอน session ล้มเหลว', async () => {
+    lineApiFetchMock.mockImplementation((path: string) => {
+      if (path === '/api/v1/line/bootstrap') {
+        return Promise.resolve({ configured: true, enabled: true, message: '', authenticated: true, profile: { ...PROFILE, linkStatus: 'Suspended' } });
+      }
+      return Promise.reject(new Error('Session revocation failed'));
+    });
+
+    renderPortal();
+    fireEvent.click(await screen.findByRole('button', { name: 'ออกจากระบบ' }));
+
+    expect(await screen.findByText('login')).toBeInTheDocument();
+    expect(clearLineSessionTokenMock).toHaveBeenCalled();
   });
 });

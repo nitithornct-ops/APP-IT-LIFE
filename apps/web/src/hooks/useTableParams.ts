@@ -6,6 +6,8 @@ export interface TableParamsOptions<F extends string> {
   /** ชื่อ filter ที่หน้านี้ใช้ — ทุกตัวมีค่าเริ่มต้นเป็นสตริงว่าง */
   filters?: readonly F[];
   defaultPageSize?: number;
+  /** แยกสถานะของหลายตารางที่อยู่ในหน้าเดียวกัน */
+  prefix?: string;
 }
 
 export interface SetParamOptions {
@@ -49,12 +51,17 @@ function readPositiveInt(value: string | null, fallback: number): number {
  * ค่าที่เท่ากับค่าเริ่มต้นจะถูกลบออกจาก URL เพื่อไม่ให้ลิงก์รกไปด้วย page=1&pageSize=10
  */
 export function useTableParams<F extends string = string>(
-  { filters = [] as readonly F[], defaultPageSize = 10 }: TableParamsOptions<F> = {},
+  { filters = [] as readonly F[], defaultPageSize = 10, prefix = '' }: TableParamsOptions<F> = {},
 ): TableParams<F> {
   const [searchParams, setSearchParams] = useSearchParams();
   const { pathname } = useLocation();
 
   const filterKeys = useMemo(() => filters.join(','), [filters]);
+  const paramKey = useCallback((key: string) => prefix ? `${prefix}${key.charAt(0).toUpperCase()}${key.slice(1)}` : key, [prefix]);
+  const pageKey = paramKey(PAGE_KEY);
+  const sizeKey = paramKey(SIZE_KEY);
+  const sortParam = paramKey(SORT_KEY);
+  const orderParam = paramKey(ORDER_KEY);
 
   /**
    * ค่าตั้งต้นของการแก้ query ครั้งถัดไป
@@ -85,34 +92,34 @@ export function useTableParams<F extends string = string>(
   );
 
   const setPage = useCallback((page: number) => {
-    patch((next) => { if (page <= 1) next.delete(PAGE_KEY); else next.set(PAGE_KEY, String(page)); });
-  }, [patch]);
+    patch((next) => { if (page <= 1) next.delete(pageKey); else next.set(pageKey, String(page)); });
+  }, [patch, pageKey]);
 
   const setPageSize = useCallback((pageSize: number) => {
     patch((next) => {
-      if (pageSize === defaultPageSize) next.delete(SIZE_KEY);
-      else next.set(SIZE_KEY, String(pageSize));
-      next.delete(PAGE_KEY);
+      if (pageSize === defaultPageSize) next.delete(sizeKey);
+      else next.set(sizeKey, String(pageSize));
+      next.delete(pageKey);
     });
-  }, [patch, defaultPageSize]);
+  }, [patch, defaultPageSize, pageKey, sizeKey]);
 
   const setSort = useCallback((sort: TableSort | null) => {
     patch((next) => {
-      if (!sort) { next.delete(SORT_KEY); next.delete(ORDER_KEY); }
-      else { next.set(SORT_KEY, sort.key); next.set(ORDER_KEY, sort.order); }
-      next.delete(PAGE_KEY);
+      if (!sort) { next.delete(sortParam); next.delete(orderParam); }
+      else { next.set(sortParam, sort.key); next.set(orderParam, sort.order); }
+      next.delete(pageKey);
     });
-  }, [patch]);
+  }, [patch, pageKey, sortParam, orderParam]);
 
   const setFilters = useCallback((values: Partial<Record<F, string>>, options?: SetParamOptions) => {
     patch((next) => {
       for (const [key, value] of Object.entries(values)) {
-        if (value) next.set(key, String(value));
-        else next.delete(key);
+        if (value) next.set(paramKey(key), String(value));
+        else next.delete(paramKey(key));
       }
-      next.delete(PAGE_KEY);
+      next.delete(pageKey);
     }, options);
-  }, [patch]);
+  }, [patch, pageKey, paramKey]);
 
   const setFilter = useCallback((key: F, value: string, options?: SetParamOptions) => {
     setFilters({ [key]: value } as Partial<Record<F, string>>, options);
@@ -121,22 +128,22 @@ export function useTableParams<F extends string = string>(
   const reset = useCallback(() => {
     patch((next) => {
       for (const key of [PAGE_KEY, SIZE_KEY, SORT_KEY, ORDER_KEY, ...filterKeys.split(',')]) {
-        if (key) next.delete(key);
+        if (key) next.delete(paramKey(key));
       }
     });
-  }, [patch, filterKeys]);
+  }, [patch, filterKeys, paramKey]);
 
-  const sortKey = searchParams.get(SORT_KEY);
-  const order = searchParams.get(ORDER_KEY) === 'desc' ? 'desc' : 'asc';
+  const sortKey = searchParams.get(sortParam);
+  const order = searchParams.get(orderParam) === 'desc' ? 'desc' : 'asc';
 
   const filterValues = useMemo(
-    () => Object.fromEntries((filterKeys ? filterKeys.split(',') : []).map((key) => [key, searchParams.get(key) ?? ''])) as Record<F, string>,
-    [filterKeys, searchParams],
+    () => Object.fromEntries((filterKeys ? filterKeys.split(',') : []).map((key) => [key, searchParams.get(paramKey(key)) ?? ''])) as Record<F, string>,
+    [filterKeys, searchParams, paramKey],
   );
 
   return {
-    page: readPositiveInt(searchParams.get(PAGE_KEY), 1),
-    pageSize: readPositiveInt(searchParams.get(SIZE_KEY), defaultPageSize),
+    page: readPositiveInt(searchParams.get(pageKey), 1),
+    pageSize: readPositiveInt(searchParams.get(sizeKey), defaultPageSize),
     sort: sortKey ? { key: sortKey, order } : null,
     filters: filterValues,
     setPage,

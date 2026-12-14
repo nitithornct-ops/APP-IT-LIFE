@@ -13,9 +13,9 @@ const FRIEND_STATUS_TEXT: Record<string, string> = {
 
 function InfoRow({ label, value }: { label: string; value: string }) {
   return (
-    <div className="flex items-start justify-between gap-4 border-b border-hairline px-4 py-3 last:border-b-0 dark:border-slate-700">
-      <span className="shrink-0 text-xs text-slate-500 dark:text-slate-400">{label}</span>
-      <span className="min-w-0 break-words text-right text-[13px] font-semibold text-slate-800 dark:text-slate-100">{value}</span>
+    <div className="flex items-start justify-between gap-4 border-b border-hairline px-4 py-3 last:border-b-0 dark:border-hairline">
+      <span className="shrink-0 text-xs text-ink-secondary dark:text-ink-muted">{label}</span>
+      <span className="min-w-0 break-words text-right text-[13px] font-semibold text-ink dark:text-ink">{value}</span>
     </div>
   );
 }
@@ -52,7 +52,7 @@ export function LineProfileTab({ profile, onProfileSaved, onLogout }: {
 
   return (
     <div className="flex flex-col gap-4 pb-4">
-      <header className="flex items-center gap-3 border-b border-hairline bg-white px-4 py-4 dark:border-slate-700 dark:bg-slate-900">
+      <header className="flex items-center gap-3 border-b border-hairline bg-surface px-4 py-4 dark:border-hairline dark:bg-surface-page">
         {profile.pictureUrl ? (
           <img src={profile.pictureUrl} alt="" className="h-12 w-12 rounded-xl object-cover" />
         ) : (
@@ -61,17 +61,17 @@ export function LineProfileTab({ profile, onProfileSaved, onLogout }: {
           </span>
         )}
         <div className="min-w-0">
-          <p className="truncate text-sm font-bold text-slate-900 dark:text-slate-100">{profile.fullName || profile.displayName || 'ผู้ใช้งาน'}</p>
-          <p className="mt-0.5 truncate text-[11px] text-slate-500 dark:text-slate-400">
+          <p className="truncate text-sm font-bold text-ink dark:text-ink">{profile.fullName || profile.displayName || 'ผู้ใช้งาน'}</p>
+          <p className="mt-0.5 truncate text-[11px] text-ink-secondary dark:text-ink-muted">
             {[profile.department || 'ยังไม่ระบุฝ่าย/แผนก', `LINE: ${profile.displayName || '-'}`].join(' · ')}
           </p>
         </div>
       </header>
 
-      <section data-ui="card" className="mx-4 overflow-hidden rounded-card border border-hairline bg-white shadow-card dark:border-slate-700 dark:bg-slate-900">
+      <section data-ui="card" className="mx-4 overflow-hidden rounded-card border border-hairline bg-surface shadow-card dark:border-hairline dark:bg-surface-page">
         {editing ? (
           <div className="p-4">
-            <label htmlFor="line-portal-full-name" className="mb-1.5 block text-xs font-semibold text-slate-600 dark:text-slate-300">
+            <label htmlFor="line-portal-full-name" className="mb-1.5 block text-xs font-semibold text-ink-secondary dark:text-ink-muted">
               ชื่อ–นามสกุล (ใช้เป็นชื่อผู้แจ้งบนใบงานและการลงนาม)
             </label>
             <input
@@ -103,10 +103,10 @@ export function LineProfileTab({ profile, onProfileSaved, onLogout }: {
           </div>
         ) : (
           <>
-            <div className="flex items-start justify-between gap-4 border-b border-hairline px-4 py-3 dark:border-slate-700">
-              <span className="shrink-0 text-xs text-slate-500 dark:text-slate-400">ชื่อ–นามสกุล</span>
+            <div className="flex items-start justify-between gap-4 border-b border-hairline px-4 py-3 dark:border-hairline">
+              <span className="shrink-0 text-xs text-ink-secondary dark:text-ink-muted">ชื่อ–นามสกุล</span>
               <span className="flex min-w-0 items-center gap-2">
-                <span className="min-w-0 break-words text-right text-[13px] font-semibold text-slate-800 dark:text-slate-100">{profile.fullName || '—'}</span>
+                <span className="min-w-0 break-words text-right text-[13px] font-semibold text-ink dark:text-ink">{profile.fullName || '—'}</span>
                 <button
                   type="button"
                   onClick={() => setEditing(true)}
@@ -140,7 +140,7 @@ export function LineProfileTab({ profile, onProfileSaved, onLogout }: {
 
       <LineNotificationPreferences />
 
-      <p className="px-5 text-[11px] leading-5 text-slate-500 dark:text-slate-400">
+      <p className="px-5 text-[11px] leading-5 text-ink-secondary dark:text-ink-muted">
         {FRIEND_STATUS_TEXT[profile.friendStatus] ?? 'เพิ่มเพื่อนกับ LINE OA ของ LIFE IT เพื่อรับแจ้งเตือนความคืบหน้าทาง LINE'}
         {' '}ฝ่าย/แผนกและข้อมูลติดต่ออื่นแก้ไขได้โดยติดต่อส่วนงาน IT
       </p>

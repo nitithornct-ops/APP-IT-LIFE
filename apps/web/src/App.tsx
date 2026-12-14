@@ -9,6 +9,7 @@ import { HealthPage } from './pages/HealthPage';
 import { HomePage } from './pages/HomePage';
 import { LineCallbackPage } from './pages/LineCallbackPage';
 import { LinePortalPage } from './pages/LinePortalPage';
+import { LineRegistrationPage } from './pages/LineRegistrationPage';
 import { LoginPage } from './pages/LoginPage';
 import { MfaChallengePage } from './pages/MfaChallengePage';
 import { NotFoundPage } from './pages/NotFoundPage';
@@ -128,7 +129,7 @@ const AttachmentImagePage = lazy(() => import('./pages/AttachmentImagePage').the
 
 function LazyPageFallback() {
   return (
-    <div className="flex items-center justify-center gap-3 py-20 text-sm text-slate-500 dark:text-slate-400" role="status">
+    <div className="flex items-center justify-center gap-3 py-20 text-sm text-ink-secondary dark:text-ink-muted" role="status">
       <Loader2 className="h-5 w-5 animate-spin motion-reduce:animate-none" aria-hidden="true" />
       <span>กำลังเปิดหน้า...</span>
     </div>
@@ -157,6 +158,7 @@ export function App() {
       <Route path="/reset-password" element={<ResetPasswordPage />} />
       <Route path="/health" element={<HealthPage />} />
       <Route path="/line" element={<LinePortalPage />} />
+      <Route path="/line/register" element={<LineRegistrationPage />} />
       <Route path="/line/callback" element={<LineCallbackPage />} />
       <Route path="/vendor/forms" element={<VendorFormPortalPage />} />
       {/* Compatibility only for links issued before token fragments were introduced. New links never use this route. */}

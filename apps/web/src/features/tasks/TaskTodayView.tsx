@@ -69,21 +69,21 @@ export function TaskTodayView({ tasks, onSelect }: { tasks: Task[]; onSelect: (i
   const today = tasks.filter((task) => task.due_days === 0);
 
   const renderGroup = (title: string, items: Task[], overdueGroup = false) => (
-    <section data-ui="card" className="rounded-lg border border-slate-200 bg-white shadow-card dark:border-slate-700 dark:bg-slate-800">
-      <header className="flex items-center justify-between border-b border-slate-100 px-4 py-3 dark:border-slate-700">
-        <h3 className={overdueGroup ? 'text-sm font-bold text-red-700 dark:text-red-300' : 'text-sm font-bold text-slate-800 dark:text-slate-100'}>{title}</h3>
-        <span className="text-xs font-semibold text-slate-400">{items.length} งาน</span>
+    <section data-ui="card" className="rounded-lg border border-hairline bg-surface shadow-card dark:border-hairline dark:bg-surface">
+      <header className="flex items-center justify-between border-b border-hairline-row px-4 py-3 dark:border-hairline">
+        <h3 className={overdueGroup ? 'text-sm font-bold text-red-700 dark:text-red-300' : 'text-sm font-bold text-ink dark:text-ink'}>{title}</h3>
+        <span className="text-xs font-semibold text-ink-muted">{items.length} งาน</span>
       </header>
       <div className="divide-y divide-slate-100 dark:divide-slate-700">
-        {items.length === 0 && <p className="px-4 py-6 text-center text-sm text-slate-400">ไม่มีงานในกลุ่มนี้</p>}
+        {items.length === 0 && <p className="px-4 py-6 text-center text-sm text-ink-muted">ไม่มีงานในกลุ่มนี้</p>}
         {items.map((task) => (
           <article key={task.id} className="grid gap-3 px-4 py-3 sm:grid-cols-[84px_minmax(0,1fr)_auto] sm:items-center">
             <div className={overdueGroup ? 'flex items-center gap-2 font-mono text-sm font-bold text-red-600' : 'flex items-center gap-2 font-mono text-sm font-bold text-primary-700 dark:text-primary-300'}>
               <Clock3 className="h-4 w-4" aria-hidden="true" /> {timeLabel(task)}
             </div>
             <button type="button" onClick={() => onSelect(task.id)} className="min-w-0 text-left focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary-500">
-              <span className="block truncate text-sm font-semibold text-slate-800 dark:text-slate-100">{task.title}</span>
-              <span className="mt-1 flex flex-wrap items-center gap-2 text-xs text-slate-400">
+              <span className="block truncate text-sm font-semibold text-ink dark:text-ink">{task.title}</span>
+              <span className="mt-1 flex flex-wrap items-center gap-2 text-xs text-ink-muted">
                 <span>{task.task_no}</span>
                 {task.task_type === 'meeting' && <span className="flex items-center gap-1"><Users className="h-3 w-3" /> ประชุม</span>}
                 {task.recurrence !== 'ไม่ทำซ้ำ' && <span className="flex items-center gap-1"><Repeat2 className="h-3 w-3" /> {task.recurrence}</span>}
@@ -92,13 +92,13 @@ export function TaskTodayView({ tasks, onSelect }: { tasks: Task[]; onSelect: (i
             </button>
             <div className="flex flex-wrap items-center gap-2 sm:justify-end">
               <Badge variant={priorityTone[task.priority]}>{task.priority}</Badge>
-              <select aria-label={`เปลี่ยนความสำคัญ ${task.title}`} value={task.priority} disabled={pendingId === task.id} onChange={(event) => priorityMutation.mutate({ id: task.id, priority: event.target.value as TaskPriority })} className="h-8 rounded-md border border-slate-300 bg-white px-2 text-xs dark:border-slate-600 dark:bg-slate-900">
+              <select aria-label={`เปลี่ยนความสำคัญ ${task.title}`} value={task.priority} disabled={pendingId === task.id} onChange={(event) => priorityMutation.mutate({ id: task.id, priority: event.target.value as TaskPriority })} className="h-8 rounded-md border border-hairline-control bg-surface px-2 text-xs dark:border-hairline-control dark:bg-surface-page">
                 {TASK_PRIORITIES.map((priority) => <option key={priority}>{priority}</option>)}
               </select>
               <label className="sr-only" htmlFor={`today-due-${task.id}`}>เปลี่ยนวันครบกำหนด {task.title}</label>
-              <input id={`today-due-${task.id}`} type="date" value={task.due_date ?? ''} disabled={pendingId === task.id} onChange={(event) => dueDateMutation.mutate({ id: task.id, dueDate: event.target.value })} className="h-8 rounded-md border border-slate-300 bg-white px-2 text-xs dark:border-slate-600 dark:bg-slate-900" />
+              <input id={`today-due-${task.id}`} type="date" value={task.due_date ?? ''} disabled={pendingId === task.id} onChange={(event) => dueDateMutation.mutate({ id: task.id, dueDate: event.target.value })} className="h-8 rounded-md border border-hairline-control bg-surface px-2 text-xs dark:border-hairline-control dark:bg-surface-page" />
               {task.reminders.some((reminder) => reminder.status !== 'cancelled') && <button type="button" title="Snooze 30 นาที" aria-label={`Snooze การแจ้งเตือน ${task.title} 30 นาที`} disabled={pendingId === task.id} onClick={() => snoozeMutation.mutate(task.id)} className="grid h-8 w-8 place-items-center rounded-md border border-amber-300 text-amber-700 hover:bg-amber-50 disabled:opacity-50 dark:border-amber-700 dark:text-amber-300"><AlarmClock className="h-4 w-4" /></button>}
-              <button type="button" title="เปิดรายละเอียด" aria-label={`เปิดรายละเอียด ${task.title}`} onClick={() => onSelect(task.id)} className="grid h-8 w-8 place-items-center rounded-md border border-slate-300 text-slate-500 hover:bg-slate-50 dark:border-slate-600"><Eye className="h-4 w-4" /></button>
+              <button type="button" title="เปิดรายละเอียด" aria-label={`เปิดรายละเอียด ${task.title}`} onClick={() => onSelect(task.id)} className="grid h-8 w-8 place-items-center rounded-md border border-hairline-control text-ink-secondary hover:bg-surface-header dark:border-hairline-control"><Eye className="h-4 w-4" /></button>
               <button type="button" title="ทำงานเสร็จ" aria-label={`ทำงานเสร็จ ${task.title}`} disabled={pendingId === task.id} onClick={() => statusMutation.mutate(task.id)} className="grid h-8 w-8 place-items-center rounded-md bg-emerald-700 text-white hover:bg-emerald-800 disabled:opacity-50">{pendingId === task.id ? <Loader2 className="h-4 w-4 animate-spin" /> : <Check className="h-4 w-4" />}</button>
             </div>
           </article>

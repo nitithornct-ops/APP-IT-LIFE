@@ -112,16 +112,16 @@ export function MfaChallengePage() {
         <div className="mb-4 flex h-11 w-11 items-center justify-center rounded-xl bg-primary-50 text-primary-700">
           <KeyRound className="h-5 w-5" aria-hidden="true" />
         </div>
-        <h1 className="font-display text-2xl font-semibold text-slate-800">{setupMode ? 'ตั้งค่า MFA' : 'ยืนยันตัวตนสองขั้นตอน'}</h1>
-        <p className="mt-1 text-sm text-slate-500">
+        <h1 className="font-display text-2xl font-semibold text-ink">{setupMode ? 'ตั้งค่า MFA' : 'ยืนยันตัวตนสองขั้นตอน'}</h1>
+        <p className="mt-1 text-sm text-ink-secondary">
           {enrollment ? 'สแกน QR ด้วยแอป Authenticator แล้วกรอกรหัส 6 หลักเพื่อเปิดใช้งาน MFA' : setupMode ? 'จัดการการยืนยันตัวตนสองขั้นตอนของบัญชีนี้' : 'กรอกรหัส 6 หลักจากแอป Authenticator เพื่อเข้าสู่ระบบต่อ'}
         </p>
 
         {enrollment && (
-          <div data-ui="card" className="mt-5 rounded-xl border border-slate-200 bg-white p-4 text-center">
+          <div data-ui="card" className="mt-5 rounded-xl border border-hairline bg-surface p-4 text-center">
             <img src={enrollment.qrCode} alt="QR code สำหรับตั้งค่า MFA" className="mx-auto h-44 w-44" />
-            <p className="mt-3 text-xs text-slate-500">หากสแกนไม่ได้ ให้กรอกรหัสนี้ในแอปด้วยตนเอง</p>
-            <code className="mt-1 block break-all rounded bg-slate-50 px-2 py-1 text-xs text-slate-700">{enrollment.secret}</code>
+            <p className="mt-3 text-xs text-ink-secondary">หากสแกนไม่ได้ ให้กรอกรหัสนี้ในแอปด้วยตนเอง</p>
+            <code className="mt-1 block break-all rounded bg-surface-header px-2 py-1 text-xs text-ink">{enrollment.secret}</code>
           </div>
         )}
 
@@ -134,7 +134,7 @@ export function MfaChallengePage() {
         )}
 
         {(!setupMode || enrollment) && <form data-ui="form-stack" onSubmit={verify} className="mt-6 space-y-4">
-          <label htmlFor="mfa-code" className="block text-sm font-medium text-slate-700">รหัส MFA</label>
+          <label htmlFor="mfa-code" className="block text-sm font-medium text-ink">รหัส MFA</label>
           <input
             id="mfa-code"
             inputMode="numeric"

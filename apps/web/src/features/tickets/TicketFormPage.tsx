@@ -1,6 +1,6 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { ArrowLeft, CheckCircle2, CircleDot, Clock3, Download, Eye, Loader2, MinusCircle, PenLine, Printer, RotateCcw, Save, X } from 'lucide-react';
-import { useCallback, useEffect, useMemo, useRef, useState, type FocusEvent, type MouseEvent } from 'react';
+import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState, type FocusEvent, type MouseEvent } from 'react';
 import { Link, useLocation, useParams } from 'react-router-dom';
 import { Badge } from '../../components/ui/Badge';
 import { Button } from '../../components/ui/Button';
@@ -14,11 +14,14 @@ import { effectiveMarginMm, pageGeometry, paginateElement } from './formPaginati
 import { TICKET_REFERENCE_FORM_CSS } from '@itlife/shared';
 import { getTicketReturnTo } from './ticketNavigation';
 
+const PdfmeTicketTrial = lazy(() => import('../forms/PdfmeTicketTrial'));
+const PdfDocumentPreview = lazy(() => import('../forms/PdfDocumentPreview'));
+
 const flowAppearance: Record<TicketFormFlowState, { icon: typeof CheckCircle2; className: string; label: string }> = {
   complete: { icon: CheckCircle2, className: 'border-emerald-200 bg-emerald-50 text-emerald-800 dark:border-emerald-800 dark:bg-emerald-950/40 dark:text-emerald-200', label: 'เสร็จแล้ว' },
   current: { icon: CircleDot, className: 'border-primary-300 bg-primary-50 text-primary-800 ring-2 ring-primary-200 dark:border-primary-700 dark:bg-primary-950/40 dark:text-primary-200 dark:ring-primary-900', label: 'กำลังดำเนินการ' },
-  pending: { icon: Clock3, className: 'border-slate-200 bg-white text-slate-500 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-400', label: 'รอดำเนินการ' },
-  not_required: { icon: MinusCircle, className: 'border-slate-200 bg-slate-50 text-slate-400 dark:border-slate-700 dark:bg-slate-900/50 dark:text-slate-500', label: 'ไม่ใช้ในงานนี้' },
+  pending: { icon: Clock3, className: 'border-hairline bg-surface text-ink-secondary dark:border-hairline dark:bg-surface dark:text-ink-muted', label: 'รอดำเนินการ' },
+  not_required: { icon: MinusCircle, className: 'border-hairline bg-surface-header text-ink-muted dark:border-hairline dark:bg-surface-page/50 dark:text-ink-secondary', label: 'ไม่ใช้ในงานนี้' },
 };
 
 function checkedGlyphIndices(html: string): number[] {
@@ -122,6 +125,8 @@ export function TicketFormPage() {
   const [edits, setEdits] = useState<{ key: string; indices: number[]; textValues: Record<string, string> } | null>(null);
   const [saveError, setSaveError] = useState('');
   const [showResetConfirm, setShowResetConfirm] = useState(false);
+  const [showPdfmeTrial, setShowPdfmeTrial] = useState(false);
+  const [showPdfPreview, setShowPdfPreview] = useState(false);
   const [mode, setMode] = useState<FormMode>('view');
   const [draftHtml, setDraftHtml] = useState('');
   const [pages, setPages] = useState<string[]>([]);
@@ -198,6 +203,7 @@ export function TicketFormPage() {
     mutationFn: async (format: 'word' | 'print') => {
       if (formDocument?.canEditCheckmarks) await saveFormState.mutateAsync({ indices: checkedItems, textValues });
       if (format === 'word') exportHtmlAsWord(interactiveFormHtml, `${formDocument!.ticketNo}-form`);
+      else if (formDocument?.pageSettings?.pdfmeTemplate) setShowPdfPreview(true);
       else {
         await new Promise<void>((resolve) => requestAnimationFrame(() => resolve()));
         window.print();
@@ -311,7 +317,7 @@ export function TicketFormPage() {
   }
 
   if (formQuery.isLoading) return <div className="flex justify-center py-24" role="status"><Loader2 className="h-8 w-8 animate-spin text-primary-600" /></div>;
-  if (!formDocument) return <p className="py-20 text-center text-sm text-slate-500">ไม่พบแบบฟอร์ม Ticket นี้ หรือท่านไม่มีสิทธิ์เข้าถึง</p>;
+  if (!formDocument) return <p className="py-20 text-center text-sm text-ink-secondary">ไม่พบแบบฟอร์ม Ticket นี้ หรือท่านไม่มีสิทธิ์เข้าถึง</p>;
 
   const sheetStyle = {
     '--form-page-width': `${geometry.widthPx}px`,
@@ -329,6 +335,8 @@ export function TicketFormPage() {
         <Badge variant="secondary">{formDocument.ticketStatus}</Badge>
         {formDocument.isCustomized && <Badge variant="warning">แก้ไขเฉพาะใบนี้</Badge>}
         {mode === 'view' ? <>
+          {!formDocument.pageSettings?.pdfmeTemplate && <Button variant="outline" onClick={() => setShowPdfmeTrial(true)}>ทดลอง pdfme</Button>}
+          {formDocument.pageSettings?.pdfmeTemplate && <Button variant="outline" disabled={saveFormState.isPending} onClick={() => setShowPdfPreview(true)}>ดูเอกสาร PDF</Button>}
           {formDocument.canEditContent && <Button variant="outline" onClick={startEditing}><PenLine className="h-4 w-4" />แก้ไขและจัดรูป</Button>}
           <Button variant="outline" disabled={saveFormState.isPending || exportDocument.isPending} onClick={() => exportDocument.mutate('word')}><Download className="h-4 w-4" />ดาวน์โหลด Word</Button><Button disabled={saveFormState.isPending || exportDocument.isPending} onClick={() => exportDocument.mutate('print')}><Printer className="h-4 w-4" />พิมพ์ / บันทึก PDF</Button>
         </> : <>
@@ -338,6 +346,12 @@ export function TicketFormPage() {
         </>}
       </div>
     </div>
+
+    {showPdfmeTrial && <Suspense fallback={<p role="status">กำลังโหลดหน้าทดลอง pdfme…</p>}><PdfmeTicketTrial ticketNo={formDocument.ticketNo} html={interactiveFormHtml} initialTemplate={formDocument.pageSettings?.pdfmeTemplate ?? undefined} onClose={() => setShowPdfmeTrial(false)} /></Suspense>}
+    {showPdfPreview && <Suspense fallback={<p role="status">กำลังโหลดเอกสาร PDF…</p>}><PdfDocumentPreview title={`เอกสาร PDF · ${formDocument.ticketNo}`} onClose={() => setShowPdfPreview(false)} load={async () => {
+      if (formDocument.canEditCheckmarks) await saveFormState.mutateAsync({ indices: checkedItems, textValues });
+      return apiFetch(`/api/v1/tickets/${id}/form-document/pdf`, { method: 'POST' }, { silent: true });
+    }} /></Suspense>}
 
     <div className={`ticket-form-actions rounded-lg border p-3 text-sm ${formDocument.isCustomized ? 'border-amber-200 bg-amber-50 text-amber-900 dark:border-amber-800 dark:bg-amber-950 dark:text-amber-200' : 'border-primary-200 bg-primary-50 text-primary-900 dark:border-primary-800 dark:bg-primary-950 dark:text-primary-200'}`}>
       <p className="font-semibold">{formDocument.isCustomized ? 'เอกสารเฉพาะใบ — ไม่อัปเดตตาม Ticket' : 'รายงานเชื่อมกับข้อมูล Ticket อัตโนมัติ'}</p>
@@ -353,12 +367,12 @@ export function TicketFormPage() {
       onConfirm={() => resetContent.mutate()}
     >{resetContent.isError && <p role="alert" className="text-sm text-rose-600">คืนค่าเอกสารไม่สำเร็จ กรุณาลองอีกครั้ง</p>}</ConfirmModal>}
 
-    <section className="ticket-form-actions rounded-xl border border-slate-200 bg-white p-4 shadow-sm dark:border-slate-700 dark:bg-slate-800" aria-label="ขั้นตอนแบบฟอร์ม Ticket">
+    <section className="ticket-form-actions rounded-xl border border-hairline bg-surface p-4 shadow-sm dark:border-hairline dark:bg-surface" aria-label="ขั้นตอนแบบฟอร์ม Ticket">
       <div className="flex flex-wrap items-start justify-between gap-2">
         <div>
-          <p className="text-sm font-extrabold text-slate-900 dark:text-white">Flow ตามส่วนของแบบฟอร์ม</p>
+          <p className="text-sm font-extrabold text-ink dark:text-white">Flow ตามส่วนของแบบฟอร์ม</p>
           {/* แม่แบบอยู่ที่ Form Studio ที่เดียว การแก้ที่นี่มีผลเฉพาะ Ticket ใบนี้ ลิงก์นี้จึงพาไปแก้ที่ต้นทาง */}
-          <p className="mt-1 text-xs text-slate-500">
+          <p className="mt-1 text-xs text-ink-secondary">
             {canOpenFormStudio
               ? <Link to={`/forms?template=${formDocument.template.id}`} className="font-semibold text-primary-700 hover:underline dark:text-primary-300">{formDocument.template.code} · {formDocument.template.name} · v{formDocument.template.version}</Link>
               : <span>{formDocument.template.code} · {formDocument.template.name} · v{formDocument.template.version}</span>}
@@ -381,7 +395,7 @@ export function TicketFormPage() {
           </li>;
         })}
       </ol>
-      {mode === 'view' && formDocument.canEditCheckmarks && <p className="mt-3 text-xs text-slate-500">คลิกช่อง ☐ เพื่อทำเครื่องหมาย หรือคลิกขีด — เพื่อพิมพ์ข้อความ ระบบจะบันทึกกับ Ticket ใบนี้</p>}
+      {mode === 'view' && formDocument.canEditCheckmarks && <p className="mt-3 text-xs text-ink-secondary">คลิกช่อง ☐ เพื่อทำเครื่องหมาย หรือคลิกขีด — เพื่อพิมพ์ข้อความ ระบบจะบันทึกกับ Ticket ใบนี้</p>}
       {mode === 'edit' && <p className="mt-3 text-xs text-amber-700 dark:text-amber-300">
         แก้ไขได้ทั้งข้อความ ตาราง และรูปภาพ ใช้ปุ่มกรรไกรบนแถบเครื่องมือเพื่อสั่งขึ้นหน้ากระดาษใหม่
         เมื่อบันทึกแล้ว แบบฟอร์มของ Ticket ใบนี้จะหยุดอัปเดตตามข้อมูล Ticket และแม่แบบ จนกว่าจะกดคืนค่าจากแม่แบบ
@@ -403,6 +417,7 @@ export function TicketFormPage() {
 
     {mode === 'edit'
       ? <WordLikeEditor value={draftHtml} onChange={setDraftHtml} fileName={`${formDocument.ticketNo}-form`} />
+      : formDocument.pageSettings?.pdfmeTemplate ? <Suspense fallback={<p role="status">กำลังโหลดเอกสาร PDF…</p>}><PdfDocumentPreview key={`${documentKey}:${formQuery.dataUpdatedAt}`} inline title={`เอกสาร PDF · ${formDocument.ticketNo}`} onClose={() => undefined} load={() => apiFetch(`/api/v1/tickets/${id}/form-document/pdf`, { method: 'POST' }, { silent: true })} /></Suspense>
       : <div
         id="form-print-area"
         data-testid="ticket-form-page"
@@ -419,9 +434,9 @@ export function TicketFormPage() {
           style={sheetStyle}
         >
           <div dangerouslySetInnerHTML={{ __html: pageHtml }} />
-          <p className="mt-2 text-right text-[9pt] text-slate-400" aria-label={`เลขหน้า ${index + 1}`}>{index + 1}</p>
+          <p className="mt-2 text-right text-[9pt] text-ink-muted" aria-label={`เลขหน้า ${index + 1}`}>{index + 1}</p>
         </article>)}
-        {pages.length > 0 && <p data-print-hide className="ticket-form-actions text-xs text-slate-500">
+        {pages.length > 0 && <p data-print-hide className="ticket-form-actions text-xs text-ink-secondary">
           <Eye className="mr-1 inline h-3.5 w-3.5" aria-hidden="true" />
           แบ่งเป็น {pages.length} หน้า ขนาด {formDocument.pageSettings?.size ?? 'A4'} — สิ่งที่เห็นตรงกับที่จะพิมพ์ออกมา
         </p>}

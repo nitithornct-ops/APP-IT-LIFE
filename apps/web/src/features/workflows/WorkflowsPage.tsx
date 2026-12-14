@@ -20,7 +20,7 @@ import {
   type WorkflowApproval, type WorkflowApprovalType, type WorkflowDefinition,
   type WorkflowInstance, type WorkflowInstancePage, type WorkflowOptions, type WorkflowOverview, type WorkflowStepMode,
 } from '../../types/workflows';
-import { formatThaiDate } from '../../utils/date';
+import { bangkokDateTimeInputToIso, formatThaiDate, toBangkokDateTimeInput } from '../../utils/date';
 import { pendingApprovalCount, workflowIsOverdue, workflowProgress } from './workflowDisplay';
 
 const fieldClass = 'mt-1 w-full rounded-lg border border-hairline-control px-3 py-2 text-sm dark:border-hairline-control dark:bg-surface-page';
@@ -135,15 +135,15 @@ function StartForm({ definitions, onClose }: { definitions: WorkflowDefinition[]
 function DelegationForm({ options, definitions, onClose }: { options: WorkflowOptions; definitions: WorkflowDefinition[]; onClose: () => void }) {
   const queryClient = useQueryClient();
   const now = new Date(); const tomorrow = new Date(now.getTime() + 86_400_000);
-  const [form, setForm] = useState({ delegateId: '', moduleKey: '', definitionId: '', startAt: now.toISOString().slice(0, 16), endAt: tomorrow.toISOString().slice(0, 16), reason: '' });
+  const [form, setForm] = useState({ delegateId: '', moduleKey: '', definitionId: '', startAt: toBangkokDateTimeInput(now), endAt: toBangkokDateTimeInput(tomorrow), reason: '' });
   const [error, setError] = useState<string | null>(null);
-  const mutation = useMutation({ mutationFn: () => apiFetch('/api/v1/workflows/delegations', { method: 'POST', body: JSON.stringify({ ...form, startAt: new Date(form.startAt).toISOString(), endAt: new Date(form.endAt).toISOString() }) }), onSuccess: () => { void queryClient.invalidateQueries({ queryKey: ['workflows'] }); onClose(); }, onError: (reason) => setError(errorText(reason, 'ตั้งผู้อนุมัติแทนไม่สำเร็จ')) });
+  const mutation = useMutation({ mutationFn: () => apiFetch('/api/v1/workflows/delegations', { method: 'POST', body: JSON.stringify({ ...form, startAt: bangkokDateTimeInputToIso(form.startAt), endAt: bangkokDateTimeInputToIso(form.endAt) }) }), onSuccess: () => { void queryClient.invalidateQueries({ queryKey: ['workflows'] }); onClose(); }, onError: (reason) => setError(errorText(reason, 'ตั้งผู้อนุมัติแทนไม่สำเร็จ')) });
   return <Card data-testid="workflow-delegation-form" className="border-primary-200"><CardHeader className="flex justify-between"><span>ตั้งผู้อนุมัติแทน</span><button type="button" onClick={onClose}><X className="h-4 w-4" /></button></CardHeader><CardBody><form data-ui="form-grid" className="grid gap-3 md:grid-cols-2 lg:grid-cols-4" onSubmit={(event) => { event.preventDefault(); setError(null); mutation.mutate(); }}>
     <label className="text-xs font-semibold md:col-span-2">ผู้รับงานแทน<select required value={form.delegateId} onChange={(event) => setForm({ ...form, delegateId: event.target.value })} className={fieldClass}><option value="">— เลือกผู้รับแทน —</option>{options.users.map((item) => <option key={item.id} value={item.id}>{item.full_name} — {item.email}</option>)}</select></label>
     <label className="text-xs font-semibold">Module (ว่าง = ทั้งหมด)<input value={form.moduleKey} onChange={(event) => setForm({ ...form, moduleKey: event.target.value.toLowerCase() })} className={fieldClass} /></label>
     <label className="text-xs font-semibold">จำกัดแบบ Workflow<select value={form.definitionId} onChange={(event) => setForm({ ...form, definitionId: event.target.value })} className={fieldClass}><option value="">— ทุกแบบ —</option>{definitions.map((item) => <option key={item.id} value={item.id}>{item.workflow_code}</option>)}</select></label>
-    <label className="text-xs font-semibold">เริ่ม<input required type="datetime-local" value={form.startAt} onChange={(event) => setForm({ ...form, startAt: event.target.value })} className={fieldClass} /></label>
-    <label className="text-xs font-semibold">สิ้นสุด<input required type="datetime-local" value={form.endAt} onChange={(event) => setForm({ ...form, endAt: event.target.value })} className={fieldClass} /></label>
+    <label className="text-xs font-semibold">เริ่ม (เวลาไทย)<input required type="datetime-local" value={form.startAt} onChange={(event) => setForm({ ...form, startAt: event.target.value })} className={fieldClass} /></label>
+    <label className="text-xs font-semibold">สิ้นสุด (เวลาไทย)<input required type="datetime-local" value={form.endAt} onChange={(event) => setForm({ ...form, endAt: event.target.value })} className={fieldClass} /></label>
     <label className="text-xs font-semibold md:col-span-2">เหตุผล<input required maxLength={500} value={form.reason} onChange={(event) => setForm({ ...form, reason: event.target.value })} className={fieldClass} /></label>
     {error && <p className="text-sm text-red-600 md:col-span-2 lg:col-span-4">{error}</p>}<div className="md:col-span-2 lg:col-span-4"><Button type="submit" size="sm" isLoading={mutation.isPending} disabled={!form.delegateId || !form.reason} data-testid="workflow-delegation-submit"><Send className="h-4 w-4" />บันทึกการมอบหมาย</Button></div>
   </form></CardBody></Card>;

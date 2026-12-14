@@ -224,6 +224,13 @@ export interface UserOption {
   status: 'active' | 'inactive';
 }
 
+export interface ApprovalGroupUserOption {
+  id: string;
+  full_name: string;
+  username: string | null;
+  employee_code: string | null;
+}
+
 export interface RolePermissionChange {
   permission_id: string;
   permission_key: string;
@@ -379,6 +386,16 @@ export interface EmployeeLifecycleEvent {
   result_detail: Record<string, unknown>;
   created_at: string;
   completed_at: string | null;
+  execution_error?: string | null;
+  execution_applied_at?: string | null;
+  command_payload?: Record<string, unknown> | null;
+}
+
+export interface EmployeeLifecycleResult {
+  event: EmployeeLifecycleEvent;
+  actions: EmployeeLifecycleAction[];
+  scheduled: boolean;
+  warning?: string;
 }
 
 export interface EmployeeLifecycleAction {

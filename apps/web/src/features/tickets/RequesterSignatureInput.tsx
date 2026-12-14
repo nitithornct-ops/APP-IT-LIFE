@@ -82,14 +82,14 @@ export function RequesterSignatureInput({
   };
 
   return (
-    <div className="rounded-xl border border-slate-200 bg-slate-50/70 p-3 dark:border-slate-700 dark:bg-slate-900/50">
+    <div className="rounded-xl border border-hairline bg-surface-header/70 p-3 dark:border-hairline dark:bg-surface-page/50">
       <div className="mb-2 flex flex-wrap items-center justify-between gap-2">
         <div>
-          <p className="flex items-center gap-2 text-sm font-semibold text-slate-700 dark:text-slate-200">
+          <p className="flex items-center gap-2 text-sm font-semibold text-ink dark:text-ink">
             <FileSignature className="h-4 w-4 text-primary-600" aria-hidden="true" />
             {title}
           </p>
-          <p className="mt-0.5 text-xs text-slate-500">{description}</p>
+          <p className="mt-0.5 text-xs text-ink-secondary">{description}</p>
         </div>
         <Button
           type="button"
@@ -107,7 +107,7 @@ export function RequesterSignatureInput({
         width={SIGNATURE_WIDTH}
         height={SIGNATURE_HEIGHT}
         aria-label={`พื้นที่เขียนลายเซ็น${inputLabel}`}
-        className="h-36 w-full touch-none rounded-lg border border-dashed border-slate-300 bg-white dark:border-slate-600"
+        className="h-36 w-full touch-none rounded-lg border border-dashed border-hairline-control bg-surface dark:border-hairline-control"
         onPointerDown={startDrawing}
         onPointerMove={draw}
         onPointerUp={finishDrawing}
@@ -130,7 +130,7 @@ export function RequesterSignatureInput({
         <Button type="button" size="sm" variant="outline" disabled={disabled} onClick={() => fileInputRef.current?.click()}>
           <Upload className="h-4 w-4" aria-hidden="true" /> อัปโหลด PNG
         </Button>
-        <span className="text-xs text-slate-400">ขนาดไม่เกิน 2 MB</span>
+        <span className="text-xs text-ink-muted">ขนาดไม่เกิน 2 MB</span>
       </div>
     </div>
   );

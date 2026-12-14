@@ -52,8 +52,25 @@ export interface DashboardDueItem {
   status: string;
   dueAt: string;
   daysRemaining: number;
+  /** An elapsed timestamp can be overdue within the same Bangkok calendar day. */
+  isOverdue?: boolean;
   tone: DashboardTone;
   path: string;
+  actionLabel?: string;
+}
+
+export interface DashboardUrgentItem {
+  id: string;
+  source: string;
+  title: string;
+  status: string;
+  dueAt: string | null;
+  daysRemaining: number | null;
+  isOverdue?: boolean;
+  tone: DashboardTone;
+  path: string;
+  reason: string;
+  actionLabel?: string;
 }
 
 export interface DashboardBreakdown {
@@ -95,6 +112,7 @@ export interface DashboardSummary {
   decisions?: DashboardDecision[];
   trend?: DashboardTrend;
   alertCount: number;
+  urgentItems?: DashboardUrgentItem[];
   leadDays: number;
   generatedAt: string;
 }
@@ -109,6 +127,7 @@ export interface MyWorkItem {
   status: string;
   priority: string | null;
   dueAt: string | null;
+  dueDateOnly?: boolean;
   slaPaused?: boolean;
   riskScore: number | null;
   slaState: 'overdue' | 'due_soon' | 'on_track' | 'paused' | 'none';
@@ -127,6 +146,7 @@ export interface MyWorkQueueItem {
   status: string;
   priority: string | null;
   dueAt: string | null;
+  dueDateOnly?: boolean;
   riskScore: number | null;
   path: string;
 }
@@ -134,18 +154,22 @@ export interface MyWorkQueueItem {
 export interface MyWorkSavedView {
   id: string;
   name: string;
-  scope: 'all' | 'approval' | 'assigned' | 'personal' | 'overdue';
+  scope: 'all' | 'approval' | 'assigned' | 'personal' | 'overdue' | 'today';
   sourceKind: string | null;
   sortBy: 'risk_sla_due' | 'due_date';
   updatedAt: string;
 }
 
 export interface MyWorkResponse {
+  pagination?: { page: number; pageSize: number; total: number; teamPage: number; teamPageSize: number; snoozedPage: number; snoozedPageSize: number };
+  sourceOptions?: string[];
+  todayItems?: MyWorkItem[];
+  delegatedItems?: MyWorkItem[];
   items: MyWorkItem[];
-  snoozedItems: Array<{ id: string; kind: MyWorkItem['kind']; title: string; snoozedUntil: string | null }>;
+  snoozedItems: Array<{ id: string; kind: MyWorkItem['kind']; title: string; snoozedUntil: string | null; isOverdue?: boolean }>;
   teamQueue: MyWorkQueueItem[];
   savedViews: MyWorkSavedView[];
-  summary: { total: number; overdue: number; approvals: number; assigned: number; snoozed: number; teamQueue: number };
+  summary: { total: number; overdue: number; approvals: number; assigned: number; snoozed: number; teamQueue: number; overdueSnoozed?: number; today?: number };
   generatedAt: string;
 }
 

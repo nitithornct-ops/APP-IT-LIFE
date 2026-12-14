@@ -68,7 +68,7 @@ export function ResetPasswordPage() {
         <div className="public-auth-panel flex w-full max-w-sm flex-col items-center gap-3 p-6 text-center">
           <PublicBrand className="self-start" />
           <AlertTriangle className="h-8 w-8 text-red-600" aria-hidden="true" />
-          <p className="text-sm text-slate-700 dark:text-slate-200">
+          <p className="text-sm text-ink dark:text-ink">
             ลิงก์นี้ไม่ถูกต้องหรือหมดอายุแล้ว กรุณาขอลิงก์ตั้งรหัสผ่านใหม่อีกครั้ง
           </p>
         </div>
@@ -82,7 +82,7 @@ export function ResetPasswordPage() {
         <div className="public-auth-panel flex w-full max-w-sm flex-col items-center gap-3 p-6 text-center">
           <PublicBrand className="self-start" />
           <CheckCircle2 className="h-8 w-8 text-emerald-600" aria-hidden="true" />
-          <p className="text-sm text-slate-700 dark:text-slate-200">ตั้งรหัสผ่านใหม่สำเร็จ กำลังพาไปหน้าหลัก...</p>
+          <p className="text-sm text-ink dark:text-ink">ตั้งรหัสผ่านใหม่สำเร็จ กำลังพาไปหน้าหลัก...</p>
         </div>
       </main>
     );
@@ -92,11 +92,11 @@ export function ResetPasswordPage() {
     <main className="life-public public-auth-page flex min-h-screen items-center justify-center p-6">
       <div className="public-auth-panel w-full max-w-sm p-6">
         <PublicBrand className="mb-6" />
-        <h1 className="mb-6 font-display text-2xl font-semibold text-slate-800 dark:text-slate-100">ตั้งรหัสผ่านใหม่</h1>
+        <h1 className="mb-6 font-display text-2xl font-semibold text-ink dark:text-ink">ตั้งรหัสผ่านใหม่</h1>
 
         <form onSubmit={handleSubmit(onSubmit)} className="flex flex-col gap-4" noValidate>
           <div>
-            <label htmlFor="password" className="mb-1 block text-sm font-medium text-slate-700 dark:text-slate-300">
+            <label htmlFor="password" className="mb-1 block text-sm font-medium text-ink dark:text-ink-muted">
               รหัสผ่านใหม่
             </label>
             <input
@@ -110,7 +110,7 @@ export function ResetPasswordPage() {
           </div>
 
           <div>
-            <label htmlFor="confirmPassword" className="mb-1 block text-sm font-medium text-slate-700 dark:text-slate-300">
+            <label htmlFor="confirmPassword" className="mb-1 block text-sm font-medium text-ink dark:text-ink-muted">
               ยืนยันรหัสผ่านใหม่
             </label>
             <input

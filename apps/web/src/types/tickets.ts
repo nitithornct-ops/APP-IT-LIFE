@@ -219,7 +219,7 @@ export interface TicketFormDocument {
     updatedAt: string;
   };
   issueForm: { id: string; formNo: string; status: string } | null;
-  pageSettings: { size?: 'A4' | 'Letter'; orientation?: 'portrait' | 'landscape'; marginMm?: number };
+  pageSettings: import('./forms').FormPageSettings;
   contentHtml: string;
   checkmarks: number[];
   textValues: Record<string, string>;

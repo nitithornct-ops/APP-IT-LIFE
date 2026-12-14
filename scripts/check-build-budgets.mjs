@@ -12,6 +12,10 @@ export const DEFAULT_BUILD_BUDGETS = Object.freeze({
   webLargestLazyJsGzip: 210 * KIB,
   webLargestAssetRaw: 1.35 * MIB,
   apiWorkerGzip: 1.5 * MIB,
+  // Optional editor/generator packs have explicit limits; the entry and every
+  // ordinary lazy app chunk retain the original budgets.
+  webPdfDesignerJsGzip: 1.5 * MIB,
+  webPdfEngineJsGzip: 700 * KIB,
 });
 
 function positiveNumber(value, fallback) {
@@ -26,6 +30,8 @@ export function configuredBuildBudgets(env = process.env) {
     webLargestLazyJsGzip: positiveNumber(env.BUDGET_WEB_LAZY_JS_GZIP, DEFAULT_BUILD_BUDGETS.webLargestLazyJsGzip),
     webLargestAssetRaw: positiveNumber(env.BUDGET_WEB_LARGEST_ASSET_RAW, DEFAULT_BUILD_BUDGETS.webLargestAssetRaw),
     apiWorkerGzip: positiveNumber(env.BUDGET_API_WORKER_GZIP, DEFAULT_BUILD_BUDGETS.apiWorkerGzip),
+    webPdfDesignerJsGzip: DEFAULT_BUILD_BUDGETS.webPdfDesignerJsGzip,
+    webPdfEngineJsGzip: DEFAULT_BUILD_BUDGETS.webPdfEngineJsGzip,
   };
 }
 
@@ -52,7 +58,12 @@ export function extractEntryAssets(html) {
 }
 
 export function isLazyJsBudgetCandidate(name, entryJsName) {
-  return /\.(?:js|mjs)$/.test(name) && name !== entryJsName && !name.includes('.worker.');
+  return /\.(?:js|mjs)$/.test(name) && name !== entryJsName && !/[.-]worker[.-]/.test(name)
+    && !/^pdf-(designer|engine)-/.test(name);
+}
+
+export function isRawAssetBudgetCandidate(name) {
+  return !/\.(?:js|mjs)$/.test(name) || /[.-]worker[.-]/.test(name);
 }
 
 async function gzipBytes(path) {
@@ -73,7 +84,11 @@ async function collectMeasurements(root = process.cwd()) {
   const entryJsName = entryJs[0].split('/').at(-1);
   const lazyJsNames = assetNames.filter((name) => isLazyJsBudgetCandidate(name, entryJsName));
   const lazyGzipSizes = await Promise.all(lazyJsNames.map((name) => gzipBytes(resolve(assetsDir, name))));
-  const rawSizes = await Promise.all(assetNames.map(async (name) => (await stat(resolve(assetsDir, name))).size));
+  const rawSizes = await Promise.all(assetNames.filter(isRawAssetBudgetCandidate).map(async (name) => (await stat(resolve(assetsDir, name))).size));
+  const packSize = async (prefix) => {
+    const names = assetNames.filter((name) => name.startsWith(prefix) && /\.js$/.test(name));
+    return (await Promise.all(names.map((name) => gzipBytes(resolve(assetsDir, name))))).reduce((sum, size) => sum + size, 0);
+  };
 
   return {
     webEntryJsGzip: await gzipBytes(resolve(webDist, entryJs[0])),
@@ -81,6 +96,8 @@ async function collectMeasurements(root = process.cwd()) {
     webLargestLazyJsGzip: Math.max(0, ...lazyGzipSizes),
     webLargestAssetRaw: Math.max(0, ...rawSizes),
     apiWorkerGzip: await gzipBytes(apiWorker),
+    webPdfDesignerJsGzip: await packSize('pdf-designer-'),
+    webPdfEngineJsGzip: await packSize('pdf-engine-'),
   };
 }
 

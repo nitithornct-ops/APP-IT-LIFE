@@ -1,7 +1,7 @@
 import type { TicketRatingDetails } from '@itlife/shared';
 import { AlertTriangle, Loader2, ShieldAlert, X } from 'lucide-react';
 import { useCallback, useEffect, useMemo, useState } from 'react';
-import { useSearchParams } from 'react-router-dom';
+import { useNavigate, useSearchParams } from 'react-router-dom';
 import { LineProfileNameForm } from '../components/LineProfileNameForm';
 import { PublicBrand } from '../components/PublicBrand';
 import { LineHomeTab } from '../features/linePortal/LineHomeTab';
@@ -12,6 +12,7 @@ import { LineNotificationsTab } from '../features/linePortal/LineNotificationsTa
 import { LinePortalNav } from '../features/linePortal/LinePortalChrome';
 import { LineProfileTab } from '../features/linePortal/LineProfileTab';
 import { LineTicketDetail } from '../features/linePortal/LineTicketDetail';
+import { supabase } from '../lib/supabase';
 import type {
   LineBootstrap, LineNotification, LinePortalTab, LineTicketCategory, LineTicketDetail as LineTicketDetailData, LineTicketSummary,
 } from '../features/linePortal/types';
@@ -35,6 +36,7 @@ function readStoredReadAt(): string | null {
 }
 
 export function LinePortalPage() {
+  const navigate = useNavigate();
   const [params] = useSearchParams();
   const [bootstrap, setBootstrap] = useState<LineBootstrap | null>(null);
   const [loading, setLoading] = useState(true);
@@ -50,7 +52,9 @@ export function LinePortalPage() {
   const [detail, setDetail] = useState<LineTicketDetailData | null>(null);
   const [detailLoading, setDetailLoading] = useState(false);
   /** ผลลัพธ์ที่ต้องบอกผู้ใช้ต่อหลังเปลี่ยนจอ เช่น แนบไฟล์ไม่สำเร็จหลังส่ง Ticket แล้ว */
-  const [notice, setNotice] = useState<string | null>(null);
+  const [notice, setNotice] = useState<string | null>(() => params.get('login') === 'existing'
+    ? 'LINE นี้เชื่อมไว้เพื่อรับแจ้งเตือน หากต้องการเข้าสู่ระบบหลักด้วย LINE ให้เข้าสู่บัญชีเดิมแล้วเปิดใช้จากหน้าโปรไฟล์'
+    : null);
 
   const [lastReadAt, setLastReadAt] = useState<string | null>(readStoredReadAt);
   // cutoff ที่ใช้ระบายสีรายการ ถูกตรึงตอนเปิดแท็บ เพื่อให้ผู้ใช้ยังเห็นว่ารายการไหนเพิ่งเข้ามา
@@ -95,6 +99,24 @@ export function LinePortalPage() {
     const callbackError = params.get('error');
     if (callbackError) setError(callbackError);
   }, [loadBootstrap, params]);
+
+  useEffect(() => {
+    if (loading || bootstrap?.authenticated) return;
+    const search = new URLSearchParams();
+    const mode = params.get('mode');
+    if (mode === 'status' || mode === 'kb') search.set('mode', mode);
+    const message = error || params.get('error') || (!bootstrap?.configured ? bootstrap?.message : null);
+    if (message) search.set('error', message);
+    const query = search.toString();
+    navigate(`/login${query ? `?${query}` : ''}`, { replace: true });
+  }, [bootstrap, error, loading, navigate, params]);
+
+  useEffect(() => {
+    if (loading || !bootstrap?.authenticated || !profile || profile.linkStatus === 'Suspended'
+      || profile.fullName.trim() || profile.linkedToSystemAccount) return;
+    const mode = params.get('mode');
+    navigate(`/line/register${mode === 'status' || mode === 'kb' ? `?mode=${mode}` : ''}`, { replace: true });
+  }, [bootstrap, loading, navigate, params, profile]);
 
   useEffect(() => {
     if (!usable) return;
@@ -167,17 +189,6 @@ export function LinePortalPage() {
     await refreshDetail(detail.ticket.id);
   }
 
-  async function startLogin() {
-    const mode = params.get('mode');
-    const returnMode = mode === 'status' || mode === 'kb' ? mode : 'report';
-    try {
-      const { url } = await lineApiFetch<{ url: string }>(`/api/v1/line/login-url?returnMode=${returnMode}`);
-      window.location.href = url;
-    } catch (loginError) {
-      setError(loginError instanceof ApiError ? loginError.message : 'เริ่ม LINE Login ไม่สำเร็จ');
-    }
-  }
-
   async function logout() {
     try {
       await lineApiFetch('/api/v1/line/logout', { method: 'POST' });
@@ -185,14 +196,11 @@ export function LinePortalPage() {
       /* เพิกถอน session ฝั่งเซิร์ฟเวอร์แบบ best-effort — ยังไงก็ต้องล้าง token ที่เครื่อง */
     }
     clearLineSessionToken();
-    setBootstrap(null);
-    setTickets(null);
-    setNotifications([]);
-    setDetail(null);
-    setView({ kind: 'tabs' });
-    setTab('home');
-    setLoading(true);
-    void loadBootstrap();
+    if (profile?.systemUserId) {
+      const { data: { session } } = await supabase.auth.getSession();
+      if (session?.user.id === profile.systemUserId) await supabase.auth.signOut();
+    }
+    navigate('/login', { replace: true });
   }
 
   return (
@@ -207,12 +215,12 @@ export function LinePortalPage() {
             </button>
           </div>
         )}
-        {loading ? (
+        {loading || !bootstrap?.authenticated ? (
           <div className="flex flex-1 items-center justify-center">
-            <Loader2 className="h-6 w-6 animate-spin text-slate-400" aria-hidden="true" />
+            <Loader2 className="h-6 w-6 animate-spin text-ink-muted" aria-hidden="true" />
           </div>
         ) : !usable ? (
-          <LineGateScreen bootstrap={bootstrap} error={error} onLogin={() => void startLogin()} onNameSaved={(fullName) => {
+          <LineGateScreen bootstrap={bootstrap} error={error} onLogout={() => void logout()} onNameSaved={(fullName) => {
             setBootstrap((current) => current?.profile ? { ...current, profile: { ...current.profile, fullName } } : current);
           }} />
         ) : view.kind === 'new' ? (
@@ -226,7 +234,7 @@ export function LinePortalPage() {
         ) : view.kind === 'detail' ? (
           detailLoading || !detail ? (
             <div className="flex flex-1 items-center justify-center">
-              <Loader2 className="h-6 w-6 animate-spin text-slate-400" aria-hidden="true" />
+              <Loader2 className="h-6 w-6 animate-spin text-ink-muted" aria-hidden="true" />
             </div>
           ) : (
             <LineTicketDetail
@@ -242,7 +250,7 @@ export function LinePortalPage() {
           <LineKnowledgeTab />
         ) : tickets === null ? (
           <div className="flex flex-1 items-center justify-center">
-            <Loader2 className="h-6 w-6 animate-spin text-slate-400" aria-hidden="true" />
+            <Loader2 className="h-6 w-6 animate-spin text-ink-muted" aria-hidden="true" />
           </div>
         ) : tab === 'home' ? (
           <LineHomeTab
@@ -284,11 +292,11 @@ export function LinePortalPage() {
   );
 }
 
-/** จอก่อนเข้าใช้งาน — ยังไม่ตั้งค่า LINE, ยังไม่ล็อกอิน, ถูกระงับ หรือยังไม่ได้กรอกชื่อจริง */
-function LineGateScreen({ bootstrap, error, onLogin, onNameSaved }: {
+/** จอจัดการบัญชี LINE หลังยืนยันตัวตน เมื่อยังเข้าใช้งานไม่ได้ */
+function LineGateScreen({ bootstrap, error, onLogout, onNameSaved }: {
   bootstrap: LineBootstrap | null;
   error: string | null;
-  onLogin: () => void;
+  onLogout: () => void;
   onNameSaved: (fullName: string) => void;
 }) {
   const profile = bootstrap?.profile ?? null;
@@ -313,25 +321,22 @@ function LineGateScreen({ bootstrap, error, onLogin, onNameSaved }: {
 
         {!bootstrap?.configured ? (
           <div className="public-sheet flex flex-col items-center gap-2 p-5 text-center">
-            <ShieldAlert className="h-5 w-5 text-slate-400" aria-hidden="true" />
-            <p className="text-sm text-slate-500 dark:text-slate-400">
+            <ShieldAlert className="h-5 w-5 text-ink-muted" aria-hidden="true" />
+            <p className="text-sm text-ink-secondary dark:text-ink-muted">
               {bootstrap?.message || 'ระบบ LINE Login ยังไม่พร้อมใช้งาน กรุณาติดต่อส่วนงาน IT'}
             </p>
           </div>
         ) : profile?.linkStatus === 'Suspended' ? (
           <div className="public-sheet p-5 text-center">
             <p className="text-sm text-danger-700 dark:text-danger-600">บัญชี LINE นี้ถูกระงับ กรุณาติดต่อส่วนงาน IT</p>
+            <button type="button" onClick={onLogout} className="public-link mt-3 text-sm">ออกจากระบบ</button>
           </div>
         ) : needsName ? (
           <LineProfileNameForm onSaved={onNameSaved} />
         ) : (
-          <div className="public-sheet p-5">
-            <p className="mb-4 text-center text-sm text-slate-600 dark:text-slate-300">
-              เข้าสู่ระบบด้วยบัญชี LINE เพื่อแจ้งซ่อมและติดตามสถานะได้ทันที
-            </p>
-            <button type="button" onClick={onLogin} className="public-line-button flex w-full items-center justify-center gap-2 px-4 py-2.5 text-sm font-semibold">
-              เข้าสู่ระบบด้วย LINE
-            </button>
+          <div className="public-sheet p-5 text-center">
+            <p className="text-sm text-ink-secondary dark:text-ink-muted">ไม่พบข้อมูลบัญชี LINE กรุณาเข้าสู่ระบบอีกครั้ง</p>
+            <button type="button" onClick={onLogout} className="public-link mt-3 text-sm">ออกจากระบบ</button>
           </div>
         )}
 

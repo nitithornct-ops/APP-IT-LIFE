@@ -10,6 +10,7 @@ export interface LinePortalProfile {
   friendStatus: string;
   linkedToSystemAccount: boolean;
   employeeCode: string | null;
+  systemUserId?: string | null;
 }
 
 export interface LineBootstrap {

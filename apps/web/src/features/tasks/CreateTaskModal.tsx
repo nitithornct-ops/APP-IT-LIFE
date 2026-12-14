@@ -1,7 +1,7 @@
 import { zodResolver } from '@hookform/resolvers/zod';
 import { useMutation, useQueryClient } from '@tanstack/react-query';
 import { Plus, X } from 'lucide-react';
-import { useState } from 'react';
+import { useRef, useState } from 'react';
 import { useForm } from 'react-hook-form';
 import { z } from 'zod';
 import { Button } from '../../components/ui/Button';
@@ -64,8 +64,8 @@ const REMINDER_OPTIONS: { value: ReminderPreset; label: string; minutes: number 
   { value: 'before_1d', label: 'ก่อน 1 วัน', minutes: 1440 },
 ];
 
-const fieldClass = 'mt-1 w-full rounded-[7px] border border-hairline-control bg-white px-3 py-2 text-sm text-slate-800 dark:border-white/[.12] dark:bg-white/[.035] dark:text-slate-100';
-const labelClass = 'block text-xs font-semibold text-slate-600 dark:text-slate-300';
+const fieldClass = 'mt-1 w-full rounded-[7px] border border-hairline-control bg-surface px-3 py-2 text-sm text-ink dark:border-white/[.12] dark:bg-white/[.035] dark:text-ink';
+const labelClass = 'block text-xs font-semibold text-ink-secondary dark:text-ink-muted';
 
 function reminderIso(values: CreateTaskForm) {
   const option = REMINDER_OPTIONS.find((item) => item.value === values.reminderPreset);
@@ -79,6 +79,8 @@ export function CreateTaskModal({ initialDueDate, onClose, onCreated }: { initia
   const [subtasks, setSubtasks] = useState<string[]>([]);
   const [subtaskInput, setSubtaskInput] = useState('');
   const [serverError, setServerError] = useState<string | null>(null);
+  const submission = useRef<{ payload: string; requestId: string } | null>(null);
+  const submitting = useRef(false);
   const {
     register,
     handleSubmit,
@@ -114,29 +116,20 @@ export function CreateTaskModal({ initialDueDate, onClose, onCreated }: { initia
   const mutation = useMutation({
     mutationFn: async ({ values, status }: { values: CreateTaskForm; status: TaskStatus }) => {
       const { reminderPreset, ...payload } = values;
-      void reminderPreset;
-      const created = await apiFetch<{ id: string }>('/api/v1/tasks', {
-        method: 'POST',
-        body: JSON.stringify({ ...payload, status }),
-      }, { silent: true });
-
-      const childRequests = subtasks
-        .map((title) => title.trim())
-        .filter(Boolean)
-        .map((title) => apiFetch(`/api/v1/tasks/${created.id}/subtasks`, {
-          method: 'POST',
-          body: JSON.stringify({ title }),
-        }, { silent: true }));
-
       const remindAt = reminderIso(values);
-      if (remindAt) {
-        childRequests.push(apiFetch(`/api/v1/tasks/${created.id}/reminder`, {
-          method: 'PUT',
-          body: JSON.stringify({ remindAt, preset: values.reminderPreset }),
-        }, { silent: true }));
+      const completePayload = {
+        ...payload, status,
+        checklist: subtasks.map((title) => title.trim()).filter(Boolean),
+        reminder: remindAt ? { remindAt, preset: reminderPreset } : null,
+      };
+      const serialized = JSON.stringify(completePayload);
+      if (submission.current?.payload !== serialized) {
+        submission.current = { payload: serialized, requestId: crypto.randomUUID() };
       }
-      await Promise.all(childRequests);
-      return created;
+      return apiFetch<{ id: string }>('/api/v1/tasks', {
+        method: 'POST',
+        body: JSON.stringify({ ...completePayload, requestId: submission.current.requestId }),
+      }, { silent: true });
     },
     onSuccess: () => {
       setServerError(null);
@@ -145,12 +138,17 @@ export function CreateTaskModal({ initialDueDate, onClose, onCreated }: { initia
       onCreated();
     },
     onError: (error) => setServerError(error instanceof ApiError ? error.message : 'สร้างงานไม่สำเร็จ กรุณาลองใหม่อีกครั้ง'),
+    onSettled: () => { submitting.current = false; },
   });
 
-  const submit = (status: TaskStatus) => handleSubmit((values) => mutation.mutate({ values, status }))();
+  const submit = (status: TaskStatus) => handleSubmit((values) => {
+    if (submitting.current) return;
+    submitting.current = true;
+    mutation.mutate({ values, status });
+  })();
   const addSubtask = () => {
     const title = subtaskInput.trim();
-    if (!title) return;
+    if (!title || title.length > 300 || subtasks.length >= 50) return;
     setSubtasks((current) => [...current, title]);
     setSubtaskInput('');
   };
@@ -165,11 +163,12 @@ export function CreateTaskModal({ initialDueDate, onClose, onCreated }: { initia
       testId="task-create-modal"
       footer={<>
         <Button type="button" variant="outline" disabled={mutation.isPending} onClick={onClose}>ยกเลิก</Button>
-        <Button type="button" variant="outline" isLoading={mutation.isPending && mutation.variables?.status === 'ต้องทำ'} onClick={() => void submit('ต้องทำ')} data-testid="task-create-draft">บันทึกร่าง</Button>
-        <Button type="button" isLoading={mutation.isPending && mutation.variables?.status === 'กำลังทำ'} onClick={() => void submit('กำลังทำ')} data-testid="task-create-start">บันทึกและเริ่มงาน</Button>
+        <Button type="button" variant="outline" disabled={mutation.isPending} isLoading={mutation.isPending && mutation.variables?.status === 'ต้องทำ'} onClick={() => void submit('ต้องทำ')} data-testid="task-create-draft">บันทึกร่าง</Button>
+        <Button type="button" disabled={mutation.isPending} isLoading={mutation.isPending && mutation.variables?.status === 'กำลังทำ'} onClick={() => void submit('กำลังทำ')} data-testid="task-create-start">บันทึกและเริ่มงาน</Button>
       </>}
     >
-      <form data-ui="form-grid" className="grid gap-4 sm:grid-cols-2" noValidate onSubmit={(event) => event.preventDefault()}>
+      <form noValidate onSubmit={(event) => event.preventDefault()}>
+      <fieldset disabled={mutation.isPending} data-ui="form-grid" className="grid min-w-0 gap-4 sm:grid-cols-2">
         <label className={`${labelClass} sm:col-span-2`}>ชื่องาน <span className="text-red-600">*</span>
           <input autoFocus aria-label="ชื่องาน" {...register('title')} className={fieldClass} placeholder="ระบุชื่องานที่ต้องดำเนินการ" />
           {errors.title && <span className="mt-1 block text-xs font-normal text-red-600">{errors.title.message}</span>}
@@ -189,7 +188,7 @@ export function CreateTaskModal({ initialDueDate, onClose, onCreated }: { initia
         <fieldset className="sm:col-span-2">
           <legend className={labelClass}>ความสำคัญ</legend>
           <div className="mt-1 grid grid-cols-4 overflow-hidden rounded-[7px] border border-hairline-control dark:border-white/[.12]">
-            {TASK_PRIORITIES.map((item) => <button key={item} type="button" aria-pressed={priority === item} onClick={() => setValue('priority', item, { shouldDirty: true })} className={cn('min-h-10 border-r border-hairline-control px-2 text-xs font-semibold last:border-r-0 dark:border-white/[.12]', priority === item ? 'bg-primary-700 text-white' : 'bg-white text-slate-600 hover:bg-primary-50 dark:bg-white/[.035] dark:text-slate-300')}>{item}</button>)}
+            {TASK_PRIORITIES.map((item) => <button key={item} type="button" aria-pressed={priority === item} onClick={() => setValue('priority', item, { shouldDirty: true })} className={cn('min-h-10 border-r border-hairline-control px-2 text-xs font-semibold last:border-r-0 dark:border-white/[.12]', priority === item ? 'bg-primary-700 text-white' : 'bg-surface text-ink-secondary hover:bg-primary-50 dark:bg-white/[.035] dark:text-ink-muted')}>{item}</button>)}
           </div>
         </fieldset>
 
@@ -236,10 +235,10 @@ export function CreateTaskModal({ initialDueDate, onClose, onCreated }: { initia
 
         <section className="sm:col-span-2" aria-label="งานย่อย">
           <h3 className={labelClass}>งานย่อย</h3>
-          {subtasks.length > 0 && <ul className="mt-2 divide-y divide-hairline-row rounded-[7px] border border-hairline dark:divide-white/[.07] dark:border-white/[.1]">{subtasks.map((title, index) => <li key={`${title}-${index}`} className="flex min-h-10 items-center gap-2 px-3 text-sm text-slate-700 dark:text-slate-200"><span className="h-3.5 w-3.5 rounded-sm border border-slate-300 dark:border-slate-600" /><span className="min-w-0 flex-1">{title}</span><button type="button" onClick={() => setSubtasks((current) => current.filter((_, itemIndex) => itemIndex !== index))} className="grid h-8 w-8 place-items-center text-slate-400 hover:text-red-600" aria-label={`ลบงานย่อย ${title}`}><X className="h-4 w-4" /></button></li>)}</ul>}
+          {subtasks.length > 0 && <ul className="mt-2 divide-y divide-hairline-row rounded-[7px] border border-hairline dark:divide-white/[.07] dark:border-white/[.1]">{subtasks.map((title, index) => <li key={`${title}-${index}`} className="flex min-h-10 items-center gap-2 px-3 text-sm text-ink dark:text-ink"><span className="h-3.5 w-3.5 rounded-sm border border-hairline-control dark:border-hairline-control" /><span className="min-w-0 flex-1">{title}</span><button type="button" onClick={() => setSubtasks((current) => current.filter((_, itemIndex) => itemIndex !== index))} className="grid h-8 w-8 place-items-center text-ink-muted hover:text-red-600" aria-label={`ลบงานย่อย ${title}`}><X className="h-4 w-4" /></button></li>)}</ul>}
           <div className="mt-2 flex gap-2">
-            <input aria-label="เพิ่มงานย่อย" value={subtaskInput} onChange={(event) => setSubtaskInput(event.target.value)} onKeyDown={(event) => { if (event.key === 'Enter') { event.preventDefault(); addSubtask(); } }} className={`${fieldClass} mt-0 flex-1`} placeholder="เพิ่มงานย่อย แล้วกด Enter" />
-            <Button type="button" variant="outline" onClick={addSubtask} disabled={!subtaskInput.trim()} aria-label="เพิ่มรายการงานย่อย"><Plus className="h-4 w-4" /></Button>
+            <input aria-label="เพิ่มงานย่อย" maxLength={300} value={subtaskInput} disabled={subtasks.length >= 50} onChange={(event) => setSubtaskInput(event.target.value)} onKeyDown={(event) => { if (event.key === 'Enter') { event.preventDefault(); addSubtask(); } }} className={`${fieldClass} mt-0 flex-1`} placeholder="เพิ่มงานย่อย แล้วกด Enter" />
+            <Button type="button" variant="outline" onClick={addSubtask} disabled={!subtaskInput.trim() || subtasks.length >= 50} aria-label="เพิ่มรายการงานย่อย"><Plus className="h-4 w-4" /></Button>
           </div>
         </section>
 
@@ -252,6 +251,7 @@ export function CreateTaskModal({ initialDueDate, onClose, onCreated }: { initia
         </label>
 
         {serverError && <p role="alert" className="rounded-[7px] border border-red-200 bg-red-50 px-3 py-2 text-xs text-red-700 sm:col-span-2 dark:border-red-900 dark:bg-red-950/30 dark:text-red-300">{serverError}</p>}
+      </fieldset>
       </form>
     </FormModal>
   );

@@ -26,6 +26,7 @@ const PUBLIC_ROUTES = new Set([
   '/reset-password',
   '/health',
   '/line',
+  '/line/register',
   '/line/callback',
   '/vendor/forms',
   '/vendor/forms/:token', // legacy links only; newly generated links carry the token in a fragment

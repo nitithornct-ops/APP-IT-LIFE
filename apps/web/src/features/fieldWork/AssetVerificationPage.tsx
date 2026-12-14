@@ -14,6 +14,7 @@ import { ApiError, apiFetch, showToast } from '../../services/apiClient';
 import { useAuth } from '../../stores/authContext';
 import {
   compressEvidencePhoto, dataUrlToFile, readFieldScanQueue, removeFieldScanItem, saveFieldScanItem,
+  FIELD_SCAN_STORAGE_EVENT, isFieldScanStoragePersistent, hasLegacyFieldScanQueue,
   type FieldScanResult, type LocalFieldScanItem,
 } from './fieldScanOffline';
 import { QrScanner } from './QrScanner';
@@ -68,9 +69,10 @@ const RESULT_OPTIONS: Array<{ value: FieldScanResult; label: string; tone: 'succ
 const CAMPAIGN_STORAGE_KEY = 'itlife-field-scan-campaign';
 const defaultCampaignName = `ตรวจนับทรัพย์สินปี ${new Date().getFullYear() + 543}`;
 
-function readStoredCampaign(): FieldCampaign | null {
+function readStoredCampaign(key: string | null): FieldCampaign | null {
+  if (!key) return null;
   try {
-    const raw = localStorage.getItem(CAMPAIGN_STORAGE_KEY);
+    const raw = localStorage.getItem(key);
     if (!raw?.startsWith('{')) return null;
     return JSON.parse(raw) as FieldCampaign;
   } catch {
@@ -78,8 +80,9 @@ function readStoredCampaign(): FieldCampaign | null {
   }
 }
 
-function readStoredCampaignId(): string {
-  const stored = readStoredCampaign();
+function readStoredCampaignId(key: string | null): string {
+  if (!key) return "";
+  const stored = readStoredCampaign(key);
   if (stored) return stored.id;
   return localStorage.getItem(CAMPAIGN_STORAGE_KEY) ?? '';
 }
@@ -138,16 +141,40 @@ function employeeLabel(employee: EmployeeOption): string {
 }
 
 export function AssetVerificationPage() {
-  const { hasPermission } = useAuth();
+  const { hasPermission, session } = useAuth();
+  const ownerId = session?.user.id ?? null;
+  const campaignStorageKey = ownerId ? `${CAMPAIGN_STORAGE_KEY}:${ownerId}` : null;
   const canUpdate = hasPermission('asset.update');
   const [online, setOnline] = useState(() => typeof navigator === 'undefined' || navigator.onLine);
-  const [campaignId, setCampaignId] = useState(readStoredCampaignId);
-  const [offlineCampaign, setOfflineCampaign] = useState<FieldCampaign | null>(readStoredCampaign);
+  const [campaignId, setCampaignId] = useState(() => readStoredCampaignId(campaignStorageKey));
+  const [offlineCampaign, setOfflineCampaign] = useState<FieldCampaign | null>(() => readStoredCampaign(campaignStorageKey));
   const [items, setItems] = useState<LocalFieldScanItem[]>([]);
   const [campaignName, setCampaignName] = useState(defaultCampaignName);
   const [campaignLocation, setCampaignLocation] = useState('');
   const [scannerMessage, setScannerMessage] = useState<string | null>(null);
   const [photoError, setPhotoError] = useState<string | null>(null);
+  const [storagePersistent, setStoragePersistent] = useState(isFieldScanStoragePersistent);
+  const [legacyQueue, setLegacyQueue] = useState(false);
+  useEffect(() => {
+    setItems([]);
+    setCampaignId(readStoredCampaignId(campaignStorageKey));
+    setOfflineCampaign(readStoredCampaign(campaignStorageKey));
+  }, [campaignStorageKey]);
+  useEffect(() => { let alive = true; void hasLegacyFieldScanQueue().then((found) => { if (alive) setLegacyQueue(found); }); return () => { alive = false; }; }, []);
+
+  useEffect(() => {
+    const refreshStorage = () => setStoragePersistent(isFieldScanStoragePersistent());
+    window.addEventListener(FIELD_SCAN_STORAGE_EVENT, refreshStorage);
+    refreshStorage();
+    return () => window.removeEventListener(FIELD_SCAN_STORAGE_EVENT, refreshStorage);
+  }, []);
+
+  useEffect(() => {
+    if (!items.some((item) => item.syncState !== 'synced' || (item.photoDataUrl && !item.photoUploaded))) return;
+    const warnBeforeUnload = (event: BeforeUnloadEvent) => { event.preventDefault(); event.returnValue = ''; };
+    window.addEventListener('beforeunload', warnBeforeUnload);
+    return () => window.removeEventListener('beforeunload', warnBeforeUnload);
+  }, [items]);
 
   useEffect(() => {
     const onOnline = () => setOnline(true);
@@ -170,16 +197,16 @@ export function AssetVerificationPage() {
     if (!campaignId && campaigns[0]) {
       setCampaignId(campaigns[0].id);
       setOfflineCampaign(campaigns[0]);
-      localStorage.setItem(CAMPAIGN_STORAGE_KEY, JSON.stringify(campaigns[0]));
+      if (campaignStorageKey) localStorage.setItem(campaignStorageKey, JSON.stringify(campaigns[0]));
     }
-  }, [campaignId, campaigns]);
+  }, [campaignId, campaigns, campaignStorageKey]);
 
   useEffect(() => {
     if (!campaignId) { setItems([]); return; }
     let alive = true;
-    void readFieldScanQueue(campaignId).then((queue) => { if (alive) setItems(queue.sort((a, b) => b.scannedAt.localeCompare(a.scannedAt))); });
+    void readFieldScanQueue(campaignId, ownerId).then((queue) => { if (alive) setItems(queue.sort((a, b) => b.scannedAt.localeCompare(a.scannedAt))); });
     return () => { alive = false; };
-  }, [campaignId]);
+  }, [campaignId, ownerId]);
 
   const employeesQuery = useQuery({
     queryKey: ['field-scan', 'employees'],
@@ -196,7 +223,7 @@ export function AssetVerificationPage() {
     onSuccess: (campaign) => {
       setCampaignId(campaign.id);
       setOfflineCampaign(campaign);
-      localStorage.setItem(CAMPAIGN_STORAGE_KEY, JSON.stringify(campaign));
+      if (campaignStorageKey) localStorage.setItem(campaignStorageKey, JSON.stringify(campaign));
       setCampaignName(defaultCampaignName);
       setCampaignLocation('');
       void campaignsQuery.refetch();
@@ -259,7 +286,9 @@ export function AssetVerificationPage() {
         const saved = savedByClientRef.get(item.clientRef);
         if (!saved) return item;
         const hadPhoto = Boolean(item.photoDataUrl);
-        return { ...item, assetId: saved.assetId, serverId: saved.id, syncState: 'synced', photoUploaded: hadPhoto ? uploaded.has(item.clientRef) : item.photoUploaded };
+        const next: LocalFieldScanItem = { ...item, assetId: saved.assetId, serverId: saved.id, syncState: 'synced', photoUploaded: hadPhoto ? item.photoUploaded || uploaded.has(item.clientRef) : item.photoUploaded };
+        void saveFieldScanItem(next, ownerId);
+        return next;
       }));
       void campaignsQuery.refetch();
       showToast(photoFailures ? 'error' : 'success', photoFailures ? `ซิงก์แล้ว แต่รูปหลักฐานค้าง ${photoFailures} รายการ` : `ซิงก์ผลตรวจนับแล้ว ${response.savedCount} รายการ`);
@@ -288,7 +317,7 @@ export function AssetVerificationPage() {
     }
     const item = newLocalItem(campaignId, asset, code);
     setItems((current) => [item, ...current]);
-    void saveFieldScanItem(item);
+    void saveFieldScanItem(item, ownerId);
     setScannerMessage(`${code} เพิ่มใน Batch แล้ว — ตรวจผลและกดซิงก์เมื่อพร้อม`);
   }
 
@@ -296,14 +325,14 @@ export function AssetVerificationPage() {
     setItems((current) => current.map((item) => {
       if (item.clientRef !== clientRef) return item;
       const next = { ...item, ...patch };
-      void saveFieldScanItem(next);
+      void saveFieldScanItem(next, ownerId);
       return next;
     }));
   }
 
   function removeItem(item: LocalFieldScanItem) {
     setItems((current) => current.filter((currentItem) => currentItem.clientRef !== item.clientRef));
-    void removeFieldScanItem(item.clientRef);
+    void removeFieldScanItem(item.clientRef, ownerId);
   }
 
   async function onPhotoChange(item: LocalFieldScanItem, file: File | undefined) {
@@ -327,7 +356,7 @@ export function AssetVerificationPage() {
         title="สแกนหน้างาน"
         description="ตรวจนับ Asset แบบ Batch พร้อมยืนยันสถานที่ ผู้ถือครอง และรูปหลักฐาน — ทำงานต่อได้แม้ออฟไลน์"
         leading={<ScanLine className="h-4 w-4" aria-hidden="true" />}
-        secondaryActions={<Link to="/reports?report=asset-verification" className="inline-flex min-h-9 items-center gap-2 rounded-[7px] border border-slate-300 bg-white px-3 text-xs font-semibold text-slate-700 hover:bg-primary-50 dark:border-slate-600 dark:bg-slate-800 dark:text-slate-200"><FileBarChart2 className="h-4 w-4" />รายงาน Asset Verification</Link>}
+        secondaryActions={<Link to="/reports?report=asset-verification" className="inline-flex min-h-9 items-center gap-2 rounded-[7px] border border-hairline-control bg-surface px-3 text-xs font-semibold text-ink hover:bg-primary-50 dark:border-hairline-control dark:bg-surface dark:text-ink"><FileBarChart2 className="h-4 w-4" />รายงาน Asset Verification</Link>}
         primaryAction={<Button size="sm" onClick={() => document.getElementById('field-campaign-name')?.focus()}><ClipboardCheck className="h-4 w-4" />เริ่ม Campaign</Button>}
       />
 
@@ -336,19 +365,23 @@ export function AssetVerificationPage() {
         {hasPending && <Badge variant={online ? 'warning' : 'secondary'}>{stats.pending} รายการรอซิงก์</Badge>}
       </div>
 
+      {!storagePersistent && <p role="alert" className="rounded-xl border border-amber-300 bg-amber-50 px-4 py-3 text-sm text-amber-900 dark:border-amber-800 dark:bg-amber-950/30 dark:text-amber-200">เครื่องนี้ยังเก็บคิวถาวรไม่ได้ รายการที่ยังไม่ซิงก์อาจหายเมื่อปิดหรือรีโหลดแท็บ กรุณาเปิดหน้านี้ไว้และซิงก์ทันทีที่ออนไลน์</p>}
+
+      {legacyQueue && <p role="alert" className="rounded-xl border border-amber-300 bg-amber-50 px-4 py-3 text-sm text-amber-900 dark:border-amber-800 dark:bg-amber-950/30 dark:text-amber-200">พบคิวสแกนจากรุ่นก่อนที่ไม่ระบุเจ้าของ ระบบเก็บข้อมูลเดิมไว้และยังไม่นำมารวมกับบัญชีนี้ กรุณาให้ผู้ดูแลตรวจสอบเจ้าของก่อนย้ายคิว</p>}
+
       <Card>
-        <CardHeader className="flex flex-wrap items-center justify-between gap-3"><span className="flex items-center gap-2"><ClipboardCheck className="h-4 w-4 text-primary-600" />Campaign ตรวจนับ</span>{campaignsQuery.isFetching && <RefreshCw className="h-4 w-4 animate-spin text-slate-400" aria-label="กำลังโหลด Campaign" />}</CardHeader>
+        <CardHeader className="flex flex-wrap items-center justify-between gap-3"><span className="flex items-center gap-2"><ClipboardCheck className="h-4 w-4 text-primary-600" />Campaign ตรวจนับ</span>{campaignsQuery.isFetching && <RefreshCw className="h-4 w-4 animate-spin text-ink-muted" aria-label="กำลังโหลด Campaign" />}</CardHeader>
         <CardBody className="grid gap-3 md:grid-cols-[minmax(0,1fr)_180px_auto] md:items-end">
-          <label className="text-xs font-semibold text-slate-600 dark:text-slate-300">เลือก Campaign
-            <select aria-label="Campaign ตรวจนับ" value={campaignId} onChange={(event) => { const nextId = event.target.value; const nextCampaign = campaigns.find((campaign) => campaign.id === nextId) ?? null; setCampaignId(nextId); setOfflineCampaign(nextCampaign); localStorage.setItem(CAMPAIGN_STORAGE_KEY, nextCampaign ? JSON.stringify(nextCampaign) : nextId); }} className="mt-1 w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm font-normal dark:border-slate-600 dark:bg-slate-900">
+          <label className="text-xs font-semibold text-ink-secondary dark:text-ink-muted">เลือก Campaign
+            <select aria-label="Campaign ตรวจนับ" value={campaignId} onChange={(event) => { const nextId = event.target.value; const nextCampaign = campaigns.find((campaign) => campaign.id === nextId) ?? null; setCampaignId(nextId); setOfflineCampaign(nextCampaign); if (campaignStorageKey) localStorage.setItem(campaignStorageKey, nextCampaign ? JSON.stringify(nextCampaign) : nextId); }} className="mt-1 w-full rounded-lg border border-hairline-control bg-surface px-3 py-2 text-sm font-normal dark:border-hairline-control dark:bg-surface-page">
               <option value="">— สร้าง Campaign ใหม่ —</option>{campaigns.map((campaign) => <option key={campaign.id} value={campaign.id}>{campaign.name} · {campaign.status === 'completed' ? 'ปิดแล้ว' : `${campaign.verificationCount} รายการ`}</option>)}
             </select>
           </label>
-          {selectedCampaign ? <div className="rounded-lg bg-slate-50 px-3 py-2 text-xs dark:bg-slate-900/50"><p className="font-mono text-[10px] text-slate-400">{selectedCampaign.campaign_code}</p><p className="mt-0.5 font-semibold">{selectedCampaign.location || 'ไม่จำกัดสถานที่'} · แผน {selectedCampaign.planned_date}</p></div> : <div />}
+          {selectedCampaign ? <div className="rounded-lg bg-surface-header px-3 py-2 text-xs dark:bg-surface-page/50"><p className="font-mono text-[10px] text-ink-muted">{selectedCampaign.campaign_code}</p><p className="mt-0.5 font-semibold">{selectedCampaign.location || 'ไม่จำกัดสถานที่'} · แผน {selectedCampaign.planned_date}</p></div> : <div />}
           {selectedCampaign && <Badge variant={selectedCampaign.status === 'active' ? 'success' : 'secondary'}>{selectedCampaign.status === 'active' ? 'กำลังตรวจ' : 'ปิดแล้ว'}</Badge>}
-          {!selectedCampaign && <div data-ui="form-grid" className="md:col-span-3 grid gap-3 border-t border-slate-100 pt-3 dark:border-slate-800 sm:grid-cols-[minmax(0,1fr)_minmax(0,1fr)_auto] sm:items-end">
-            <label className="text-xs font-semibold text-slate-600 dark:text-slate-300">ชื่อ Campaign<input id="field-campaign-name" value={campaignName} onChange={(event) => setCampaignName(event.target.value)} className="mt-1 w-full rounded-lg border border-slate-300 px-3 py-2 text-sm font-normal dark:border-slate-600 dark:bg-slate-900" /></label>
-            <label className="text-xs font-semibold text-slate-600 dark:text-slate-300">สถานที่หลัก (ไม่บังคับ)<input value={campaignLocation} onChange={(event) => setCampaignLocation(event.target.value)} placeholder="เช่น อาคาร A / ชั้น 3" className="mt-1 w-full rounded-lg border border-slate-300 px-3 py-2 text-sm font-normal dark:border-slate-600 dark:bg-slate-900" /></label>
+          {!selectedCampaign && <div data-ui="form-grid" className="md:col-span-3 grid gap-3 border-t border-hairline-row pt-3 dark:border-slate-800 sm:grid-cols-[minmax(0,1fr)_minmax(0,1fr)_auto] sm:items-end">
+            <label className="text-xs font-semibold text-ink-secondary dark:text-ink-muted">ชื่อ Campaign<input id="field-campaign-name" value={campaignName} onChange={(event) => setCampaignName(event.target.value)} className="mt-1 w-full rounded-lg border border-hairline-control px-3 py-2 text-sm font-normal dark:border-hairline-control dark:bg-surface-page" /></label>
+            <label className="text-xs font-semibold text-ink-secondary dark:text-ink-muted">สถานที่หลัก (ไม่บังคับ)<input value={campaignLocation} onChange={(event) => setCampaignLocation(event.target.value)} placeholder="เช่น อาคาร A / ชั้น 3" className="mt-1 w-full rounded-lg border border-hairline-control px-3 py-2 text-sm font-normal dark:border-hairline-control dark:bg-surface-page" /></label>
             <Button isLoading={createCampaign.isPending} disabled={!canUpdate || !campaignName.trim()} onClick={() => createCampaign.mutate()}>สร้าง Campaign</Button>
           </div>}
           {campaignsQuery.isError && <p className="text-xs text-amber-700 md:col-span-3 dark:text-amber-200">โหลด Campaign จากระบบไม่สำเร็จ — ถ้าเคยเปิด Campaign ไว้ ให้ตรวจสอบคิวในเครื่องแล้วลองเชื่อมต่อใหม่</p>}
@@ -366,31 +399,31 @@ export function AssetVerificationPage() {
           </div>
 
           <Card>
-            <CardHeader className="flex flex-wrap items-center justify-between gap-2"><span className="flex items-center gap-2"><ScanLine className="h-4 w-4 text-primary-600" />QR / Barcode Scan</span><span className="text-xs font-normal text-slate-500">สแกนต่อเนื่องได้ — รายการจะเข้า Batch ด้านล่าง</span></CardHeader>
+            <CardHeader className="flex flex-wrap items-center justify-between gap-2"><span className="flex items-center gap-2"><ScanLine className="h-4 w-4 text-primary-600" />QR / Barcode Scan</span><span className="text-xs font-normal text-ink-secondary">สแกนต่อเนื่องได้ — รายการจะเข้า Batch ด้านล่าง</span></CardHeader>
             <CardBody>
-              {!canScan && <p className="mb-3 rounded-lg bg-slate-50 px-3 py-2 text-xs text-slate-600 dark:bg-slate-900/50 dark:text-slate-300">Campaign นี้ปิดแล้ว จึงดูผลเดิมได้อย่างเดียว</p>}
+              {!canScan && <p className="mb-3 rounded-lg bg-surface-header px-3 py-2 text-xs text-ink-secondary dark:bg-surface-page/50 dark:text-ink-muted">Campaign นี้ปิดแล้ว จึงดูผลเดิมได้อย่างเดียว</p>}
               <div className={!canScan || !canUpdate ? 'pointer-events-none opacity-60' : ''}><QrScanner busy={resolveAsset.isPending} onDetected={(raw) => { setScannerMessage(null); resolveAsset.mutate(raw); }} /></div>
-              {resolveAsset.isPending && <p className="mt-3 text-center text-xs text-slate-500" role="status">กำลังยืนยัน Asset...</p>}
+              {resolveAsset.isPending && <p className="mt-3 text-center text-xs text-ink-secondary" role="status">กำลังยืนยัน Asset...</p>}
               {scannerMessage && <p className="mt-3 rounded-lg border border-primary-100 bg-primary-50 px-3 py-2 text-xs text-primary-800 dark:border-primary-900 dark:bg-primary-950/30 dark:text-primary-200" role="status">{scannerMessage}</p>}
             </CardBody>
           </Card>
 
           <Card>
-            <CardHeader className="flex flex-wrap items-center justify-between gap-2"><span className="flex items-center gap-2"><ClipboardCheck className="h-4 w-4 text-primary-600" />Batch Scan <Badge variant="primary">{items.length} รายการ</Badge></span><span className="text-xs font-normal text-slate-500">แก้ผลตรวจแต่ละรายการก่อนซิงก์</span></CardHeader>
+            <CardHeader className="flex flex-wrap items-center justify-between gap-2"><span className="flex items-center gap-2"><ClipboardCheck className="h-4 w-4 text-primary-600" />Batch Scan <Badge variant="primary">{items.length} รายการ</Badge></span><span className="text-xs font-normal text-ink-secondary">แก้ผลตรวจแต่ละรายการก่อนซิงก์</span></CardHeader>
             <CardBody className="space-y-3">
               {items.length === 0 ? <EmptyState icon={<ScanLine className="h-8 w-8" />} title="ยังไม่มีรายการใน Batch" message="สแกน QR/Barcode หรือพิมพ์รหัส Asset ที่ต้องตรวจนับ" /> : items.map((item) => (
-                <VerificationRow key={item.clientRef} item={item} employees={employees} disabled={!canUpdate || selectedCampaign?.status !== 'active'} onChange={updateItem} onRemove={removeItem} onPhotoChange={onPhotoChange} />
+                <VerificationRow key={item.clientRef} item={item} employees={employees} disabled={!canUpdate || sync.isPending || selectedCampaign?.status !== 'active'} onChange={updateItem} onRemove={removeItem} onPhotoChange={onPhotoChange} />
               ))}
               {photoError && <p className="text-xs text-danger-700 dark:text-danger-200" role="alert">{photoError}</p>}
             </CardBody>
           </Card>
 
-          <div data-ui="card" className="sticky bottom-2 z-card flex flex-wrap items-center justify-between gap-2 rounded-xl border border-slate-200 bg-white/95 p-3 shadow-lg backdrop-blur dark:border-slate-700 dark:bg-slate-900/95">
-            <p className="text-xs text-slate-500">{stats.total ? `ตรวจ ${stats.total} รายการ · ${stats.exceptions} รายการต้องติดตาม` : 'เริ่มจากการสแกน Asset แรก'}</p>
+          <div data-ui="card" className="sticky bottom-2 z-card flex flex-wrap items-center justify-between gap-2 rounded-xl border border-hairline bg-white/95 p-3 shadow-lg backdrop-blur dark:border-hairline dark:bg-surface-page/95">
+            <p className="text-xs text-ink-secondary">{stats.total ? `ตรวจ ${stats.total} รายการ · ${stats.exceptions} รายการต้องติดตาม` : 'เริ่มจากการสแกน Asset แรก'}</p>
             <div className="flex flex-wrap gap-2">
               {selectedCampaign?.status === 'active' && <Button variant="outline" size="sm" disabled={!canUpdate || !online || !hasPending || sync.isPending} isLoading={sync.isPending} onClick={() => sync.mutate()}><CloudUpload className="h-4 w-4" />ซิงก์ภายหลัง</Button>}
               {selectedCampaign?.status === 'active' && <Button variant="success" size="sm" disabled={!canUpdate || !online || hasPending || !stats.total || complete.isPending} isLoading={complete.isPending} onClick={() => complete.mutate()}><Check className="h-4 w-4" />ปิด Campaign</Button>}
-              <Link to="/reports?report=asset-verification" className="inline-flex min-h-9 items-center gap-2 rounded-[7px] border border-slate-300 bg-white px-3 text-xs font-semibold text-slate-700 hover:bg-primary-50 dark:border-slate-600 dark:bg-slate-800 dark:text-slate-200"><FileBarChart2 className="h-4 w-4" />เปิดรายงาน</Link>
+              <Link to="/reports?report=asset-verification" className="inline-flex min-h-9 items-center gap-2 rounded-[7px] border border-hairline-control bg-surface px-3 text-xs font-semibold text-ink hover:bg-primary-50 dark:border-hairline-control dark:bg-surface dark:text-ink"><FileBarChart2 className="h-4 w-4" />เปิดรายงาน</Link>
             </div>
           </div>
         </>
@@ -412,24 +445,24 @@ function VerificationRow({
   const result = RESULT_OPTIONS.find((option) => option.value === item.result) ?? RESULT_OPTIONS[0];
   const resultVariant = result.tone === 'primary' ? 'primary' : result.tone;
   return (
-    <article className="rounded-xl border border-slate-200 p-3 dark:border-slate-700" data-testid={`field-verification-${item.assetCode}`}>
+    <article className="rounded-xl border border-hairline p-3 dark:border-hairline" data-testid={`field-verification-${item.assetCode}`}>
       <div className="flex items-start gap-3">
         <div className="grid h-9 w-9 shrink-0 place-items-center rounded-lg bg-primary-50 text-primary-700 dark:bg-primary-950/40 dark:text-primary-200"><PackageIcon /></div>
-        <div className="min-w-0 flex-1"><p className="font-mono text-xs font-bold text-primary-700 dark:text-primary-300">{item.assetCode}</p><h3 className="truncate text-sm font-bold text-slate-800 dark:text-slate-100">{item.assetName}</h3>{item.serialNumber && <p className="text-[11px] text-slate-500">Serial: {item.serialNumber}</p>}</div>
-        <div className="flex items-center gap-2"><Badge variant={item.syncState === 'synced' ? 'success' : 'warning'}>{item.syncState === 'synced' ? 'ซิงก์แล้ว' : 'รอซิงก์'}</Badge><button type="button" aria-label={`ลบ ${item.assetCode} ออกจาก Batch`} onClick={() => onRemove(item)} disabled={disabled} className="rounded-md p-1.5 text-slate-400 hover:bg-danger-50 hover:text-danger-700 disabled:opacity-40"><Trash2 className="h-4 w-4" /></button></div>
+        <div className="min-w-0 flex-1"><p className="font-mono text-xs font-bold text-primary-700 dark:text-primary-300">{item.assetCode}</p><h3 className="truncate text-sm font-bold text-ink dark:text-ink">{item.assetName}</h3>{item.serialNumber && <p className="text-[11px] text-ink-secondary">Serial: {item.serialNumber}</p>}</div>
+        <div className="flex items-center gap-2"><Badge variant={item.syncState === 'synced' ? 'success' : 'warning'}>{item.syncState === 'synced' ? 'ซิงก์แล้ว' : 'รอซิงก์'}</Badge><button type="button" aria-label={`ลบ ${item.assetCode} ออกจาก Batch`} onClick={() => onRemove(item)} disabled={disabled} className="rounded-md p-1.5 text-ink-muted hover:bg-danger-50 hover:text-danger-700 disabled:opacity-40"><Trash2 className="h-4 w-4" /></button></div>
       </div>
 
       <div data-ui="form-grid" className="mt-3 grid gap-3 md:grid-cols-2">
-        <label className="text-xs font-semibold text-slate-600 dark:text-slate-300">ผลตรวจ
-          <select aria-label={`ผลตรวจ ${item.assetCode}`} value={item.result} onChange={(event) => onChange(item.clientRef, { result: event.target.value as FieldScanResult, syncState: 'pending', photoUploaded: false })} disabled={disabled} className="mt-1 w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm font-normal dark:border-slate-600 dark:bg-slate-900">{RESULT_OPTIONS.map((option) => <option key={option.value} value={option.value}>{option.label}</option>)}</select>
+        <label className="text-xs font-semibold text-ink-secondary dark:text-ink-muted">ผลตรวจ
+          <select aria-label={`ผลตรวจ ${item.assetCode}`} value={item.result} onChange={(event) => onChange(item.clientRef, { result: event.target.value as FieldScanResult, syncState: 'pending', photoUploaded: false })} disabled={disabled} className="mt-1 w-full rounded-lg border border-hairline-control bg-surface px-3 py-2 text-sm font-normal dark:border-hairline-control dark:bg-surface-page">{RESULT_OPTIONS.map((option) => <option key={option.value} value={option.value}>{option.label}</option>)}</select>
         </label>
         <div className="flex items-end"><Badge variant={resultVariant}>{result.label}{item.result === 'found' ? ' / ตรงข้อมูล' : ' / ต้องติดตาม'}</Badge></div>
-        <label className="text-xs font-semibold text-slate-600 dark:text-slate-300"><span className="flex items-center gap-1"><MapPin className="h-3.5 w-3.5" />สถานที่ตามทะเบียน</span><input value={item.expectedLocation} readOnly className="mt-1 w-full rounded-lg border border-slate-200 bg-slate-50 px-3 py-2 text-sm font-normal text-slate-500 dark:border-slate-700 dark:bg-slate-900/50" /></label>
-        <label className="text-xs font-semibold text-slate-600 dark:text-slate-300"><span className="flex items-center gap-1"><MapPin className="h-3.5 w-3.5" />สถานที่พบจริง</span><input aria-label={`สถานที่พบจริง ${item.assetCode}`} value={item.actualLocation} onChange={(event) => onChange(item.clientRef, { actualLocation: event.target.value, syncState: 'pending' })} disabled={disabled} placeholder="ระบุเมื่ออยู่คนละสถานที่" className="mt-1 w-full rounded-lg border border-slate-300 px-3 py-2 text-sm font-normal dark:border-slate-600 dark:bg-slate-900" /></label>
-        <label className="text-xs font-semibold text-slate-600 dark:text-slate-300"><span className="flex items-center gap-1"><UserRound className="h-3.5 w-3.5" />ผู้ถือครองตามทะเบียน</span><input value={item.expectedCustodianName ?? 'ยังไม่ระบุ'} readOnly className="mt-1 w-full rounded-lg border border-slate-200 bg-slate-50 px-3 py-2 text-sm font-normal text-slate-500 dark:border-slate-700 dark:bg-slate-900/50" /></label>
-        <label className="text-xs font-semibold text-slate-600 dark:text-slate-300"><span className="flex items-center gap-1"><UserRound className="h-3.5 w-3.5" />ผู้ถือครองปัจจุบัน</span><select aria-label={`ผู้ถือครองปัจจุบัน ${item.assetCode}`} value={item.actualCustodianEmployeeId ?? ''} onChange={(event) => onChange(item.clientRef, { actualCustodianEmployeeId: event.target.value || null, syncState: 'pending' })} disabled={disabled} className="mt-1 w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm font-normal dark:border-slate-600 dark:bg-slate-900"><option value="">ไม่ระบุ / ไม่มีผู้ถือครอง</option>{employees.map((employee) => <option key={employee.id} value={employee.id}>{employeeLabel(employee)}</option>)}</select></label>
-        <label className="text-xs font-semibold text-slate-600 dark:text-slate-300 md:col-span-2">หมายเหตุ<input aria-label={`หมายเหตุ ${item.assetCode}`} value={item.note} onChange={(event) => onChange(item.clientRef, { note: event.target.value, syncState: 'pending' })} disabled={disabled} placeholder="เช่น พบเครื่องแต่ป้ายชำรุด / ย้ายห้องแล้ว" className="mt-1 w-full rounded-lg border border-slate-300 px-3 py-2 text-sm font-normal dark:border-slate-600 dark:bg-slate-900" /></label>
-        <label className="flex cursor-pointer items-center gap-2 text-xs font-semibold text-slate-600 md:col-span-2 dark:text-slate-300"><Camera className="h-4 w-4 text-primary-600" />รูปหลักฐาน<input type="file" accept="image/*" capture="environment" disabled={disabled} onChange={(event) => { onPhotoChange(item, event.target.files?.[0]); event.currentTarget.value = ''; }} className="min-w-0 flex-1 text-xs font-normal" />{item.photoDataUrl && <span className="text-success-700">แนบแล้ว</span>}</label>
+        <label className="text-xs font-semibold text-ink-secondary dark:text-ink-muted"><span className="flex items-center gap-1"><MapPin className="h-3.5 w-3.5" />สถานที่ตามทะเบียน</span><input value={item.expectedLocation} readOnly className="mt-1 w-full rounded-lg border border-hairline bg-surface-header px-3 py-2 text-sm font-normal text-ink-secondary dark:border-hairline dark:bg-surface-page/50" /></label>
+        <label className="text-xs font-semibold text-ink-secondary dark:text-ink-muted"><span className="flex items-center gap-1"><MapPin className="h-3.5 w-3.5" />สถานที่พบจริง</span><input aria-label={`สถานที่พบจริง ${item.assetCode}`} value={item.actualLocation} onChange={(event) => onChange(item.clientRef, { actualLocation: event.target.value, syncState: 'pending' })} disabled={disabled} placeholder="ระบุเมื่ออยู่คนละสถานที่" className="mt-1 w-full rounded-lg border border-hairline-control px-3 py-2 text-sm font-normal dark:border-hairline-control dark:bg-surface-page" /></label>
+        <label className="text-xs font-semibold text-ink-secondary dark:text-ink-muted"><span className="flex items-center gap-1"><UserRound className="h-3.5 w-3.5" />ผู้ถือครองตามทะเบียน</span><input value={item.expectedCustodianName ?? 'ยังไม่ระบุ'} readOnly className="mt-1 w-full rounded-lg border border-hairline bg-surface-header px-3 py-2 text-sm font-normal text-ink-secondary dark:border-hairline dark:bg-surface-page/50" /></label>
+        <label className="text-xs font-semibold text-ink-secondary dark:text-ink-muted"><span className="flex items-center gap-1"><UserRound className="h-3.5 w-3.5" />ผู้ถือครองปัจจุบัน</span><select aria-label={`ผู้ถือครองปัจจุบัน ${item.assetCode}`} value={item.actualCustodianEmployeeId ?? ''} onChange={(event) => onChange(item.clientRef, { actualCustodianEmployeeId: event.target.value || null, syncState: 'pending' })} disabled={disabled} className="mt-1 w-full rounded-lg border border-hairline-control bg-surface px-3 py-2 text-sm font-normal dark:border-hairline-control dark:bg-surface-page"><option value="">ไม่ระบุ / ไม่มีผู้ถือครอง</option>{employees.map((employee) => <option key={employee.id} value={employee.id}>{employeeLabel(employee)}</option>)}</select></label>
+        <label className="text-xs font-semibold text-ink-secondary dark:text-ink-muted md:col-span-2">หมายเหตุ<input aria-label={`หมายเหตุ ${item.assetCode}`} value={item.note} onChange={(event) => onChange(item.clientRef, { note: event.target.value, syncState: 'pending' })} disabled={disabled} placeholder="เช่น พบเครื่องแต่ป้ายชำรุด / ย้ายห้องแล้ว" className="mt-1 w-full rounded-lg border border-hairline-control px-3 py-2 text-sm font-normal dark:border-hairline-control dark:bg-surface-page" /></label>
+        <label className="flex cursor-pointer items-center gap-2 text-xs font-semibold text-ink-secondary md:col-span-2 dark:text-ink-muted"><Camera className="h-4 w-4 text-primary-600" />รูปหลักฐาน<input type="file" accept="image/*" capture="environment" disabled={disabled} onChange={(event) => { onPhotoChange(item, event.target.files?.[0]); event.currentTarget.value = ''; }} className="min-w-0 flex-1 text-xs font-normal" />{item.photoDataUrl && <span className="text-success-700">แนบแล้ว</span>}</label>
       </div>
       {item.photoDataUrl && <img src={item.photoDataUrl} alt={`รูปหลักฐาน ${item.assetCode}`} className="mt-3 h-24 w-32 rounded-lg object-cover ring-1 ring-slate-200 dark:ring-slate-700" />}
     </article>
