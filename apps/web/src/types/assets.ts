@@ -90,6 +90,7 @@ export interface AssetOption {
   asset_code: string;
   name: string;
   status: AssetStatus;
+  lifecycle_status?: AssetLifecycleStatus;
 }
 
 export interface AssetMovement {
@@ -111,6 +112,7 @@ export interface AssetMovement {
 
 export interface AssetDetail {
   asset: Asset;
+  activeLoan?: { id: string; borrowed_at: string; due_at: string; status: 'active' } | null;
   movements: AssetMovement[];
   maintenance: { id: string; plan_date: string; actual_date: string | null; status: string; result: string | null; recurrence: string }[];
   licenses: { id: string; software_name: string; license_type: string | null; expire_date: string | null; status: string }[];
@@ -119,6 +121,17 @@ export interface AssetDetail {
   children: AssetOption[];
   configurationItem: { id: string; ci_code: string; name: string; ci_type: string; environment: string; status: string } | null;
   attachments: AssetAttachment[];
+}
+
+export interface AssetRegisterSummary {
+  total: number; available: number; pending: number; inUse: number; maintenance: number; retired: number; lost: number;
+  warrantyExpiring: number; warrantyExpired: number; activeLoans: number; overdueLoans: number;
+  pendingMaintenance: number | null;
+}
+
+export interface AssetReferenceOptions {
+  vendors: import('./vendorsContracts').ContractVendorRef[];
+  contracts: import('./vendorsContracts').ContractOption[];
 }
 
 export interface AssetLifecycleEvent {

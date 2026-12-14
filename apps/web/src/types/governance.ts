@@ -22,6 +22,9 @@ export interface GovernanceRecord {
   score?: number | null;
   details: GovernanceDetail[];
   actions?: string[];
+  updatedAt?: string | null;
+  editValues?: Record<string, string | number | boolean | null>;
+  reviewComment?: string | null;
 }
 
 export interface GovernanceDomainData {

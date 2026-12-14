@@ -11,8 +11,8 @@ const variantClasses: Record<Variant, string> = {
   info: 'border border-cyan-200 bg-cyan-50 text-cyan-800 dark:border-cyan-800 dark:bg-cyan-900/40 dark:text-cyan-200',
   teal: 'border border-transparent bg-teal-50 text-teal-600 dark:bg-teal-700/30 dark:text-teal-100',
   purple: 'border border-transparent bg-purple-50 text-purple-600 dark:bg-purple-700/30 dark:text-purple-100',
-  secondary: 'border border-slate-200 bg-slate-100 text-slate-700 dark:border-slate-600 dark:bg-slate-700 dark:text-slate-200',
-  neutral: 'border border-slate-200 bg-white text-slate-500 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-400',
+  secondary: 'border border-hairline bg-surface-header text-ink dark:border-hairline-control dark:bg-surface dark:text-ink',
+  neutral: 'border border-hairline bg-surface text-ink-secondary dark:border-hairline dark:bg-surface-page dark:text-ink-muted',
 };
 
 export function Badge({ variant = 'secondary', children }: { variant?: Variant; children: ReactNode }) {
@@ -21,7 +21,7 @@ export function Badge({ variant = 'secondary', children }: { variant?: Variant; 
       data-ui="badge"
       data-tone={variant}
       className={cn(
-        'inline-flex min-h-6 max-w-full items-center gap-1 rounded-[5px] px-2 py-0.5 text-xs font-semibold leading-5',
+        'inline-flex min-h-6 max-w-full items-center gap-1 rounded-full px-2 py-0.5 text-xs font-semibold leading-5',
         variantClasses[variant],
       )}
     >

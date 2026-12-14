@@ -13,7 +13,7 @@ const usernameSchema = z
   .regex(/^[a-z0-9._-]{3,32}$/, 'ชื่อผู้ใช้ใช้ได้เฉพาะ a-z, 0-9, จุด, ขีดล่าง และขีดกลาง ความยาว 3-32 ตัวอักษร');
 
 /** นโยบายรหัสผ่านเดียวกับ Vendor Portal (validators/vendorPortal.ts) เพื่อไม่ให้มีสองมาตรฐานในระบบเดียว */
-const passwordSchema = z
+export const passwordSchema = z
   .string()
   .min(8, 'รหัสผ่านต้องมีอย่างน้อย 8 ตัวอักษร')
   .max(128)

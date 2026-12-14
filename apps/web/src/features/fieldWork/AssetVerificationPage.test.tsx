@@ -57,5 +57,6 @@ describe('AssetVerificationPage', () => {
     renderPage();
     await waitFor(() => expect(screen.getByText('ออฟไลน์')).toBeInTheDocument());
     expect(screen.getByText(/สแกนต่อได้/)).toBeInTheDocument();
+    expect(screen.getByRole('alert')).toHaveTextContent('รายการที่ยังไม่ซิงก์อาจหาย');
   });
 });

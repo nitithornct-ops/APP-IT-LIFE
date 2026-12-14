@@ -88,7 +88,7 @@ export function OnboardingCard() {
 
   return (
     <section
-      className="rounded-[12px] bg-[#0B1B36] p-5 text-white shadow-card"
+      className="life-highlight rounded-card p-5 text-white shadow-card"
       aria-labelledby="onboarding-heading"
     >
       <div className="flex items-start gap-3">
@@ -97,7 +97,7 @@ export function OnboardingCard() {
         </span>
         <div className="min-w-0">
           <h2 id="onboarding-heading" className="text-[17px] font-extrabold">ยินดีต้อนรับ {firstName}</h2>
-          <p className="mt-0.5 text-[12.5px] leading-5 text-white/60">
+          <p className="mt-0.5 text-[12.5px] leading-5 text-white">
             สามอย่างนี้ช่วยให้เริ่มใช้งานได้เร็วขึ้น ข้ามไปก่อนแล้วกลับมาทำทีหลังก็ได้
           </p>
         </div>
@@ -112,17 +112,17 @@ export function OnboardingCard() {
             >
               <span
                 className={`grid h-6 w-6 shrink-0 place-items-center rounded-full font-mono text-[11px] font-bold ${
-                  step.done ? 'bg-success-600 text-white' : 'bg-white/15 text-white/80'
+                  step.done ? 'bg-success-600 text-white' : 'bg-white/15 text-white'
                 }`}
               >
                 {step.done ? <Check className="h-3.5 w-3.5" aria-hidden="true" /> : index + 1}
               </span>
               <span className="min-w-0 flex-1">
                 <span className="block truncate text-[13px] font-bold">{step.title}</span>
-                <span className="block truncate text-[11.5px] text-white/55">{step.description}</span>
+                <span className="block truncate text-[11.5px] text-white">{step.description}</span>
               </span>
               {step.done && <span className="shrink-0 text-[10.5px] font-semibold text-success-100">ทำแล้ว</span>}
-              <ArrowRight className="h-4 w-4 shrink-0 text-white/40" aria-hidden="true" />
+              <ArrowRight className="h-4 w-4 shrink-0 text-white" aria-hidden="true" />
             </Link>
           </li>
         ))}
@@ -133,7 +133,7 @@ export function OnboardingCard() {
           type="button"
           onClick={() => close.mutate(false)}
           disabled={close.isPending}
-          className="inline-flex min-h-10 items-center gap-2 rounded-[7px] bg-white px-4 text-[13px] font-bold text-[#0B1B36] hover:bg-white/90 disabled:opacity-60"
+          className="inline-flex min-h-10 items-center gap-2 rounded-[7px] bg-white px-4 text-[13px] font-bold text-primary-950 hover:bg-white/90 disabled:opacity-60"
         >
           {close.isPending && <Loader2 className="h-3.5 w-3.5 animate-spin" aria-hidden="true" />}
           เข้าใจแล้ว ไม่ต้องแสดงอีก
@@ -142,7 +142,7 @@ export function OnboardingCard() {
           type="button"
           onClick={() => close.mutate(true)}
           disabled={close.isPending}
-          className="inline-flex min-h-10 items-center rounded-[7px] border border-white/25 px-4 text-[13px] font-semibold text-white/80 hover:bg-white/10 disabled:opacity-60"
+          className="inline-flex min-h-10 items-center rounded-[7px] border border-white/25 px-4 text-[13px] font-semibold text-white hover:bg-white/10 disabled:opacity-60"
         >
           ข้ามไปใช้ค่าเริ่มต้น
         </button>

@@ -173,7 +173,7 @@ export function QrScanner({
       </div>
 
       <div>
-        <label htmlFor="field-asset-code" className="mb-1 flex items-center gap-1.5 text-[11.5px] font-semibold text-slate-600 dark:text-slate-300">
+        <label htmlFor="field-asset-code" className="mb-1 flex items-center gap-1.5 text-[11.5px] font-semibold text-ink-secondary dark:text-ink-muted">
           <Keyboard className="h-3.5 w-3.5" aria-hidden="true" />พิมพ์รหัสทรัพย์สินเอง
         </label>
         <div className="flex gap-2">
@@ -186,7 +186,7 @@ export function QrScanner({
             autoCapitalize="characters"
             autoCorrect="off"
             spellCheck={false}
-            className="min-h-11 w-full rounded-[8px] border border-hairline-control px-3 font-mono text-[13px] text-slate-800 focus:border-primary-500 focus:outline-none focus:ring-1 focus:ring-primary-500 dark:border-white/[.12] dark:bg-white/[.04] dark:text-slate-100"
+            className="min-h-11 w-full rounded-[8px] border border-hairline-control px-3 font-mono text-[13px] text-ink focus:border-primary-500 focus:outline-none focus:ring-1 focus:ring-primary-500 dark:border-white/[.12] dark:bg-white/[.04] dark:text-ink"
           />
           <Button variant="outline" onClick={submitManual} disabled={busy || !manualCode.trim()}>ค้นหา</Button>
         </div>

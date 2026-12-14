@@ -40,9 +40,10 @@ import type { ContractOption, ContractVendorRef } from '../../types/vendorsContr
 import { cn } from '../../utils/cn';
 import { formatThaiDate } from '../../utils/date';
 import { PmRosterView } from './PmRosterView';
+import { DashboardRecordPreview } from '../dashboard/DashboardRecordPreview';
 
 const fieldClass =
-  'h-11 w-full rounded-xl border border-slate-300 bg-white px-3 text-sm text-slate-800 outline-none transition focus:border-primary-500 focus:ring-2 focus:ring-primary-100 dark:border-slate-600 dark:bg-slate-900 dark:text-slate-100 dark:focus:ring-primary-900/50';
+  'h-11 w-full rounded-xl border border-hairline-control bg-surface px-3 text-sm text-ink outline-none transition focus:border-primary-500 focus:ring-2 focus:ring-primary-100 dark:border-hairline-control dark:bg-surface-page dark:text-ink dark:focus:ring-primary-900/50';
 
 const statusTone: Record<string, 'secondary' | 'primary' | 'success' | 'danger'> = {
   วางแผน: 'secondary',
@@ -76,7 +77,7 @@ function employeeName(employee: Employee | MaintenancePlan['technician']) {
 function FormField({ label, required, children, className }: { label: string; required?: boolean; children: ReactNode; className?: string }) {
   return (
     <label className={cn('block', className)}>
-      <span className="mb-1.5 block text-xs font-semibold text-slate-600 dark:text-slate-300">
+      <span className="mb-1.5 block text-xs font-semibold text-ink-secondary dark:text-ink-muted">
         {label} {required && <span className="text-red-500">*</span>}
       </span>
       {children}
@@ -86,7 +87,7 @@ function FormField({ label, required, children, className }: { label: string; re
 
 function ModalFooter({ children }: { children: ReactNode }) {
   return (
-    <div className="-mx-5 -mb-5 mt-2 flex flex-wrap justify-end gap-2 border-t border-slate-200 bg-slate-50 px-5 py-4 dark:border-slate-700 dark:bg-slate-900/40">
+    <div className="-mx-5 -mb-5 mt-2 flex flex-wrap justify-end gap-2 border-t border-hairline bg-surface-header px-5 py-4 dark:border-hairline dark:bg-surface-page/40">
       {children}
     </div>
   );
@@ -186,7 +187,7 @@ function CreatePlanForm({
         <select data-testid="pm-create-recurrence-basis" value={recurrenceBasis} onChange={(event) => setRecurrenceBasis(event.target.value as (typeof PM_RECURRENCE_BASES)[number])} className={fieldClass}>
           {PM_RECURRENCE_BASES.map((value) => <option key={value}>{value}</option>)}
         </select>
-        <span className="mt-1 block text-[11px] text-slate-400">กำหนดเดิม = ยึดวันที่วางแผนของรอบนี้ · วันทำเสร็จ = ยึดวันที่ปิดงานจริง</span>
+        <span className="mt-1 block text-[11px] text-ink-muted">กำหนดเดิม = ยึดวันที่วางแผนของรอบนี้ · วันทำเสร็จ = ยึดวันที่ปิดงานจริง</span>
       </FormField>
       <FormField label="ผู้รับผิดชอบ">
         <select value={technicianId} onChange={(event) => setTechnicianId(event.target.value)} className={fieldClass}>
@@ -199,7 +200,7 @@ function CreatePlanForm({
           <option value="">-- เลือก หรือกรอกหัวข้อตรวจเองด้านล่าง --</option>
           {templates.map((template) => <option key={template.id} value={template.id}>{template.name}</option>)}
         </select>
-        <span className="mt-1 block text-[11px] text-slate-400">เลือกเทมเพลตแล้ว ระบบจะดึงหัวข้อตรวจให้อัตโนมัติ</span>
+        <span className="mt-1 block text-[11px] text-ink-muted">เลือกเทมเพลตแล้ว ระบบจะดึงหัวข้อตรวจให้อัตโนมัติ</span>
       </FormField>
       {!templateId && (
         <FormField label="หัวข้อตรวจ (บรรทัดละ 1 ข้อ)" className="sm:col-span-2">
@@ -284,11 +285,11 @@ function PlanActions({ plan, technicians, onClose, onSaved }: { plan: Maintenanc
 
   return (
     <div data-testid={`pm-actions-${plan.id}`}>
-      <div className="border-b border-slate-100 bg-slate-50/70 px-5 py-4 dark:border-slate-700 dark:bg-slate-900/30">
+      <div className="border-b border-hairline-row bg-surface-header/70 px-5 py-4 dark:border-hairline dark:bg-surface-page/30">
         <div className="flex flex-wrap items-center justify-between gap-3">
           <div>
-            <p className="font-semibold text-slate-800 dark:text-slate-100">{plan.asset?.asset_code} — {plan.asset?.name}</p>
-            <p className="mt-1 text-xs text-slate-500">กำหนด {formatThaiDate(plan.plan_date, 'd MMM yyyy')} · {plan.recurrence} · รอบถัดไปยึด{plan.recurrence_basis}</p>
+            <p className="font-semibold text-ink dark:text-ink">{plan.asset?.asset_code} — {plan.asset?.name}</p>
+            <p className="mt-1 text-xs text-ink-secondary">กำหนด {formatThaiDate(plan.plan_date, 'd MMM yyyy')} · {plan.recurrence} · รอบถัดไปยึด{plan.recurrence_basis}</p>
             {plan.original_plan_date !== plan.plan_date && <p className="mt-1 text-[11px] text-amber-700">กำหนดเดิม {formatThaiDate(plan.original_plan_date, 'd MMM yyyy')} (เลื่อนแล้ว)</p>}
           </div>
           <Badge variant={statusTone[plan.status]}>{plan.status}</Badge>
@@ -300,13 +301,13 @@ function PlanActions({ plan, technicians, onClose, onSaved }: { plan: Maintenanc
             {actionItems.filter((item) => !item.hidden).map((item) => {
               const Icon = item.icon;
               return (
-                <button key={item.mode} type="button" data-testid={`pm-action-${item.mode}-${plan.id}`} onClick={() => { setServerError(null); setMode(item.mode); }} className="flex items-start gap-3 rounded-xl border border-slate-200 p-4 text-left transition hover:border-primary-300 hover:shadow-card dark:border-slate-700 dark:hover:border-primary-700">
+                <button key={item.mode} type="button" data-testid={`pm-action-${item.mode}-${plan.id}`} onClick={() => { setServerError(null); setMode(item.mode); }} className="flex items-start gap-3 rounded-xl border border-hairline p-4 text-left transition hover:border-primary-300 hover:shadow-card dark:border-hairline dark:hover:border-primary-700">
                   <span className={cn('grid h-10 w-10 shrink-0 place-items-center rounded-xl', item.tone)}><Icon className="h-5 w-5" /></span>
-                  <span><span className="block text-sm font-bold text-slate-800 dark:text-slate-100">{item.label}</span><span className="mt-1 block text-xs leading-relaxed text-slate-500 dark:text-slate-400">{item.description}</span></span>
+                  <span><span className="block text-sm font-bold text-ink dark:text-ink">{item.label}</span><span className="mt-1 block text-xs leading-relaxed text-ink-secondary dark:text-ink-muted">{item.description}</span></span>
                 </button>
               );
             })}
-            {actionItems.every((item) => item.hidden) && <div className="py-8 text-center text-sm text-slate-500 sm:col-span-2">งานนี้ปิดแล้วและแก้ผลเดิมไม่ได้ หากต้องแก้ไขให้สร้างแผนใหม่พร้อมระบุเหตุผล ระบบจะเก็บประวัติแผนเดิมไว้</div>}
+            {actionItems.every((item) => item.hidden) && <div className="py-8 text-center text-sm text-ink-secondary sm:col-span-2">งานนี้ปิดแล้วและแก้ผลเดิมไม่ได้ หากต้องแก้ไขให้สร้างแผนใหม่พร้อมระบุเหตุผล ระบบจะเก็บประวัติแผนเดิมไว้</div>}
           </div>
         )}
         {mode === 'start' && (
@@ -333,11 +334,11 @@ function PlanActions({ plan, technicians, onClose, onSaved }: { plan: Maintenanc
               <input type="date" value={actualDate} onChange={(event) => setActualDate(event.target.value)} className={fieldClass} />
             </FormField>
             {checklistResults.length > 0 && (
-              <div className="overflow-hidden rounded-xl border border-slate-200 dark:border-slate-700">
-                <div className="bg-slate-50 px-4 py-2 text-xs font-bold text-slate-600 dark:bg-slate-900/50 dark:text-slate-300">ผลตรวจเช็กลิสต์</div>
+              <div className="overflow-hidden rounded-xl border border-hairline dark:border-hairline">
+                <div className="bg-surface-header px-4 py-2 text-xs font-bold text-ink-secondary dark:bg-surface-page/50 dark:text-ink-muted">ผลตรวจเช็กลิสต์</div>
                 {checklistResults.map((item, index) => (
-                  <div key={`${item.text}-${index}`} className="flex flex-col gap-2 border-t border-slate-100 px-4 py-3 text-sm dark:border-slate-700 sm:flex-row sm:items-center">
-                    <span className="flex-1 text-slate-700 dark:text-slate-200">{index + 1}. {item.text}{item.required !== false && <span className="ml-1 text-[11px] font-semibold text-red-600">จำเป็น</span>}</span>
+                  <div key={`${item.text}-${index}`} className="flex flex-col gap-2 border-t border-hairline-row px-4 py-3 text-sm dark:border-hairline sm:flex-row sm:items-center">
+                    <span className="flex-1 text-ink dark:text-ink">{index + 1}. {item.text}{item.required !== false && <span className="ml-1 text-[11px] font-semibold text-red-600">จำเป็น</span>}</span>
                     <select value={item.result ?? 'ยังไม่ตรวจ'} onChange={(event) => { const next = [...checklistResults]; next[index] = { ...item, result: event.target.value as ChecklistItem['result'] }; setChecklistResults(next); }} className={cn(fieldClass, 'h-9 sm:w-36')}>
                       {PM_CHECK_RESULTS.map((value) => <option key={value}>{value}</option>)}
                     </select>
@@ -401,7 +402,7 @@ function TemplateManager({ templates, onSaved }: { templates: PmTemplate[]; onSa
   return (
     <div className="p-5">
       <div className="mb-4 flex items-center justify-between gap-3">
-        <div><p className="text-sm font-bold text-slate-800 dark:text-slate-100">เทมเพลตทั้งหมด</p><p className="text-xs text-slate-500">สร้างชุดหัวข้อตรวจเพื่อนำกลับมาใช้กับแผนใหม่</p></div>
+        <div><p className="text-sm font-bold text-ink dark:text-ink">เทมเพลตทั้งหมด</p><p className="text-xs text-ink-secondary">สร้างชุดหัวข้อตรวจเพื่อนำกลับมาใช้กับแผนใหม่</p></div>
         <Button size="sm" onClick={() => setShowForm((value) => !value)}><Plus className="h-4 w-4" /> เพิ่มเทมเพลต</Button>
       </div>
       {showForm && (
@@ -413,11 +414,11 @@ function TemplateManager({ templates, onSaved }: { templates: PmTemplate[]; onSa
           <div className="flex justify-end gap-2 sm:col-span-2"><Button type="button" size="sm" variant="outline" onClick={() => setShowForm(false)}>ยกเลิก</Button><Button type="submit" size="sm" isLoading={createMutation.isPending} disabled={!name.trim() || !itemsText.trim()} data-testid="pm-template-submit">บันทึกเทมเพลต</Button></div>
         </form>
       )}
-      <div className="overflow-hidden rounded-xl border border-slate-200 dark:border-slate-700">
-        {templates.length === 0 && <p className="px-4 py-10 text-center text-sm text-slate-400">ยังไม่มีเทมเพลตเช็กลิสต์</p>}
+      <div className="overflow-hidden rounded-xl border border-hairline dark:border-hairline">
+        {templates.length === 0 && <p className="px-4 py-10 text-center text-sm text-ink-muted">ยังไม่มีเทมเพลตเช็กลิสต์</p>}
         {templates.map((template, index) => (
-          <div key={template.id} className={cn('flex flex-col gap-3 px-4 py-3 sm:flex-row sm:items-center', index > 0 && 'border-t border-slate-100 dark:border-slate-700')}>
-            <div className="min-w-0 flex-1"><div className="flex flex-wrap items-center gap-2"><p className="font-semibold text-slate-800 dark:text-slate-100">{template.name}</p><Badge variant={template.status === 'active' ? 'success' : 'secondary'}>{template.status === 'active' ? 'ใช้งาน' : 'ปิดใช้งาน'}</Badge></div><p className="mt-1 text-xs text-slate-500">{template.category || 'ไม่ระบุหมวดหมู่'} · {template.items_json.length} หัวข้อตรวจ</p></div>
+          <div key={template.id} className={cn('flex flex-col gap-3 px-4 py-3 sm:flex-row sm:items-center', index > 0 && 'border-t border-hairline-row dark:border-hairline')}>
+            <div className="min-w-0 flex-1"><div className="flex flex-wrap items-center gap-2"><p className="font-semibold text-ink dark:text-ink">{template.name}</p><Badge variant={template.status === 'active' ? 'success' : 'secondary'}>{template.status === 'active' ? 'ใช้งาน' : 'ปิดใช้งาน'}</Badge></div><p className="mt-1 text-xs text-ink-secondary">{template.category || 'ไม่ระบุหมวดหมู่'} · {template.items_json.length} หัวข้อตรวจ</p></div>
             <Button size="sm" variant="outline" disabled={statusMutation.isPending} onClick={() => statusMutation.mutate({ id: template.id, nextStatus: template.status === 'active' ? 'inactive' : 'active' })}>{template.status === 'active' ? 'ปิดใช้งาน' : 'เปิดใช้งาน'}</Button>
           </div>
         ))}
@@ -439,11 +440,11 @@ function AnalyticsPanel({ plans }: { plans: MaintenancePlan[] }) {
   ];
   return (
     <div className="space-y-5 p-5">
-      <p className="text-sm leading-relaxed text-slate-500 dark:text-slate-400">ภาพรวมคำนวณจากรายการที่ระบบโหลดล่าสุด ช่วยให้เห็นประสิทธิภาพของงาน PM ได้เร็วขึ้น</p>
+      <p className="text-sm leading-relaxed text-ink-secondary dark:text-ink-muted">ภาพรวมคำนวณจากรายการที่ระบบโหลดล่าสุด ช่วยให้เห็นประสิทธิภาพของงาน PM ได้เร็วขึ้น</p>
       <div className="grid gap-3 sm:grid-cols-2">
-        {metrics.map((metric) => <div key={metric.label} className="rounded-xl border border-slate-200 p-4 dark:border-slate-700"><div className="flex items-end justify-between gap-3"><p className="text-sm font-semibold text-slate-700 dark:text-slate-200">{metric.label}</p><p className="text-2xl font-extrabold text-primary-700 dark:text-primary-300">{metric.value}{metric.suffix}</p></div><div className="mt-3 h-2 overflow-hidden rounded-full bg-slate-100 dark:bg-slate-700"><div className="h-full rounded-full bg-primary-600" style={{ width: `${metric.suffix === '%' ? metric.value : Math.min(100, (metric.value / Math.max(1, plans.length)) * 100)}%` }} /></div></div>)}
+        {metrics.map((metric) => <div key={metric.label} className="rounded-xl border border-hairline p-4 dark:border-hairline"><div className="flex items-end justify-between gap-3"><p className="text-sm font-semibold text-ink dark:text-ink">{metric.label}</p><p className="text-2xl font-extrabold text-primary-700 dark:text-primary-300">{metric.value}{metric.suffix}</p></div><div className="mt-3 h-2 overflow-hidden rounded-full bg-surface-header dark:bg-surface"><div className="h-full rounded-full bg-primary-600" style={{ width: `${metric.suffix === '%' ? metric.value : Math.min(100, (metric.value / Math.max(1, plans.length)) * 100)}%` }} /></div></div>)}
       </div>
-      <div className="rounded-xl bg-slate-50 p-4 text-xs leading-relaxed text-slate-600 dark:bg-slate-900/40 dark:text-slate-300"><strong>ข้อเสนอแนะ:</strong> ถ้า “เสร็จตามกำหนด” ต่ำกว่า 80% ควรทบทวนภาระงานผู้รับผิดชอบและระยะเวลานัดหมายกับผู้ให้บริการ</div>
+      <div className="rounded-xl bg-surface-header p-4 text-xs leading-relaxed text-ink-secondary dark:bg-surface-page/40 dark:text-ink-muted"><strong>ข้อเสนอแนะ:</strong> ถ้า “เสร็จตามกำหนด” ต่ำกว่า 80% ควรทบทวนภาระงานผู้รับผิดชอบและระยะเวลานัดหมายกับผู้ให้บริการ</div>
     </div>
   );
 }
@@ -478,7 +479,7 @@ const WORK_TYPE_CHIP: Record<string, string> = {
 function planChipClass(plan: MaintenancePlan, today: string): string {
   // สถานะชนะชนิดงาน เพราะ "เลยกำหนด" คือสิ่งที่ต้องเห็นก่อนเสมอเวลากวาดสายตาดูทั้งเดือน
   if (plan.status === 'ดำเนินการแล้ว') return 'bg-emerald-50 text-emerald-700 dark:bg-emerald-900/30';
-  if (plan.status === 'ยกเลิก') return 'bg-slate-100 text-slate-500 line-through dark:bg-slate-800 dark:text-slate-400';
+  if (plan.status === 'ยกเลิก') return 'bg-surface-header text-ink-secondary line-through dark:bg-surface dark:text-ink-muted';
   if (plan.plan_date < today) return 'bg-danger-50 text-danger-700 dark:bg-red-900/30 dark:text-red-200';
   return WORK_TYPE_CHIP[plan.work_type] ?? WORK_TYPE_CHIP.PM;
 }
@@ -500,21 +501,21 @@ function CalendarView({ plans, month, onMonthChange, onSelect }: { plans: Mainte
   const monthLabel = new Intl.DateTimeFormat('th-TH', { month: 'long', year: 'numeric' }).format(month);
   return (
     <div>
-      <div className="flex items-center justify-between border-b border-slate-200 px-4 py-3 dark:border-slate-700">
-        <button type="button" aria-label="เดือนก่อนหน้า" onClick={() => onMonthChange(new Date(year, monthIndex - 1, 1))} className="grid h-9 w-9 place-items-center rounded-lg border border-slate-300 text-slate-500 hover:bg-slate-50 dark:border-slate-600"><ChevronLeft className="h-4 w-4" /></button>
-        <h2 className="text-sm font-bold text-slate-800 dark:text-slate-100">{monthLabel}</h2>
-        <button type="button" aria-label="เดือนถัดไป" onClick={() => onMonthChange(new Date(year, monthIndex + 1, 1))} className="grid h-9 w-9 place-items-center rounded-lg border border-slate-300 text-slate-500 hover:bg-slate-50 dark:border-slate-600"><ChevronRight className="h-4 w-4" /></button>
+      <div className="flex items-center justify-between border-b border-hairline px-4 py-3 dark:border-hairline">
+        <button type="button" aria-label="เดือนก่อนหน้า" onClick={() => onMonthChange(new Date(year, monthIndex - 1, 1))} className="grid h-9 w-9 place-items-center rounded-lg border border-hairline-control text-ink-secondary hover:bg-surface-header dark:border-hairline-control"><ChevronLeft className="h-4 w-4" /></button>
+        <h2 className="text-sm font-bold text-ink dark:text-ink">{monthLabel}</h2>
+        <button type="button" aria-label="เดือนถัดไป" onClick={() => onMonthChange(new Date(year, monthIndex + 1, 1))} className="grid h-9 w-9 place-items-center rounded-lg border border-hairline-control text-ink-secondary hover:bg-surface-header dark:border-hairline-control"><ChevronRight className="h-4 w-4" /></button>
       </div>
-      <div className="grid min-w-[760px] grid-cols-7 bg-slate-50 text-center text-xs font-semibold text-slate-500 dark:bg-slate-900/40">{['อา.', 'จ.', 'อ.', 'พ.', 'พฤ.', 'ศ.', 'ส.'].map((day) => <div key={day} className="border-b border-r border-slate-200 px-2 py-2 last:border-r-0 dark:border-slate-700">{day}</div>)}</div>
+      <div className="grid min-w-[760px] grid-cols-7 bg-surface-header text-center text-xs font-semibold text-ink-secondary dark:bg-surface-page/40">{['อา.', 'จ.', 'อ.', 'พ.', 'พฤ.', 'ศ.', 'ส.'].map((day) => <div key={day} className="border-b border-r border-hairline px-2 py-2 last:border-r-0 dark:border-hairline">{day}</div>)}</div>
       <div className="grid min-w-[760px] grid-cols-7">{cells.map((day, index) => {
         const key = day ? `${year}-${String(monthIndex + 1).padStart(2, '0')}-${String(day).padStart(2, '0')}` : '';
         const dayPlans = key ? dateMap.get(key) ?? [] : [];
         // ช่องแรกของ grid คือวันอาทิตย์เสมอ (หัวตารางไล่ อา.–ส.) ตำแหน่งใน grid จึงบอกวันในสัปดาห์ได้ตรง ๆ
         const weekday = index % 7;
         const isToday = key !== '' && key === today;
-        return <div key={`${day ?? 'blank'}-${index}`} className={cn('min-h-28 border-b border-r border-slate-100 p-2 last:border-r-0 dark:border-slate-700', (weekday === 0 || weekday === 6) && 'bg-slate-50/80 dark:bg-slate-900/30', isToday && 'bg-primary-50 shadow-[inset_0_0_0_2px_#1D4ED8] dark:bg-primary-900/20')}>{day && <><span className={cn('grid h-7 w-7 place-items-center rounded-full text-xs font-semibold text-slate-600 dark:text-slate-300', isToday && 'bg-primary-700 text-white')}>{day}</span><div className="mt-1 space-y-1">{dayPlans.slice(0, 3).map((plan) => <button key={plan.id} type="button" onClick={() => onSelect(plan)} className={cn('block w-full truncate rounded px-1.5 py-1 text-left text-[10px] font-semibold', planChipClass(plan, today))}>{plan.asset?.asset_code ?? 'PM'} · {plan.asset?.name}</button>)}{dayPlans.length > 3 && <p className="px-1 text-[10px] text-slate-400">+{dayPlans.length - 3} รายการ</p>}</div></>}</div>;
+        return <div key={`${day ?? 'blank'}-${index}`} className={cn('min-h-28 border-b border-r border-hairline-row p-2 last:border-r-0 dark:border-hairline', (weekday === 0 || weekday === 6) && 'bg-surface-header/80 dark:bg-surface-page/30', isToday && 'bg-primary-50 shadow-[inset_0_0_0_2px_var(--color-action)] dark:bg-primary-900/20')}>{day && <><span className={cn('grid h-7 w-7 place-items-center rounded-full text-xs font-semibold text-ink-secondary dark:text-ink-muted', isToday && 'bg-primary-700 text-white')}>{day}</span><div className="mt-1 space-y-1">{dayPlans.slice(0, 3).map((plan) => <button key={plan.id} type="button" onClick={() => onSelect(plan)} className={cn('block w-full truncate rounded px-1.5 py-1 text-left text-[10px] font-semibold', planChipClass(plan, today))}>{plan.asset?.asset_code ?? 'PM'} · {plan.asset?.name}</button>)}{dayPlans.length > 3 && <p className="px-1 text-[10px] text-ink-muted">+{dayPlans.length - 3} รายการ</p>}</div></>}</div>;
       })}</div>
-      <div className="flex flex-wrap items-center gap-x-4 gap-y-1.5 border-t border-slate-200 px-4 py-2.5 text-[10.5px] text-slate-500 dark:border-slate-700 dark:text-slate-400">
+      <div className="flex flex-wrap items-center gap-x-4 gap-y-1.5 border-t border-hairline px-4 py-2.5 text-[10.5px] text-ink-secondary dark:border-hairline dark:text-ink-muted">
         {PM_CHIP_LEGEND.map((entry) => <span key={entry.label} className="inline-flex items-center gap-1.5"><span className={cn('h-2 w-2 rounded-full', entry.dot)} />{entry.label}</span>)}
       </div>
     </div>
@@ -524,7 +525,7 @@ function CalendarView({ plans, month, onMonthChange, onSelect }: { plans: Mainte
 function ExportPanel({ url, totalItems, onClose }: { url: string; totalItems: number; onClose: () => void }) {
   return (
     <div className="p-5">
-      <div className="flex items-start gap-3 rounded-xl border border-slate-200 p-4 dark:border-slate-700"><span className="grid h-11 w-11 shrink-0 place-items-center rounded-xl bg-emerald-50 text-emerald-700 dark:bg-emerald-900/30"><FileSpreadsheet className="h-5 w-5" /></span><div><p className="font-bold text-slate-800 dark:text-slate-100">CSV สำหรับ Excel / Google Sheets</p><p className="mt-1 text-xs leading-relaxed text-slate-500">ส่งออกข้อมูล PM ครบ {totalItems.toLocaleString('th-TH')} รายการตามตัวกรองและช่วงวันที่ปัจจุบัน</p></div></div>
+      <div className="flex items-start gap-3 rounded-xl border border-hairline p-4 dark:border-hairline"><span className="grid h-11 w-11 shrink-0 place-items-center rounded-xl bg-emerald-50 text-emerald-700 dark:bg-emerald-900/30"><FileSpreadsheet className="h-5 w-5" /></span><div><p className="font-bold text-ink dark:text-ink">CSV สำหรับ Excel / Google Sheets</p><p className="mt-1 text-xs leading-relaxed text-ink-secondary">ส่งออกข้อมูล PM ครบ {totalItems.toLocaleString('th-TH')} รายการตามตัวกรองและช่วงวันที่ปัจจุบัน</p></div></div>
       <ModalFooter><Button variant="outline" onClick={onClose}>ยกเลิก</Button><ExportAllButton url={url} label="ดาวน์โหลด CSV" disabled={totalItems === 0} /></ModalFooter>
     </div>
   );
@@ -581,6 +582,16 @@ export function MaintenancePage() {
 
   return (
     <div className="flex flex-col gap-5">
+      <DashboardRecordPreview<MaintenancePlan> endpoint="/api/v1/maintenance-plans" title={(plan) => `แผน PM · ${plan.asset?.name ?? plan.asset?.asset_code ?? plan.id}`} fields={(plan) => [
+        { label: 'ทรัพย์สิน', value: plan.asset ? `${plan.asset.asset_code} · ${plan.asset.name}` : plan.asset_id },
+        { label: 'สถานะ', value: plan.status },
+        { label: 'วันที่วางแผน', value: formatThaiDate(plan.plan_date) },
+        { label: 'ครบกำหนดถัดไป', value: plan.next_due_date ? formatThaiDate(plan.next_due_date) : '—' },
+        { label: 'ผู้รับผิดชอบ', value: employeeName(plan.technician) },
+        { label: 'รอบดำเนินการ', value: plan.recurrence },
+        { label: 'ผลการดำเนินการ', value: plan.result },
+        { label: 'หมายเหตุ', value: plan.notes },
+      ]} />
       <PageHeader
         eyebrow="ทรัพย์สินและโครงสร้างพื้นฐาน / PM บำรุงรักษา"
         title="PM / บำรุงรักษา"
@@ -597,14 +608,14 @@ export function MaintenancePage() {
       ]} />
 
       <section>
-        <div className="flex border-b border-slate-200 dark:border-slate-700">
-          <button type="button" onClick={() => table.setFilter('view', '')} className={cn('flex h-12 min-w-24 items-center justify-center gap-2 border-b-2 px-4 text-sm font-semibold transition', view === 'list' ? 'border-primary-600 text-primary-700 dark:text-primary-300' : 'border-transparent text-slate-500 hover:text-slate-700')}><ListChecks className="h-4 w-4" /> รายการ</button>
-          <button type="button" onClick={() => table.setFilter('view', 'calendar')} className={cn('flex h-12 min-w-24 items-center justify-center gap-2 border-b-2 px-4 text-sm font-semibold transition', view === 'calendar' ? 'border-primary-600 text-primary-700 dark:text-primary-300' : 'border-transparent text-slate-500 hover:text-slate-700')}><CalendarDays className="h-4 w-4" /> ปฏิทิน</button>
-          <button type="button" onClick={() => table.setFilter('view', 'roster')} className={cn('flex h-12 min-w-24 items-center justify-center gap-2 border-b-2 px-4 text-sm font-semibold transition', view === 'roster' ? 'border-primary-600 text-primary-700 dark:text-primary-300' : 'border-transparent text-slate-500 hover:text-slate-700')}><UsersRound className="h-4 w-4" /> ตารางช่าง</button>
+        <div className="flex border-b border-hairline dark:border-hairline">
+          <button type="button" onClick={() => table.setFilter('view', '')} className={cn('flex h-12 min-w-24 items-center justify-center gap-2 border-b-2 px-4 text-sm font-semibold transition', view === 'list' ? 'border-primary-600 text-primary-700 dark:text-primary-300' : 'border-transparent text-ink-secondary hover:text-ink')}><ListChecks className="h-4 w-4" /> รายการ</button>
+          <button type="button" onClick={() => table.setFilter('view', 'calendar')} className={cn('flex h-12 min-w-24 items-center justify-center gap-2 border-b-2 px-4 text-sm font-semibold transition', view === 'calendar' ? 'border-primary-600 text-primary-700 dark:text-primary-300' : 'border-transparent text-ink-secondary hover:text-ink')}><CalendarDays className="h-4 w-4" /> ปฏิทิน</button>
+          <button type="button" onClick={() => table.setFilter('view', 'roster')} className={cn('flex h-12 min-w-24 items-center justify-center gap-2 border-b-2 px-4 text-sm font-semibold transition', view === 'roster' ? 'border-primary-600 text-primary-700 dark:text-primary-300' : 'border-transparent text-ink-secondary hover:text-ink')}><UsersRound className="h-4 w-4" /> ตารางช่าง</button>
         </div>
       </section>
 
-      <section data-ui="card" className="overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-card dark:border-slate-700 dark:bg-slate-800">
+      <section data-ui="card" className="overflow-hidden rounded-2xl border border-hairline bg-surface shadow-card dark:border-hairline dark:bg-surface">
         {view === 'list' ? (
           <>
             <div className="p-3">
@@ -614,7 +625,7 @@ export function MaintenancePage() {
                 onSearchChange={(value) => table.setFilter('search', value, { replace: true })}
                 searchLabel="ค้นหาแผน PM"
                 searchPlaceholder="ค้นหา Asset หรือผู้รับผิดชอบ..."
-                filters={<><select aria-label="กรองสถานะ" value={status} onChange={(event) => table.setFilter('status', event.target.value)} className={filterControlClass}><option value="">สถานะ: ทั้งหมด</option>{PM_STATUSES.map((value) => <option key={value}>{value}</option>)}</select><select aria-label="กรองรอบทำซ้ำ" value={recurrence} onChange={(event) => table.setFilter('recurrence', event.target.value)} className={filterControlClass}><option value="">รอบ: ทั้งหมด</option>{PM_RECURRENCES.map((value) => <option key={value}>{value}</option>)}</select><label className="inline-flex items-center gap-1 text-[11px] text-slate-500">ตั้งแต่<input aria-label="วันที่เริ่มต้น" type="date" value={planDateFrom} onChange={(event) => table.setFilter('planDateFrom', event.target.value)} className={filterControlClass} /></label><label className="inline-flex items-center gap-1 text-[11px] text-slate-500">ถึง<input aria-label="วันที่สิ้นสุด" type="date" value={planDateTo} onChange={(event) => table.setFilter('planDateTo', event.target.value)} className={filterControlClass} /></label></>}
+                filters={<><select aria-label="กรองสถานะ" value={status} onChange={(event) => table.setFilter('status', event.target.value)} className={filterControlClass}><option value="">สถานะ: ทั้งหมด</option>{PM_STATUSES.map((value) => <option key={value}>{value}</option>)}</select><select aria-label="กรองรอบทำซ้ำ" value={recurrence} onChange={(event) => table.setFilter('recurrence', event.target.value)} className={filterControlClass}><option value="">รอบ: ทั้งหมด</option>{PM_RECURRENCES.map((value) => <option key={value}>{value}</option>)}</select><label className="inline-flex items-center gap-1 text-[11px] text-ink-secondary">ตั้งแต่<input aria-label="วันที่เริ่มต้น" type="date" value={planDateFrom} onChange={(event) => table.setFilter('planDateFrom', event.target.value)} className={filterControlClass} /></label><label className="inline-flex items-center gap-1 text-[11px] text-ink-secondary">ถึง<input aria-label="วันที่สิ้นสุด" type="date" value={planDateTo} onChange={(event) => table.setFilter('planDateTo', event.target.value)} className={filterControlClass} /></label></>}
                 onClear={clearFilters}
                 activeFilterCount={activeFilterCount}
                 resultCount={totalItems}
@@ -626,10 +637,10 @@ export function MaintenancePage() {
             {plansQuery.isError && <div className="m-4 rounded-xl border border-red-200 bg-red-50 p-5 text-sm text-red-700">โหลดรายการแผน PM ไม่สำเร็จ กรุณาลองใหม่อีกครั้ง</div>}
             {plansQuery.data && items.length === 0 && <EmptyState icon={<Wrench className="h-10 w-10" />} title="ยังไม่มีแผน PM" message="ลองเปลี่ยนตัวกรอง หรือเพิ่มแผน PM ใหม่" />}
             {plansQuery.data && items.length > 0 && (
-              <div className="overflow-x-auto border-y border-slate-200 dark:border-slate-700">
+              <div className="overflow-x-auto border-y border-hairline dark:border-hairline">
                 <DataTable mode="server" rowNumberStart={(page - 1) * pageSize + 1} className="w-full min-w-[860px] text-left text-sm">
-                  <thead className="bg-slate-50 text-xs font-semibold text-slate-600 dark:bg-slate-900/50 dark:text-slate-300"><tr><th className="px-4 py-3">Asset</th><th className="px-4 py-3">แผนวันที่</th><th className="px-4 py-3">รอบ</th><th className="px-4 py-3">ผู้รับผิดชอบ</th><th className="px-4 py-3">สถานะ</th><th className="w-20 px-4 py-3 text-center">Action</th></tr></thead>
-                  <tbody>{items.map((plan) => <tr key={plan.id} data-testid={`pm-row-${plan.id}`} className="border-t border-slate-100 transition hover:bg-primary-50/40 dark:border-slate-700 dark:hover:bg-slate-700/40"><td className="px-4 py-3"><p className="font-semibold text-slate-800 dark:text-slate-100">{plan.asset?.name ?? 'ไม่พบข้อมูล Asset'}</p><p className="mt-0.5 font-mono text-[11px] text-slate-400">{plan.asset?.asset_code ?? '—'}</p></td><td className="px-4 py-3 text-slate-600 dark:text-slate-300"><p>{formatThaiDate(plan.plan_date, 'd MMM yyyy')}</p>{plan.original_plan_date !== plan.plan_date && <p className="text-[10px] text-amber-700">เดิม {formatThaiDate(plan.original_plan_date, 'd MMM yyyy')}</p>}</td><td className="px-4 py-3"><span className="inline-flex items-center gap-1.5 text-xs text-slate-600 dark:text-slate-300"><Repeat2 className="h-3.5 w-3.5 text-slate-400" />{plan.recurrence}</span></td><td className="px-4 py-3 text-xs text-slate-600 dark:text-slate-300">{employeeName(plan.technician)}</td><td className="px-4 py-3"><Badge variant={statusTone[plan.status]}>{plan.status}</Badge></td><td className="px-4 py-3 text-center"><RowActions recordLabel={plan.asset?.name ?? plan.asset?.asset_code ?? plan.id} actions={[{ kind: 'custom', icon: MoreHorizontal, label: 'จัดการแผน', permission: 'maintenance.manage', onClick: () => setSelectedPlan(plan) }, { kind: 'delete', permission: 'maintenance.manage', deleteEndpoint: `/api/v1/record-deletions/maintenance-plans/${plan.id}` }]} /></td></tr>)}</tbody>
+                  <thead className="bg-surface-header text-xs font-semibold text-ink-secondary dark:bg-surface-page/50 dark:text-ink-muted"><tr><th className="px-4 py-3">Asset</th><th className="px-4 py-3">แผนวันที่</th><th className="px-4 py-3">รอบ</th><th className="px-4 py-3">ผู้รับผิดชอบ</th><th className="px-4 py-3">สถานะ</th><th className="w-20 px-4 py-3 text-center">Action</th></tr></thead>
+                  <tbody>{items.map((plan) => <tr key={plan.id} data-testid={`pm-row-${plan.id}`} className="border-t border-hairline-row transition hover:bg-primary-50/40 dark:border-hairline dark:hover:bg-slate-700/40"><td className="px-4 py-3"><p className="font-semibold text-ink dark:text-ink">{plan.asset?.name ?? 'ไม่พบข้อมูล Asset'}</p><p className="mt-0.5 font-mono text-[11px] text-ink-muted">{plan.asset?.asset_code ?? '—'}</p></td><td className="px-4 py-3 text-ink-secondary dark:text-ink-muted"><p>{formatThaiDate(plan.plan_date, 'd MMM yyyy')}</p>{plan.original_plan_date !== plan.plan_date && <p className="text-[10px] text-amber-700">เดิม {formatThaiDate(plan.original_plan_date, 'd MMM yyyy')}</p>}</td><td className="px-4 py-3"><span className="inline-flex items-center gap-1.5 text-xs text-ink-secondary dark:text-ink-muted"><Repeat2 className="h-3.5 w-3.5 text-ink-muted" />{plan.recurrence}</span></td><td className="px-4 py-3 text-xs text-ink-secondary dark:text-ink-muted">{employeeName(plan.technician)}</td><td className="px-4 py-3"><Badge variant={statusTone[plan.status]}>{plan.status}</Badge></td><td className="px-4 py-3 text-center"><RowActions recordLabel={plan.asset?.name ?? plan.asset?.asset_code ?? plan.id} actions={[{ kind: 'custom', icon: MoreHorizontal, label: 'จัดการแผน', permission: 'maintenance.manage', onClick: () => setSelectedPlan(plan) }, { kind: 'delete', permission: 'maintenance.manage', deleteEndpoint: `/api/v1/record-deletions/maintenance-plans/${plan.id}` }]} /></td></tr>)}</tbody>
                 </DataTable>
               </div>
             )}
@@ -640,9 +651,9 @@ export function MaintenancePage() {
         ) : <PmRosterView />}
       </section>
 
-      {showCreate && <Modal title="เพิ่มแผน PM" size="lg" onClose={() => setShowCreate(false)} testId="pm-create-dialog">{isFormReady ? <CreatePlanForm assets={assetsQuery.data ?? []} technicians={technicians} templates={templatesQuery.data ?? []} vendors={vendorOptionsQuery.data ?? []} contracts={contractOptionsQuery.data ?? []} onClose={() => setShowCreate(false)} onSaved={() => setToast({ tone: 'success', message: 'เพิ่มแผน PM สำเร็จ' })} /> : <div className="flex items-center justify-center gap-2 px-5 py-12 text-sm text-slate-500" role="status"><Loader2 className="h-5 w-5 animate-spin" /> กำลังเตรียมแบบฟอร์ม...</div>}</Modal>}
+      {showCreate && <Modal title="เพิ่มแผน PM" size="lg" onClose={() => setShowCreate(false)} testId="pm-create-dialog">{isFormReady ? <CreatePlanForm assets={assetsQuery.data ?? []} technicians={technicians} templates={templatesQuery.data ?? []} vendors={vendorOptionsQuery.data ?? []} contracts={contractOptionsQuery.data ?? []} onClose={() => setShowCreate(false)} onSaved={() => setToast({ tone: 'success', message: 'เพิ่มแผน PM สำเร็จ' })} /> : <div className="flex items-center justify-center gap-2 px-5 py-12 text-sm text-ink-secondary" role="status"><Loader2 className="h-5 w-5 animate-spin" /> กำลังเตรียมแบบฟอร์ม...</div>}</Modal>}
       {selectedPlan && <Modal title="จัดการแผน PM" size="lg" onClose={() => setSelectedPlan(null)} testId={`pm-action-dialog-${selectedPlan.id}`}><PlanActions plan={selectedPlan} technicians={technicians} onClose={() => setSelectedPlan(null)} onSaved={(message) => setToast({ tone: 'success', message })} /></Modal>}
-      {showTemplates && <Modal title="เทมเพลตเช็กลิสต์ PM" size="lg" onClose={() => setShowTemplates(false)} testId="pm-template-dialog">{templatesAdminQuery.data ? <TemplateManager templates={templatesAdminQuery.data} onSaved={(message) => setToast({ tone: 'success', message })} /> : <div className="flex items-center justify-center gap-2 px-5 py-12 text-sm text-slate-500" role="status"><Loader2 className="h-5 w-5 animate-spin" /> กำลังโหลดเทมเพลต...</div>}</Modal>}
+      {showTemplates && <Modal title="เทมเพลตเช็กลิสต์ PM" size="lg" onClose={() => setShowTemplates(false)} testId="pm-template-dialog">{templatesAdminQuery.data ? <TemplateManager templates={templatesAdminQuery.data} onSaved={(message) => setToast({ tone: 'success', message })} /> : <div className="flex items-center justify-center gap-2 px-5 py-12 text-sm text-ink-secondary" role="status"><Loader2 className="h-5 w-5 animate-spin" /> กำลังโหลดเทมเพลต...</div>}</Modal>}
       {showAnalytics && <Modal title="วิเคราะห์ผล PM" size="md" onClose={() => setShowAnalytics(false)} testId="pm-analytics-dialog"><AnalyticsPanel plans={items} /></Modal>}
       {showExport && <Modal title="ส่งออกรายการ PM" size="sm" onClose={() => setShowExport(false)} testId="pm-export-dialog"><ExportPanel url={exportUrl} totalItems={totalItems} onClose={() => setShowExport(false)} /></Modal>}
       <Toast toast={toast} onClose={() => setToast(null)} />

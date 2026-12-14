@@ -63,19 +63,19 @@ export function TicketFeedbackPanel({ ticketId }: { ticketId: string }) {
       </CardHeader>
       <CardBody>
         <form onSubmit={submit} className="flex flex-col gap-4" noValidate>
-          {criteriaQuery.isLoading && <p className="flex items-center gap-2 text-sm text-slate-500"><Loader2 className="h-4 w-4 animate-spin" />กำลังโหลดหัวข้อประเมิน...</p>}
+          {criteriaQuery.isLoading && <p className="flex items-center gap-2 text-sm text-ink-secondary"><Loader2 className="h-4 w-4 animate-spin" />กำลังโหลดหัวข้อประเมิน...</p>}
           {criteriaQuery.isError && <p role="alert" className="text-sm font-semibold text-red-600">โหลดหัวข้อประเมินไม่สำเร็จ กรุณาลองใหม่อีกครั้ง</p>}
           {criteria.length > 0 && <TicketRatingFields criteria={criteria} scores={scores} onChange={setCriterionScore} />}
 
-          <label className="text-sm font-semibold text-slate-700 dark:text-slate-200">
-            ความคิดเห็นเพิ่มเติม <span className="font-normal text-slate-400">(ไม่บังคับ)</span>
+          <label className="text-sm font-semibold text-ink dark:text-ink">
+            ความคิดเห็นเพิ่มเติม <span className="font-normal text-ink-muted">(ไม่บังคับ)</span>
             <textarea
               rows={3}
               maxLength={2000}
               value={feedback}
               onChange={(event) => setFeedback(event.target.value)}
               placeholder="บอกเราได้ว่าประทับใจหรือควรปรับปรุงเรื่องใด"
-              className="mt-1 w-full rounded-lg border border-slate-300 px-3 py-2 text-sm outline-none focus:border-primary-500 focus:ring-2 focus:ring-primary-100 dark:border-slate-600 dark:bg-slate-900"
+              className="mt-1 w-full rounded-lg border border-hairline-control px-3 py-2 text-sm outline-none focus:border-primary-500 focus:ring-2 focus:ring-primary-100 dark:border-hairline-control dark:bg-surface-page"
             />
           </label>
 

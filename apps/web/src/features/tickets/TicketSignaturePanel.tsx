@@ -72,12 +72,12 @@ export function TicketSignaturePanel({
     <Card data-testid="ticket-signature-panel">
       <CardHeader className="flex items-center gap-2"><FileSignature className="h-5 w-5 text-primary-600" />ลายเซ็นรับรอง Ticket</CardHeader>
       <CardBody>
-        <div data-ui="card" className="flex min-h-32 items-center justify-center rounded-xl border border-dashed border-slate-300 bg-white p-4 dark:border-slate-600 dark:bg-slate-900">
+        <div data-ui="card" className="flex min-h-32 items-center justify-center rounded-xl border border-dashed border-hairline-control bg-surface p-4 dark:border-hairline-control dark:bg-surface-page">
           {previewUrl
             ? <img src={previewUrl} alt="ลายเซ็นรับรอง Ticket" className="max-h-28 max-w-full object-contain" />
-            : <div className="text-center text-slate-400"><ImageIcon className="mx-auto h-9 w-9" /><p className="mt-2 text-xs">ยังไม่มีลายเซ็น</p></div>}
+            : <div className="text-center text-ink-muted"><ImageIcon className="mx-auto h-9 w-9" /><p className="mt-2 text-xs">ยังไม่มีลายเซ็น</p></div>}
         </div>
-        {uploadedAt && !file && <p className="mt-1 text-xs text-slate-400">อัปโหลดเมื่อ {formatThaiDate(uploadedAt, 'd MMM yyyy HH:mm')}</p>}
+        {uploadedAt && !file && <p className="mt-1 text-xs text-ink-muted">อัปโหลดเมื่อ {formatThaiDate(uploadedAt, 'd MMM yyyy HH:mm')}</p>}
         {(validationError || mutationError) && <p role="alert" className="mt-2 text-xs font-semibold text-red-600">{validationError || errorText(mutationError)}</p>}
         {canManage && <div className="mt-3 flex flex-wrap gap-2">
           <input ref={fileInputRef} aria-label="ไฟล์ลายเซ็น PNG" type="file" accept="image/png" className="sr-only" onChange={(event) => selectFile(event.target.files?.[0])} />
@@ -85,7 +85,7 @@ export function TicketSignaturePanel({
           {file && <Button size="sm" isLoading={uploadMutation.isPending} onClick={() => uploadMutation.mutate(file)}><Upload className="h-4 w-4" />บันทึกลายเซ็น</Button>}
           {signatureUrl && !file && <Button size="sm" variant="danger" isLoading={deleteMutation.isPending} onClick={() => deleteMutation.mutate()}><Trash2 className="h-4 w-4" />ลบลายเซ็น</Button>}
         </div>}
-        {canManage && <p className="mt-2 text-xs text-slate-500">PNG ไม่เกิน 2 MB · ลายเซ็นผูกกับ Ticket ใบนี้ใบเดียว ไม่ตกทอดไปใบอื่น</p>}
+        {canManage && <p className="mt-2 text-xs text-ink-secondary">PNG ไม่เกิน 2 MB · ลายเซ็นผูกกับ Ticket ใบนี้ใบเดียว ไม่ตกทอดไปใบอื่น</p>}
       </CardBody>
     </Card>
   );

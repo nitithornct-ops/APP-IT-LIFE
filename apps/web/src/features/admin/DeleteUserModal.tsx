@@ -76,7 +76,7 @@ export function DeleteUserModal({ userId, identity, onClose }: {
           </fieldset>
           <label className="block">
             <span>เหตุผลการลบ</span>
-            <textarea className="mt-1 w-full rounded-md border border-slate-300 p-2 dark:border-slate-600 dark:bg-slate-900" value={reason} onChange={(event) => setReason(event.target.value)} minLength={3} maxLength={1000} disabled={mutation.isPending} placeholder="ระบุเหตุผลอย่างน้อย 3 ตัวอักษร" />
+            <textarea className="mt-1 w-full rounded-md border border-hairline-control p-2 dark:border-hairline-control dark:bg-surface-page" value={reason} onChange={(event) => setReason(event.target.value)} minLength={3} maxLength={1000} disabled={mutation.isPending} placeholder="ระบุเหตุผลอย่างน้อย 3 ตัวอักษร" />
           </label>
           <label className="flex items-start gap-2">
             <input type="checkbox" checked={confirmed} onChange={(event) => setConfirmed(event.target.checked)} disabled={mutation.isPending} />

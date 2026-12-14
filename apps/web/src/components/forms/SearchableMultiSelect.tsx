@@ -19,7 +19,7 @@ interface SearchableMultiSelectProps {
   testId?: string;
 }
 
-const controlClass = 'min-h-11 w-full rounded-xl border border-slate-300 bg-white px-2.5 py-2 text-left text-sm text-slate-800 shadow-sm transition focus-within:border-primary-500 focus-within:ring-2 focus-within:ring-primary-100 dark:border-slate-600 dark:bg-slate-900 dark:text-slate-100 dark:focus-within:ring-primary-900/40';
+const controlClass = 'min-h-11 w-full rounded-xl border border-hairline-control bg-surface px-2.5 py-2 text-left text-sm text-ink shadow-sm transition focus-within:border-primary-500 focus-within:ring-2 focus-within:ring-primary-100 dark:border-hairline-control dark:bg-surface-page dark:text-ink dark:focus-within:ring-primary-900/40';
 
 /** Lightweight accessible multi-select for cross-module references. */
 export function SearchableMultiSelect({ label, options, value, onChange, placeholder = 'ค้นหาแล้วเลือกได้หลายรายการ', className = '', testId }: SearchableMultiSelectProps) {
@@ -76,7 +76,7 @@ export function SearchableMultiSelect({ label, options, value, onChange, placeho
 
   return (
     <div data-ui="picker" ref={rootRef} className={`relative ${className}`} data-testid={testId}>
-      <label htmlFor={listId + '-input'} className="mb-2 block text-sm font-semibold text-slate-700 dark:text-slate-200">{label}</label>
+      <label htmlFor={listId + '-input'} className="mb-2 block text-sm font-semibold text-ink dark:text-ink">{label}</label>
       <div
         ref={controlRef}
         className={controlClass}
@@ -92,7 +92,7 @@ export function SearchableMultiSelect({ label, options, value, onChange, placeho
             </span>
           ))}
           <div className="flex min-w-[150px] flex-1 items-center gap-1">
-            <Search className="h-4 w-4 shrink-0 text-slate-400" aria-hidden="true" />
+            <Search className="h-4 w-4 shrink-0 text-ink-muted" aria-hidden="true" />
             <input
               type="search"
               id={listId + '-input'}
@@ -106,16 +106,16 @@ export function SearchableMultiSelect({ label, options, value, onChange, placeho
               onFocus={() => setOpen(true)}
               onKeyDown={handleKeyDown}
               placeholder={selected.length ? 'ค้นหาเพิ่ม...' : placeholder}
-              className="min-w-0 flex-1 bg-transparent py-0.5 text-sm outline-none placeholder:text-slate-400"
+              className="min-w-0 flex-1 bg-transparent py-0.5 text-sm outline-none placeholder:text-ink-muted"
               aria-label={label}
             />
-            <ChevronDown className={`h-4 w-4 shrink-0 text-slate-400 transition-transform ${open ? 'rotate-180' : ''}`} aria-hidden="true" />
+            <ChevronDown className={`h-4 w-4 shrink-0 text-ink-muted transition-transform ${open ? 'rotate-180' : ''}`} aria-hidden="true" />
           </div>
         </div>
       </div>
       {open && menuPosition && createPortal(
-        <div ref={menuRef} id={listId} role="listbox" aria-multiselectable="true" aria-label={label} style={menuPosition} className="fixed z-modal-popover overflow-y-auto rounded-xl border border-slate-200 bg-white p-1.5 shadow-xl dark:border-slate-700 dark:bg-slate-900">
-          {filtered.length === 0 && <p className="px-3 py-3 text-xs text-slate-500">ไม่พบรายการที่ค้นหา</p>}
+        <div ref={menuRef} id={listId} role="listbox" aria-multiselectable="true" aria-label={label} style={menuPosition} className="fixed z-modal-popover overflow-y-auto rounded-xl border border-hairline bg-surface p-1.5 shadow-xl dark:border-hairline dark:bg-surface-page">
+          {filtered.length === 0 && <p className="px-3 py-3 text-xs text-ink-secondary">ไม่พบรายการที่ค้นหา</p>}
           {filtered.map((option, index) => {
             const checked = value.includes(option.id);
             return (
@@ -131,15 +131,15 @@ export function SearchableMultiSelect({ label, options, value, onChange, placeho
                 className={`flex w-full items-start gap-2 rounded-lg px-3 py-2 text-left text-sm hover:bg-primary-50 dark:hover:bg-slate-800 ${checked || activeIndex === index ? 'bg-primary-50/70 dark:bg-primary-900/30' : ''}`}
                 onClick={() => toggle(option.id)}
               >
-                <span aria-hidden="true" className={`mt-0.5 flex h-4 w-4 shrink-0 items-center justify-center rounded border text-[10px] ${checked ? 'border-primary-600 bg-primary-600 text-white' : 'border-slate-300 dark:border-slate-600'}`}>{checked ? '✓' : ''}</span>
-                <span className="min-w-0"><span className="block whitespace-normal font-medium">{option.label}</span>{option.description && <span className="block whitespace-normal text-xs text-slate-500">{option.description}</span>}</span>
+                <span aria-hidden="true" className={`mt-0.5 flex h-4 w-4 shrink-0 items-center justify-center rounded border text-[10px] ${checked ? 'border-primary-600 bg-primary-600 text-white' : 'border-hairline-control dark:border-hairline-control'}`}>{checked ? '✓' : ''}</span>
+                <span className="min-w-0"><span className="block whitespace-normal font-medium">{option.label}</span>{option.description && <span className="block whitespace-normal text-xs text-ink-secondary">{option.description}</span>}</span>
               </button>
             );
           })}
         </div>,
         document.body,
       )}
-      <p className="mt-2 text-xs text-slate-500">เลือกแล้ว {selected.length} รายการ · ใช้ปุ่มลูกศรและ Enter เพื่อเลือก</p>
+      <p className="mt-2 text-xs text-ink-secondary">เลือกแล้ว {selected.length} รายการ · ใช้ปุ่มลูกศรและ Enter เพื่อเลือก</p>
     </div>
   );
 }

@@ -1,8 +1,20 @@
 import react from '@vitejs/plugin-react';
 import { defineConfig } from 'vitest/config';
+import { fileURLToPath, URL } from 'node:url';
 
 export default defineConfig({
   plugins: [react()],
+  optimizeDeps: {
+    // This alias points to app source with a Vite-only ?url worker import.
+    // Let Vite transform it instead of bundling it into @pdfme/ui with esbuild.
+    exclude: ['@pdfme/converter'],
+  },
+  resolve: {
+    alias: [
+      { find: /^@pdfme\/converter$/, replacement: fileURLToPath(new URL('./src/features/forms/pdfmeConverter.ts', import.meta.url)) },
+      { find: /^bwip-js$/, replacement: fileURLToPath(new URL('../../packages/shared/src/qrBarcodeEngine.ts', import.meta.url)) },
+    ],
+  },
   build: {
     rollupOptions: {
       output: {
@@ -16,6 +28,14 @@ export default defineConfig({
          */
         manualChunks: (id) => {
           const normalizedId = id.replaceAll('\\', '/');
+          // Vite's preload helper is used by every lazy route. Capturing it in
+          // a PDF chunk makes that entire chunk an eager entry dependency.
+          if (normalizedId.includes('vite/preload-helper') || normalizedId.includes('commonjsHelpers')) return 'vendor-runtime';
+          // DOMPurify is shared by the app and PDF schemas. Give it its own
+          // chunk so importing the sanitizer does not pull in the PDF engine.
+          if (normalizedId.includes('/node_modules/dompurify/')) return 'vendor-sanitize';
+          if (normalizedId.includes('/node_modules/@pdfme/ui/')) return 'pdf-designer';
+          if (normalizedId.includes('/node_modules/@pdfme/schemas/') || normalizedId.includes('/node_modules/@pdfme/generator/')) return 'pdf-engine';
           if (normalizedId.endsWith('/packages/shared/src/formFont.ts')) return 'vendor-form-font';
           if (normalizedId.includes('/node_modules/react/') || normalizedId.includes('/node_modules/react-dom/') || normalizedId.includes('/node_modules/react-router-dom/')) return 'vendor-react';
           if (normalizedId.includes('/node_modules/@supabase/supabase-js/')) return 'vendor-supabase';

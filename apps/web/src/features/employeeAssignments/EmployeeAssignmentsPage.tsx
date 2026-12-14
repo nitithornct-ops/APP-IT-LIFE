@@ -43,24 +43,24 @@ function AssignmentStatusControl({ assignment, onSaved }: { assignment: Employee
   });
   return (
     <div className="flex flex-col gap-4 p-5">
-      <div className="rounded-xl border border-slate-200 bg-slate-50 p-4 dark:border-slate-700 dark:bg-slate-900/40">
-        <p className="font-semibold text-slate-800 dark:text-slate-100">{assignment.item_name}</p>
-        <p className="mt-1 text-xs text-slate-500">{assignment.employee ? `${assignment.employee.first_name_th} ${assignment.employee.last_name_th}` : 'ไม่พบข้อมูลพนักงาน'}</p>
+      <div className="rounded-xl border border-hairline bg-surface-header p-4 dark:border-hairline dark:bg-surface-page/40">
+        <p className="font-semibold text-ink dark:text-ink">{assignment.item_name}</p>
+        <p className="mt-1 text-xs text-ink-secondary">{assignment.employee ? `${assignment.employee.first_name_th} ${assignment.employee.last_name_th}` : 'ไม่พบข้อมูลพนักงาน'}</p>
       </div>
-      <label className="text-xs font-semibold text-slate-600 dark:text-slate-300">
+      <label className="text-xs font-semibold text-ink-secondary dark:text-ink-muted">
         สถานะปัจจุบัน
       <select
         value={value}
         onChange={(e) => setValue(e.target.value as EmployeeAssignment['status'])}
         data-testid={`ea-status-select-${assignment.id}`}
-        className="mt-1 h-10 w-full rounded-lg border border-slate-300 bg-white px-3 text-sm dark:border-slate-600 dark:bg-slate-900"
+        className="mt-1 h-10 w-full rounded-lg border border-hairline-control bg-surface px-3 text-sm dark:border-hairline-control dark:bg-surface-page"
       >
         {EMPLOYEE_ASSIGNMENT_STATUSES.map((s) => (
           <option key={s} value={s}>{s}</option>
         ))}
       </select>
       </label>
-      <div className="flex justify-end gap-2 border-t border-slate-100 pt-4 dark:border-slate-700">
+      <div className="flex justify-end gap-2 border-t border-hairline-row pt-4 dark:border-hairline">
         <Button size="sm" isLoading={mutation.isPending} disabled={value === assignment.status} data-testid={`ea-status-save-${assignment.id}`} onClick={() => mutation.mutate(value)}>
           บันทึกการแก้ไข
         </Button>
@@ -89,11 +89,11 @@ function AssignmentDetail({ assignment }: { assignment: EmployeeAssignment }) {
   return (
     <div className="p-5">
       <div className="mb-4 flex flex-wrap items-center justify-between gap-3">
-        <div><p className="font-bold text-slate-900 dark:text-white">{assignment.item_name}</p><p className="mt-1 text-xs text-slate-500">ทะเบียนการครอบครองทรัพย์สินพนักงาน</p></div>
+        <div><p className="font-bold text-ink dark:text-white">{assignment.item_name}</p><p className="mt-1 text-xs text-ink-secondary">ทะเบียนการครอบครองทรัพย์สินพนักงาน</p></div>
         <Badge variant={statusTone[assignment.status]}>{assignment.status}</Badge>
       </div>
-      <dl className="grid gap-px overflow-hidden rounded-xl border border-slate-200 bg-slate-200 sm:grid-cols-2 dark:border-slate-700 dark:bg-slate-700">
-        {details.map(([label, value]) => <div key={label} className="bg-white p-3 dark:bg-slate-800"><dt className="text-[11px] font-semibold text-slate-400">{label}</dt><dd className="mt-1 text-sm text-slate-700 dark:text-slate-200">{value}</dd></div>)}
+      <dl className="grid gap-px overflow-hidden rounded-xl border border-hairline bg-surface-muted sm:grid-cols-2 dark:border-hairline dark:bg-surface">
+        {details.map(([label, value]) => <div key={label} className="bg-surface p-3 dark:bg-surface"><dt className="text-[11px] font-semibold text-ink-muted">{label}</dt><dd className="mt-1 text-sm text-ink dark:text-ink">{value}</dd></div>)}
       </dl>
       {assignment.asset && <div className="mt-4 text-right"><Link to={`/assets/${assignment.asset.id}`} className="text-sm font-semibold text-primary-700 hover:underline dark:text-primary-300">ดูทะเบียน Asset →</Link></div>}
     </div>
@@ -182,7 +182,7 @@ export function EmployeeAssignmentsPage() {
 
           {assignmentsQuery.isLoading && (
             <div className="flex min-h-64 justify-center py-20" role="status">
-              <Loader2 className="h-5 w-5 animate-spin text-slate-400" aria-hidden="true" />
+              <Loader2 className="h-5 w-5 animate-spin text-ink-muted" aria-hidden="true" />
             </div>
           )}
           {assignmentsQuery.data && items.length === 0 && <div className="min-h-72"><EmptyState icon={<Laptop2 className="h-10 w-10" aria-hidden="true" />} title="ไม่พบรายการครอบครอง" message="ลองเปลี่ยนตัวกรอง หรือเพิ่มรายการจากหน้าพนักงาน" /></div>}
@@ -190,11 +190,11 @@ export function EmployeeAssignmentsPage() {
           {items.length > 0 && <DataTable mode="server" toolbar={false} pagination={false} currentPageExport={false} tableId="employee-assignments" rowNumberStart={(page - 1) * pageSize + 1} cardOnMobile containerClassName="rounded-none border-x-0 shadow-none" className="min-w-[900px]">
             <thead><tr><th>รายการ / รหัส</th><th>พนักงาน / ผู้ใช้งาน</th><th>Owner / Custodian</th><th>วันที่เบิก / คืน</th><th>Approval / เอกสาร</th><th>สถานะ</th><th className="text-right">จัดการ</th></tr></thead>
             <tbody>{items.map((assignment) => <tr key={assignment.id} data-testid={`ea-row-${assignment.id}`}>
-              <td data-label="รายการ / รหัส"><p className="font-semibold text-slate-800 dark:text-slate-100">{assignment.item_name}</p><p className="mt-0.5 font-mono text-[11px] text-slate-400">{assignment.asset?.asset_code ?? assignment.asset_code ?? assignment.serial_number ?? '—'}</p></td>
-              <td data-label="พนักงาน / ผู้ใช้งาน">{(assignment.assigned_user ?? assignment.employee) ? <><p>{(assignment.assigned_user ?? assignment.employee)?.first_name_th} {(assignment.assigned_user ?? assignment.employee)?.last_name_th}</p><p className="text-xs text-slate-400">{(assignment.assigned_user ?? assignment.employee)?.employee_code}</p></> : '—'}</td>
-              <td data-label="Owner / Custodian" className="text-slate-500"><p>O: {assignment.owner ? `${assignment.owner.first_name_th} ${assignment.owner.last_name_th}` : 'องค์กร'}</p><p className="text-xs">C: {assignment.custodian ? `${assignment.custodian.first_name_th} ${assignment.custodian.last_name_th}` : '—'}</p></td>
-              <td data-label="วันที่เบิก / คืน" className="text-slate-500"><p>{assignment.checkout_date || assignment.assigned_date ? formatThaiDate(assignment.checkout_date ?? assignment.assigned_date!, 'd MMM yyyy') : '—'}</p>{(assignment.return_date || assignment.returned_date) && <p className="text-xs text-slate-400">คืน {formatThaiDate(assignment.return_date ?? assignment.returned_date!, 'd MMM yyyy')}</p>}</td>
-              <td data-label="Approval / เอกสาร" className="text-slate-500"><p>{assignment.manager_approval_status === 'approved' ? 'อนุมัติแล้ว' : assignment.manager_approval_status}</p><p className="max-w-36 truncate text-xs">{assignment.handover_document_name ?? 'ไม่มีเอกสาร'}</p></td>
+              <td data-label="รายการ / รหัส"><p className="font-semibold text-ink dark:text-ink">{assignment.item_name}</p><p className="mt-0.5 font-mono text-[11px] text-ink-muted">{assignment.asset?.asset_code ?? assignment.asset_code ?? assignment.serial_number ?? '—'}</p></td>
+              <td data-label="พนักงาน / ผู้ใช้งาน">{(assignment.assigned_user ?? assignment.employee) ? <><p>{(assignment.assigned_user ?? assignment.employee)?.first_name_th} {(assignment.assigned_user ?? assignment.employee)?.last_name_th}</p><p className="text-xs text-ink-muted">{(assignment.assigned_user ?? assignment.employee)?.employee_code}</p></> : '—'}</td>
+              <td data-label="Owner / Custodian" className="text-ink-secondary"><p>O: {assignment.owner ? `${assignment.owner.first_name_th} ${assignment.owner.last_name_th}` : 'องค์กร'}</p><p className="text-xs">C: {assignment.custodian ? `${assignment.custodian.first_name_th} ${assignment.custodian.last_name_th}` : '—'}</p></td>
+              <td data-label="วันที่เบิก / คืน" className="text-ink-secondary"><p>{assignment.checkout_date || assignment.assigned_date ? formatThaiDate(assignment.checkout_date ?? assignment.assigned_date!, 'd MMM yyyy') : '—'}</p>{(assignment.return_date || assignment.returned_date) && <p className="text-xs text-ink-muted">คืน {formatThaiDate(assignment.return_date ?? assignment.returned_date!, 'd MMM yyyy')}</p>}</td>
+              <td data-label="Approval / เอกสาร" className="text-ink-secondary"><p>{assignment.manager_approval_status === 'approved' ? 'อนุมัติแล้ว' : assignment.manager_approval_status}</p><p className="max-w-36 truncate text-xs">{assignment.handover_document_name ?? 'ไม่มีเอกสาร'}</p></td>
               <td data-label="สถานะ"><Badge variant={statusTone[assignment.status]}>{assignment.status}</Badge></td>
               <td data-label="จัดการ" className="text-right"><RowActions recordLabel={assignment.item_name} actions={[
                 { kind: 'view', onClick: () => setViewingAssignment(assignment) },

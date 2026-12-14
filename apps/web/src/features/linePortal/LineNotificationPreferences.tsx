@@ -64,20 +64,20 @@ export function LineNotificationPreferences() {
   }
 
   return (
-    <section data-ui="card" className="mx-4 overflow-hidden rounded-card border border-hairline bg-white shadow-card dark:border-slate-700 dark:bg-slate-900">
-      <div className="border-b border-hairline px-4 py-3 dark:border-slate-700">
-        <p className="text-sm font-semibold text-slate-800 dark:text-slate-100">การแจ้งเตือนผ่าน LINE</p>
-        <p className="mt-1 text-[11px] leading-5 text-slate-500 dark:text-slate-400">ปิดเฉพาะประเภทที่ไม่ต้องการได้ โดยการแจ้งเตือนในระบบจะยังคงอยู่</p>
+    <section data-ui="card" className="mx-4 overflow-hidden rounded-card border border-hairline bg-surface shadow-card dark:border-hairline dark:bg-surface-page">
+      <div className="border-b border-hairline px-4 py-3 dark:border-hairline">
+        <p className="text-sm font-semibold text-ink dark:text-ink">การแจ้งเตือนผ่าน LINE</p>
+        <p className="mt-1 text-[11px] leading-5 text-ink-secondary dark:text-ink-muted">ปิดเฉพาะประเภทที่ไม่ต้องการได้ โดยการแจ้งเตือนในระบบจะยังคงอยู่</p>
       </div>
       <div className="p-4">
-        {loading && <p className="flex items-center gap-2 text-xs text-slate-500" role="status"><Loader2 className="h-4 w-4 animate-spin" aria-hidden="true" />กำลังโหลดการตั้งค่า</p>}
+        {loading && <p className="flex items-center gap-2 text-xs text-ink-secondary" role="status"><Loader2 className="h-4 w-4 animate-spin" aria-hidden="true" />กำลังโหลดการตั้งค่า</p>}
         {!loading && loaded && (
           <div className="grid gap-2 sm:grid-cols-2">
             {NOTIFICATION_TYPES.map(([type, label]) => (
-              <label key={type} className="flex items-center gap-2 text-xs text-slate-600 dark:text-slate-300">
+              <label key={type} className="flex items-center gap-2 text-xs text-ink-secondary dark:text-ink-muted">
                 <input
                   type="checkbox"
-                  className="h-4 w-4 rounded border-slate-300 text-primary-600 focus:ring-primary-500"
+                  className="h-4 w-4 rounded border-hairline-control text-primary-600 focus:ring-primary-500"
                   checked={!disabledTypes.includes(type)}
                   disabled={saving}
                   onChange={(event) => {
@@ -92,8 +92,8 @@ export function LineNotificationPreferences() {
             ))}
           </div>
         )}
-        {saving && <p className="mt-3 flex items-center gap-2 text-[11px] text-slate-500"><Save className="h-3.5 w-3.5" aria-hidden="true" />กำลังบันทึก</p>}
-        {message && <p className="mt-3 text-[11px] text-slate-500 dark:text-slate-400" role="status">{message}</p>}
+        {saving && <p className="mt-3 flex items-center gap-2 text-[11px] text-ink-secondary"><Save className="h-3.5 w-3.5" aria-hidden="true" />กำลังบันทึก</p>}
+        {message && <p className="mt-3 text-[11px] text-ink-secondary dark:text-ink-muted" role="status">{message}</p>}
       </div>
     </section>
   );

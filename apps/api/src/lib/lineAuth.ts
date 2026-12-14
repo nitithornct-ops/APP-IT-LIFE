@@ -14,16 +14,17 @@ const VERIFY_URL = 'https://api.line.me/oauth2/v2.1/verify';
 const FRIENDSHIP_STATUS_URL = 'https://api.line.me/friendship/v1/status';
 const STATE_TTL_SEC = 1800;
 
-export type LineReturnMode = 'report' | 'status' | 'kb' | 'link';
+export type LineReturnMode = 'report' | 'status' | 'kb' | 'link' | 'link_login';
 
 export function normalizeReturnMode(mode: string | undefined | null): LineReturnMode {
-  return mode === 'status' || mode === 'kb' || mode === 'link' ? mode : 'report';
+  return mode === 'status' || mode === 'kb' || mode === 'link' || mode === 'link_login' ? mode : 'report';
 }
 
 interface StatePayload {
   nonce: string;
   verifier: string;
   browserBindingHash: string;
+  clientBindingHash: string;
   redirectUri: string;
   returnMode: LineReturnMode;
   createdAt: number;
@@ -105,9 +106,10 @@ function isValidStatePayload(value: unknown): value is StatePayload {
   return /^[0-9a-f]{64}$/.test(payload.nonce ?? '')
     && /^[0-9a-f]{64}$/.test(payload.verifier ?? '')
     && /^[A-Za-z0-9_-]{43}$/.test(payload.browserBindingHash ?? '')
+    && /^[0-9a-f]{64}$/.test(payload.clientBindingHash ?? '')
     && typeof payload.redirectUri === 'string'
     && payload.redirectUri.length <= 1000
-    && ['report', 'status', 'kb', 'link'].includes(payload.returnMode ?? '')
+    && ['report', 'status', 'kb', 'link', 'link_login'].includes(payload.returnMode ?? '')
     && Number.isFinite(payload.createdAt)
     && age >= -60_000
     && age <= STATE_TTL_SEC * 1000;
@@ -155,9 +157,10 @@ function requireLineConfig(env: Bindings): asserts env is ConfiguredBindings {
   if (!status.configured) throw new Error(status.message);
 }
 
-export async function createLineLoginUrl(env: Bindings, returnMode: string | undefined, browserBinding: string): Promise<string> {
+export async function createLineLoginUrl(env: Bindings, returnMode: string | undefined, browserBinding: string, clientBindingHash: string): Promise<string> {
   requireLineConfig(env);
   if (!/^[0-9a-f]{64}$/.test(browserBinding)) throw new Error('LINE Login browser binding ไม่ถูกต้อง');
+  if (!/^[0-9a-f]{64}$/.test(clientBindingHash)) throw new Error('LINE Login client binding ไม่ถูกต้อง');
 
   const verifier = randomToken();
   const nonce = randomToken();
@@ -165,6 +168,7 @@ export async function createLineLoginUrl(env: Bindings, returnMode: string | und
     nonce,
     verifier,
     browserBindingHash: await hmacSign(env.LINE_SESSION_SECRET, `line-oauth-browser:${browserBinding}`),
+    clientBindingHash,
     redirectUri: env.LINE_LOGIN_CALLBACK_URL,
     returnMode: normalizeReturnMode(returnMode),
     createdAt: Date.now(),
@@ -271,6 +275,15 @@ export interface CompletedLineLogin {
   pictureUrl: string | null;
   friendStatus: 'Friend' | 'NotFriend' | 'Unknown';
   returnMode: LineReturnMode;
+  clientBindingHash: string;
+}
+
+/** Validate the tab-held verifier without exposing the server's HMAC key. */
+export async function verifyLineBrowserProof(secret: string, proof: string, storedHash: string): Promise<boolean> {
+  if (!/^[0-9a-f]{64}$/.test(proof) || !storedHash) return false;
+  const digest = new Uint8Array(await sha256(proof));
+  const proofHash = Array.from(digest, (byte) => byte.toString(16).padStart(2, '0')).join('');
+  return hmacVerify(secret, `line-browser:${proofHash}`, storedHash);
 }
 
 /** Callback entrypoint: verifies `code`/`state`, exchanges the code, verifies the ID token, and revokes the LINE token. */
@@ -301,6 +314,7 @@ export async function completeLineLoginCallback(
     pictureUrl: claims.picture?.slice(0, 1000) ?? null,
     friendStatus: friendFlag === true ? 'Friend' : friendFlag === false ? 'NotFriend' : 'Unknown',
     returnMode: pending.returnMode,
+    clientBindingHash: pending.clientBindingHash,
   };
 }
 

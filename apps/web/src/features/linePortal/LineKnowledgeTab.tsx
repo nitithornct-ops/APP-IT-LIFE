@@ -32,9 +32,9 @@ export function LineKnowledgeTab() {
 
   return (
     <div className="flex flex-col pb-4">
-      <header className="sticky top-0 z-header border-b border-hairline bg-white/95 px-4 pb-3 pt-4 backdrop-blur dark:border-slate-700 dark:bg-slate-900/95">
-        <h1 className="text-sm font-bold text-slate-900 dark:text-slate-100">วิธีแก้เบื้องต้น</h1>
-        <p className="mt-0.5 text-[11px] text-slate-500 dark:text-slate-400">ลองแก้ด้วยตัวเองก่อนแจ้งซ่อม</p>
+      <header className="sticky top-0 z-header border-b border-hairline bg-white/95 px-4 pb-3 pt-4 backdrop-blur dark:border-hairline dark:bg-surface-page/95">
+        <h1 className="text-sm font-bold text-ink dark:text-ink">วิธีแก้เบื้องต้น</h1>
+        <p className="mt-0.5 text-[11px] text-ink-secondary dark:text-ink-muted">ลองแก้ด้วยตัวเองก่อนแจ้งซ่อม</p>
       </header>
 
       <form
@@ -44,7 +44,7 @@ export function LineKnowledgeTab() {
         <label>
           <span className="sr-only">ค้นหา</span>
           <input
-            className="w-full rounded-card border border-hairline bg-white px-3 py-2.5 text-[13px] text-slate-800 placeholder:text-slate-400 focus:border-primary-400 focus:outline-none dark:border-slate-700 dark:bg-slate-900 dark:text-slate-100"
+            className="w-full rounded-card border border-hairline bg-surface px-3 py-2.5 text-[13px] text-ink placeholder:text-ink-muted focus:border-primary-400 focus:outline-none dark:border-hairline dark:bg-surface-page dark:text-ink"
             value={search}
             onChange={(event) => setSearch(event.target.value)}
             maxLength={120}
@@ -55,7 +55,7 @@ export function LineKnowledgeTab() {
           <label className="flex-1">
             <span className="sr-only">ประเภทปัญหา</span>
             <select
-              className="w-full rounded-card border border-hairline bg-white px-3 py-2.5 text-[13px] text-slate-800 focus:border-primary-400 focus:outline-none dark:border-slate-700 dark:bg-slate-900 dark:text-slate-100"
+              className="w-full rounded-card border border-hairline bg-surface px-3 py-2.5 text-[13px] text-ink focus:border-primary-400 focus:outline-none dark:border-hairline dark:bg-surface-page dark:text-ink"
               value={categoryId}
               onChange={(event) => setCategoryId(event.target.value)}
             >
@@ -81,7 +81,7 @@ export function LineKnowledgeTab() {
         )}
         {!data && !error && (
           <div className="flex justify-center py-10" role="status">
-            <Loader2 className="h-5 w-5 animate-spin text-slate-400" aria-label="กำลังโหลด" />
+            <Loader2 className="h-5 w-5 animate-spin text-ink-muted" aria-label="กำลังโหลด" />
           </div>
         )}
         {data && data.articles.length === 0 && (
@@ -95,20 +95,20 @@ export function LineKnowledgeTab() {
           <ul className="flex flex-col gap-2">
             {data.articles.map((article) => (
               <li key={article.id}>
-                <details className="group rounded-card border border-hairline bg-white p-3.5 dark:border-slate-700 dark:bg-slate-900">
+                <details className="group rounded-card border border-hairline bg-surface p-3.5 dark:border-hairline dark:bg-surface-page">
                   <summary className="cursor-pointer list-none">
-                    <span className="block text-[13px] font-bold leading-5 text-slate-800 dark:text-slate-100">{article.title}</span>
-                    <span className="mt-1 block text-[11px] text-slate-400 dark:text-slate-500">
+                    <span className="block text-[13px] font-bold leading-5 text-ink dark:text-ink">{article.title}</span>
+                    <span className="mt-1 block text-[11px] text-ink-muted dark:text-ink-secondary">
                       {article.article_code} · {article.category ?? 'ไม่ระบุประเภท'}
                     </span>
                     {article.symptom && (
-                      <span className="mt-1.5 block text-[12px] leading-5 text-slate-600 dark:text-slate-300">อาการ: {article.symptom}</span>
+                      <span className="mt-1.5 block text-[12px] leading-5 text-ink-secondary dark:text-ink-muted">อาการ: {article.symptom}</span>
                     )}
                     <span className="mt-1.5 block text-[11px] font-semibold text-primary-700 group-open:hidden dark:text-primary-300">ดูวิธีแก้</span>
                   </summary>
-                  <div className="mt-3 border-t border-hairline pt-3 dark:border-slate-700">
-                    <p className="text-[11px] font-bold text-slate-500 dark:text-slate-400">วิธีแก้</p>
-                    <p className="mt-1 whitespace-pre-wrap text-[13px] leading-6 text-slate-700 dark:text-slate-200">{article.solution}</p>
+                  <div className="mt-3 border-t border-hairline pt-3 dark:border-hairline">
+                    <p className="text-[11px] font-bold text-ink-secondary dark:text-ink-muted">วิธีแก้</p>
+                    <p className="mt-1 whitespace-pre-wrap text-[13px] leading-6 text-ink dark:text-ink">{article.solution}</p>
                   </div>
                 </details>
               </li>

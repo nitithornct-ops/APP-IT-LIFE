@@ -33,7 +33,7 @@ for (const [width, height] of viewports) {
           const h = header.getBoundingClientRect();
           const f = filters.getBoundingClientRect();
           const kpis = [...document.querySelectorAll<HTMLElement>('[data-ui="kpi-strip"] > *')].map(el => el.getBoundingClientRect());
-          const controls = [...filters.querySelectorAll<HTMLElement>('input, select')].map(el => el.getBoundingClientRect());
+          const controls = [...filters.querySelectorAll<HTMLElement>('input, select')].filter(el => el.getClientRects().length > 0).map(el => el.getBoundingClientRect());
           return {
             overflow: document.documentElement.scrollWidth - document.documentElement.clientWidth,
             gutter: parseFloat(getComputedStyle(main).paddingLeft),

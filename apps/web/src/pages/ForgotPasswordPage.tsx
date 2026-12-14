@@ -53,7 +53,7 @@ export function ForgotPasswordPage() {
         <div className="public-auth-panel flex w-full max-w-sm flex-col items-center gap-3 p-6 text-center">
           <PublicBrand className="self-start" />
           <CheckCircle2 className="h-8 w-8 text-emerald-600" aria-hidden="true" />
-          <p className="text-sm text-slate-700 dark:text-slate-200">
+          <p className="text-sm text-ink dark:text-ink">
             หากอีเมลนี้มีอยู่ในระบบ เราได้ส่งลิงก์สำหรับตั้งรหัสผ่านใหม่ไปให้แล้ว กรุณาตรวจสอบกล่องจดหมาย
           </p>
           <Link to="/login" className="public-link text-sm">
@@ -68,14 +68,14 @@ export function ForgotPasswordPage() {
     <main className="life-public public-auth-page flex min-h-screen items-center justify-center p-6">
       <div className="public-auth-panel w-full max-w-sm p-6">
         <PublicBrand className="mb-6" />
-        <h1 className="mb-1 font-display text-2xl font-semibold text-slate-800 dark:text-slate-100">ลืมรหัสผ่าน</h1>
-        <p className="mb-6 text-sm text-slate-500 dark:text-slate-400">
+        <h1 className="mb-1 font-display text-2xl font-semibold text-ink dark:text-ink">ลืมรหัสผ่าน</h1>
+        <p className="mb-6 text-sm text-ink-secondary dark:text-ink-muted">
           กรอกอีเมลที่ใช้เข้าสู่ระบบ เราจะส่งลิงก์สำหรับตั้งรหัสผ่านใหม่ให้ทางอีเมล
         </p>
 
         <form onSubmit={handleSubmit(onSubmit)} className="flex flex-col gap-4" noValidate>
           <div>
-            <label htmlFor="email" className="mb-1 block text-sm font-medium text-slate-700 dark:text-slate-300">
+            <label htmlFor="email" className="mb-1 block text-sm font-medium text-ink dark:text-ink-muted">
               อีเมล
             </label>
             <input

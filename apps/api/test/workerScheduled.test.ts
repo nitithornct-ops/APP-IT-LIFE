@@ -4,7 +4,7 @@ import type { Bindings } from '../src/types';
 const jobs = vi.hoisted(() => ({
   task: vi.fn(), loan: vi.fn(), ticket: vi.fn(), serviceSla: vi.fn(), serviceAutomation: vi.fn(),
   privacy: vi.fn(), retention: vi.fn(), access: vi.fn(), backup: vi.fn(), reports: vi.fn(),
-  notifications: vi.fn(), line: vi.fn(), collect: vi.fn(), record: vi.fn(),
+  notifications: vi.fn(), line: vi.fn(), collect: vi.fn(), record: vi.fn(), personnel: vi.fn(),
 }));
 vi.mock('../src/index', () => ({ default: { fetch: vi.fn() } }));
 vi.mock('../src/services/taskReminderService', () => ({ dispatchDueTaskReminders: jobs.task }));
@@ -16,6 +16,7 @@ vi.mock('../src/services/integrationRetentionService', () => ({ dispatchIntegrat
 vi.mock('../src/services/accessExpiryService', () => ({ dispatchAccessExpiry: jobs.access }));
 vi.mock('../src/services/backupMonitoringService', () => ({ dispatchBackupMonitoring: jobs.backup }));
 vi.mock('../src/services/reportScheduleService', () => ({ dispatchScheduledReports: jobs.reports }));
+vi.mock('../src/services/personnelService', () => ({ dispatchPersonnelAutomation: jobs.personnel }));
 vi.mock('../src/services/notificationService', () => ({ dispatchNotificationOutbox: jobs.notifications, dispatchLineNotificationOutbox: jobs.line }));
 vi.mock('../src/services/systemStatusService', () => ({ collectSystemStatusChecks: jobs.collect, recordSystemStatusChecks: jobs.record }));
 
@@ -56,4 +57,20 @@ it('reports a scheduled report failure returned as a result', async () => {
   await expect(scheduled).rejects.toThrow('scheduledReports');
   expect(jobs.notifications).toHaveBeenCalledOnce();
   expect(jobs.collect).toHaveBeenCalledWith(expect.anything(), expect.objectContaining({ scheduledJobs: expect.objectContaining({ status: 'down' }) }));
+});
+
+it('reports partial assignment failure while still delivering notifications', async () => {
+  jobs.serviceAutomation.mockResolvedValue({ attempted: 3, assigned: 2, tasksCreated: 2, failed: 1 });
+  await expect(worker.scheduled({ scheduledTime: 1_800_000_000_000 } as ScheduledController, {} as Bindings, {} as ExecutionContext))
+    .rejects.toThrow('serviceRequestAutomation');
+  expect(jobs.notifications).toHaveBeenCalledOnce();
+  expect(jobs.line).toHaveBeenCalledOnce();
+  expect(jobs.collect).toHaveBeenCalledWith(expect.anything(), expect.objectContaining({ scheduledJobs: expect.objectContaining({ status: 'down' }) }));
+});
+
+it('reports a personnel failure while still dispatching unrelated jobs and outboxes', async () => {
+  jobs.personnel.mockResolvedValue({ processed: 1, failed: 1 });
+  await expect(worker.scheduled({ scheduledTime: 1_800_000_000_000 } as ScheduledController, {} as Bindings, {} as ExecutionContext)).rejects.toThrow('personnel');
+  expect(jobs.notifications).toHaveBeenCalledOnce();
+  expect(jobs.line).toHaveBeenCalledOnce();
 });

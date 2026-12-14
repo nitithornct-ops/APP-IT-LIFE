@@ -14,7 +14,7 @@ const recordTypeLabels: Record<TaskRecordType, string> = {
   risk: 'Risk',
 };
 
-const inputClass = 'w-full rounded-lg border border-slate-300 px-3 py-1.5 text-sm dark:border-slate-600 dark:bg-slate-900';
+const inputClass = 'w-full rounded-lg border border-hairline-control px-3 py-1.5 text-sm dark:border-hairline-control dark:bg-surface-page';
 
 function useTaskExtensionInvalidation() {
   const queryClient = useQueryClient();
@@ -59,30 +59,30 @@ export function TaskDependenciesSection({ task }: { task: Task }) {
   return (
     <section className="flex flex-col gap-2" aria-label="งานที่ต้องทำก่อน">
       <div className="flex items-center justify-between gap-2">
-        <h3 className="flex items-center gap-2 text-sm font-bold text-slate-700 dark:text-slate-200"><Link2 className="h-4 w-4 text-primary-600" /> งานที่ต้องทำก่อน</h3>
+        <h3 className="flex items-center gap-2 text-sm font-bold text-ink dark:text-ink"><Link2 className="h-4 w-4 text-primary-600" /> งานที่ต้องทำก่อน</h3>
         {hasOpenDependency && <Badge variant="warning">ติด dependency</Badge>}
       </div>
       {task.dependencies.length > 0 ? (
         <ul className="flex flex-col gap-1.5">
           {task.dependencies.map((dependency) => (
-            <li key={dependency.id} className="flex items-center gap-2 rounded-lg border border-slate-200 px-3 py-2 text-xs dark:border-slate-700">
+            <li key={dependency.id} className="flex items-center gap-2 rounded-lg border border-hairline px-3 py-2 text-xs dark:border-hairline">
               <div className="min-w-0 flex-1">
-                <div className="truncate font-semibold text-slate-700 dark:text-slate-200">
+                <div className="truncate font-semibold text-ink dark:text-ink">
                   {dependency.depends_on_task?.task_no ?? 'Task'} — {dependency.depends_on_task?.title ?? dependency.depends_on_task_id}
                 </div>
-                <div className="mt-0.5 flex flex-wrap items-center gap-2 text-slate-500 dark:text-slate-400">
+                <div className="mt-0.5 flex flex-wrap items-center gap-2 text-ink-secondary dark:text-ink-muted">
                   <span>{dependency.depends_on_task?.status ?? 'ไม่ทราบสถานะ'}</span>
                   {dependency.note && <span>· {dependency.note}</span>}
                 </div>
               </div>
-              <button type="button" title="ลบ dependency" aria-label="ลบ dependency" disabled={removeMutation.isPending} onClick={() => removeMutation.mutate(dependency.id)} className="grid h-7 w-7 shrink-0 place-items-center rounded text-slate-400 hover:bg-red-50 hover:text-red-600 disabled:opacity-50 dark:hover:bg-red-950/30">
+              <button type="button" title="ลบ dependency" aria-label="ลบ dependency" disabled={removeMutation.isPending} onClick={() => removeMutation.mutate(dependency.id)} className="grid h-7 w-7 shrink-0 place-items-center rounded text-ink-muted hover:bg-red-50 hover:text-red-600 disabled:opacity-50 dark:hover:bg-red-950/30">
                 {removeMutation.isPending && removeMutation.variables === dependency.id ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <Trash2 className="h-3.5 w-3.5" aria-hidden="true" />}
               </button>
             </li>
           ))}
         </ul>
       ) : (
-        <p className="text-xs text-slate-500 dark:text-slate-400">ยังไม่มีงานที่ต้องรอให้เสร็จก่อน</p>
+        <p className="text-xs text-ink-secondary dark:text-ink-muted">ยังไม่มีงานที่ต้องรอให้เสร็จก่อน</p>
       )}
       <form data-ui="form-grid" onSubmit={(event) => { event.preventDefault(); if (dependsOnTaskId) addMutation.mutate(); }} className="grid gap-2 sm:grid-cols-[minmax(0,1fr)_minmax(0,.8fr)_auto]">
         <select aria-label="เลือกงานที่ต้องทำก่อน" value={dependsOnTaskId} onChange={(event) => setDependsOnTaskId(event.target.value)} className={inputClass}>
@@ -122,20 +122,20 @@ export function TaskRelationsSection({ task }: { task: Task }) {
 
   return (
     <section className="flex flex-col gap-2" aria-label="รายการที่เชื่อมโยง">
-      <h3 className="flex items-center gap-2 text-sm font-bold text-slate-700 dark:text-slate-200"><Link2 className="h-4 w-4 text-primary-600" /> เชื่อมกับรายการระบบ</h3>
+      <h3 className="flex items-center gap-2 text-sm font-bold text-ink dark:text-ink"><Link2 className="h-4 w-4 text-primary-600" /> เชื่อมกับรายการระบบ</h3>
       {task.relations.length > 0 ? (
         <ul className="flex flex-col gap-1.5">
           {task.relations.map((relation) => (
-            <li key={relation.id} className="flex items-center gap-2 rounded-lg border border-slate-200 px-3 py-2 text-xs dark:border-slate-700">
-              <div className="min-w-0 flex-1"><Badge variant="secondary">{recordTypeLabels[relation.record_type]}</Badge><span className="ml-2 font-semibold text-slate-700 dark:text-slate-200">{relation.record_code}</span><span className="ml-2 truncate text-slate-500">{relation.record_title}</span></div>
-              <button type="button" title="ยกเลิกการเชื่อมโยง" aria-label="ยกเลิกการเชื่อมโยง" disabled={removeMutation.isPending} onClick={() => removeMutation.mutate(relation.id)} className="grid h-7 w-7 shrink-0 place-items-center rounded text-slate-400 hover:bg-red-50 hover:text-red-600 disabled:opacity-50 dark:hover:bg-red-950/30">
+            <li key={relation.id} className="flex items-center gap-2 rounded-lg border border-hairline px-3 py-2 text-xs dark:border-hairline">
+              <div className="min-w-0 flex-1"><Badge variant="secondary">{recordTypeLabels[relation.record_type]}</Badge><span className="ml-2 font-semibold text-ink dark:text-ink">{relation.record_code}</span><span className="ml-2 truncate text-ink-secondary">{relation.record_title}</span></div>
+              <button type="button" title="ยกเลิกการเชื่อมโยง" aria-label="ยกเลิกการเชื่อมโยง" disabled={removeMutation.isPending} onClick={() => removeMutation.mutate(relation.id)} className="grid h-7 w-7 shrink-0 place-items-center rounded text-ink-muted hover:bg-red-50 hover:text-red-600 disabled:opacity-50 dark:hover:bg-red-950/30">
                 {removeMutation.isPending && removeMutation.variables === relation.id ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <Trash2 className="h-3.5 w-3.5" aria-hidden="true" />}
               </button>
             </li>
           ))}
         </ul>
       ) : (
-        <p className="text-xs text-slate-500 dark:text-slate-400">เชื่อม Incident, Change, Asset, Contract หรือ Risk ได้จากที่นี่</p>
+        <p className="text-xs text-ink-secondary dark:text-ink-muted">เชื่อม Incident, Change, Asset, Contract หรือ Risk ได้จากที่นี่</p>
       )}
       <form data-ui="form-grid" onSubmit={(event) => { event.preventDefault(); if (recordId) addMutation.mutate(); }} className="grid gap-2 sm:grid-cols-[110px_minmax(0,1fr)_auto]">
         <select aria-label="ประเภทข้อมูลที่เชื่อมโยง" value={recordType} onChange={(event) => { setRecordType(event.target.value as TaskRecordType); setRecordId(''); }} className={inputClass}>
@@ -147,7 +147,7 @@ export function TaskRelationsSection({ task }: { task: Task }) {
         </select>
         <Button type="submit" size="sm" variant="outline" isLoading={addMutation.isPending} disabled={!recordId || addMutation.isPending}><Plus className="h-3.5 w-3.5" /> เพิ่ม</Button>
       </form>
-      {optionsQuery.isLoading && <p className="text-xs text-slate-400">กำลังโหลดรายการ...</p>}
+      {optionsQuery.isLoading && <p className="text-xs text-ink-muted">กำลังโหลดรายการ...</p>}
       {optionsQuery.isError && <p className="text-xs text-amber-700 dark:text-amber-300">โหลดรายการสำหรับเชื่อมโยงไม่สำเร็จ</p>}
       {error && <p role="alert" className="text-xs text-red-600">{error}</p>}
     </section>

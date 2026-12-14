@@ -1,4 +1,3 @@
-import { OperationalOverview } from '../features/dashboard/OperationalOverview';
 import { useQuery } from '@tanstack/react-query';
 import {
   AlertTriangle,
@@ -6,6 +5,7 @@ import {
   BarChart3,
   CalendarClock,
   CheckCircle2,
+  ChevronDown,
   ClipboardList,
   Clock3,
   Download,
@@ -18,6 +18,9 @@ import {
   TrendingUp,
 } from 'lucide-react';
 import { useEffect, useState, type ReactNode } from 'react';
+import { useSearchParams } from 'react-router-dom';
+import { BackupHealthCard } from '../features/dashboard/BackupHealthCard';
+import { DashboardUrgentItems } from '../features/dashboard/DashboardUrgentItems';
 import { OnboardingCard } from '../features/onboarding/OnboardingCard';
 import { DetailLink as Link } from '../components/ui/DetailLink';
 import { DataTable } from '../components/table/DataTable';
@@ -28,8 +31,9 @@ import { KpiStrip } from '../components/ui/KpiStrip';
 import { LoadingState } from '../components/ui/AsyncState';
 import { QueryError } from '../components/ui/QueryError';
 import { StatusBadge, type StatusTone } from '../components/ui/StatusBadge';
-import { dashboardDueLabel } from '../features/dashboard/dashboardDisplay';
+import { dashboardDueLabel, dashboardMetricPercent } from '../features/dashboard/dashboardDisplay';
 import { ExecutiveServiceAnalytics } from '../features/dashboard/ExecutiveServiceAnalytics';
+import { OperationalOverview } from '../features/dashboard/OperationalOverview';
 import { apiFetch } from '../services/apiClient';
 import { useAuth } from '../stores/authContext';
 import type { BackupDashboardSummary } from '../types/backupMonitoring';
@@ -116,7 +120,7 @@ function TrendCard({ trend, generatedAt }: { trend: DashboardTrend; generatedAt:
   const isUp = trend.delta > 0;
   const isDown = trend.delta < 0;
   const TrendIcon = isUp ? TrendingUp : isDown ? TrendingDown : Minus;
-  const tone = isUp ? 'text-amber-600' : isDown ? 'text-emerald-600' : 'text-slate-500';
+  const tone = isUp ? 'text-amber-600' : isDown ? 'text-emerald-600' : 'text-ink-secondary';
   const percent = trend.percent === null ? '—' : `${trend.percent > 0 ? '+' : ''}${trend.percent}%`;
   return <Card className="overflow-hidden" data-testid="dashboard-trend">
     <CardHeader className="flex flex-wrap items-center justify-between gap-2">
@@ -126,9 +130,9 @@ function TrendCard({ trend, generatedAt }: { trend: DashboardTrend; generatedAt:
     <CardBody>
       <div className="flex flex-wrap items-end justify-between gap-4">
         <div>
-          <p className="text-xs text-slate-500 dark:text-slate-400">{trend.label}</p>
+          <p className="text-xs text-ink-secondary dark:text-ink-muted">{trend.label}</p>
           <p className="mt-1 font-mono text-3xl font-extrabold text-ink-heading dark:text-white">{trend.current.toLocaleString('th-TH')}</p>
-          <p className="mt-1 text-xs text-slate-400">เดือนก่อน {trend.previous.toLocaleString('th-TH')} รายการ</p>
+          <p className="mt-1 text-xs text-ink-muted">เดือนก่อน {trend.previous.toLocaleString('th-TH')} รายการ</p>
         </div>
         <div className={`flex items-center gap-1.5 font-mono text-sm font-bold ${tone}`}>
           <TrendIcon className="h-4 w-4" aria-hidden="true" />{percent}
@@ -149,21 +153,10 @@ function DecisionCard({ decisions, generatedAt, leadDays }: { decisions: Dashboa
     {decisions.length > 0 ? <div className="divide-y divide-amber-100 dark:divide-amber-900/40">
       {decisions.map((decision) => <Link key={`${decision.source}-${decision.id}`} to={withDashboardContext(decision.path, leadDays)} className="group flex items-start gap-3 px-4 py-3 transition hover:bg-amber-50 dark:hover:bg-amber-950/20">
         <span className="mt-1 h-2 w-2 shrink-0 rounded-full bg-amber-500" aria-hidden="true" />
-        <span className="min-w-0 flex-1"><span className="block truncate text-sm font-semibold text-slate-800 dark:text-slate-100">{decision.title}</span><span className="mt-1 block text-xs text-amber-800 dark:text-amber-200">{decision.reason} · {decision.source}</span></span>
+        <span className="min-w-0 flex-1"><span className="block truncate text-sm font-semibold text-ink dark:text-ink">{decision.title}</span><span className="mt-1 block text-xs text-amber-800 dark:text-amber-200">{decision.reason} · {decision.source}</span></span>
         <ArrowRight className="mt-0.5 h-4 w-4 shrink-0 text-amber-400 transition-transform group-hover:translate-x-0.5" aria-hidden="true" />
       </Link>)}
-    </div> : <CardBody><p className="text-sm text-slate-500 dark:text-slate-400">ยังไม่มีรายการที่ต้องตัดสินใจจากข้อมูลที่เข้าถึงได้</p></CardBody>}
-  </Card>;
-}
-
-function BackupHealthCard({ summary }: { summary: BackupDashboardSummary }) {
-  return <Card className="overflow-hidden border-primary-100 dark:border-primary-900/60" data-testid="dashboard-backup-health">
-    <CardHeader className="flex flex-wrap items-center justify-between gap-2"><span className="flex items-center gap-2"><ShieldCheck className="h-4 w-4 text-primary-600" />Backup &amp; Monitoring</span><Link to="/backup-monitoring" className="text-xs font-semibold text-primary-700 hover:underline dark:text-primary-300">เปิดศูนย์ Backup <ArrowRight className="inline h-3.5 w-3.5" /></Link></CardHeader>
-    <CardBody><div className="grid gap-3 lg:grid-cols-3">
-      <div className={`rounded-xl border px-4 py-3 ${summary.failure_count ? 'border-red-200 bg-red-50 dark:border-red-900/50 dark:bg-red-950/20' : 'border-emerald-200 bg-emerald-50 dark:border-emerald-900/50 dark:bg-emerald-950/20'}`}><p className="text-xs font-semibold text-slate-500">สถานะรวม</p><p className="mt-1 text-xl font-extrabold">🟢 {summary.success_label} ระบบ Backup สำเร็จ</p><p className="mt-1 text-xs text-slate-500">จาก {summary.total_systems} ระบบตาม Policy ต่อ CI</p></div>
-      <div className="rounded-xl border border-red-200 bg-red-50 px-4 py-3 dark:border-red-900/50 dark:bg-red-950/20"><p className="text-xs font-semibold text-red-700 dark:text-red-300">Failure Alert · {summary.failure_count} ครั้ง</p>{summary.failure_items.slice(0, 2).map((item) => <p key={item.system_name} className="mt-1 text-sm font-semibold text-red-800 dark:text-red-200">🔴 {item.system_name} Backup {item.result} {item.count} ครั้ง</p>)}{summary.failure_items.length === 0 && <p className="mt-1 text-sm text-slate-500">ไม่พบ Backup Fail</p>}</div>
-      <div className="rounded-xl border border-amber-200 bg-amber-50 px-4 py-3 dark:border-amber-900/50 dark:bg-amber-950/20"><p className="text-xs font-semibold text-amber-700 dark:text-amber-300">Recovery / DR</p>{summary.recovery_due_items.slice(0, 2).map((item) => <p key={item.system_name} className="mt-1 text-sm font-semibold text-amber-800 dark:text-amber-200">🟠 {item.system_name} {item.reason}</p>)}{summary.dr_due_items.slice(0, 2).map((item) => <p key={item.plan_name} className="mt-1 text-sm font-semibold text-amber-800 dark:text-amber-200">🟠 {item.plan_name} DR Exercise ค้าง</p>)}{summary.recovery_due_items.length === 0 && summary.dr_due_items.length === 0 && <p className="mt-1 text-sm text-slate-500">ไม่มีรายการค้าง</p>}</div>
-    </div></CardBody>
+    </div> : <CardBody><p className="text-sm text-ink-secondary dark:text-ink-muted">ยังไม่มีรายการที่ต้องตัดสินใจจากข้อมูลที่เข้าถึงได้</p></CardBody>}
   </Card>;
 }
 
@@ -174,25 +167,26 @@ function metricIcon(tone: DashboardTone): ReactNode {
   return <Gauge className="h-3.5 w-3.5" />;
 }
 
-function metricVisual(metric: DashboardMetric, metrics: DashboardMetric[]): ReactNode {
-  const numericValue = typeof metric.value === 'number' ? metric.value : Number.parseFloat(metric.value);
-  const numericMetrics = metrics.map((entry) => typeof entry.value === 'number' ? entry.value : Number.parseFloat(entry.value)).filter(Number.isFinite);
-  const maximum = Math.max(1, ...numericMetrics);
-  const percent = String(metric.value).includes('%')
-    ? Math.min(100, Math.max(0, numericValue || 0))
-    : Math.min(100, Math.max(8, (numericValue || 0) / maximum * 100));
-
-  return (
-    <span className="block h-1.5 bg-slate-100 dark:bg-slate-700" title="สัดส่วนค่าปัจจุบัน ไม่ใช่แนวโน้มตามเวลา">
-      <span className={`block h-full ${TONE[metric.tone].bar}`} style={{ width: `${percent}%` }} />
-      <span className="sr-only">ไม่มีข้อมูลแนวโน้มตามเวลา แสดงเฉพาะสัดส่วนค่าปัจจุบัน</span>
-    </span>
-  );
+function metricVisual(metric: DashboardMetric): ReactNode {
+  const percent = dashboardMetricPercent(metric.value);
+  if (percent === null) return null;
+  return <span data-ui="metric-progress" className="block h-1.5 overflow-hidden rounded-full bg-surface-header" title={`${percent}% จาก 100%`}>
+    <span className={`block h-full ${TONE[metric.tone].bar}`} style={{ width: `${percent}%` }} />
+  </span>;
 }
 
 export function HomePage() {
   const { me, hasPermission } = useAuth();
-  const [leadDays, setLeadDays] = useState(30);
+  const [searchParams, setSearchParams] = useSearchParams();
+  const rangeParam = Number(searchParams.get('dashboardRange'));
+  const leadDays = LEAD_OPTIONS.some((option) => option.value === rangeParam) ? rangeParam : 30;
+  const setLeadDays = (days: number) => {
+    const next = new URLSearchParams(searchParams);
+    next.set('dashboardRange', String(days));
+    setSearchParams(next, { replace: true });
+  };
+  const [analyticsExpanded, setAnalyticsExpanded] = useState(() => typeof window.matchMedia !== 'function' || window.matchMedia('(min-width: 640px)').matches);
+  const canViewBackup = hasPermission('backup.view');
   const [pinnedKpiKeys, setPinnedKpiKeys] = useState<string[] | null>(null);
   const [showKpiPicker, setShowKpiPicker] = useState(false);
   const dashboard = useQuery({
@@ -203,16 +197,24 @@ export function HomePage() {
   const backupMonitoring = useQuery({
     queryKey: ['backup-monitoring-dashboard'],
     queryFn: () => apiFetch<BackupDashboardSummary>('/api/v1/backup-monitoring/dashboard'),
-    enabled: hasPermission('dashboard.view') && hasPermission('backup.view'),
+    enabled: hasPermission('dashboard.view') && canViewBackup,
     staleTime: 30_000,
   });
+
+  useEffect(() => {
+    if (typeof window.matchMedia !== 'function') return;
+    const media = window.matchMedia('(min-width: 640px)');
+    const onChange = () => setAnalyticsExpanded(media.matches);
+    media.addEventListener('change', onChange);
+    return () => media.removeEventListener('change', onChange);
+  }, []);
 
   useEffect(() => {
     if (dashboard.data?.mode) setPinnedKpiKeys(readPinnedKpis(dashboard.data.mode, me?.profile.id));
   }, [dashboard.data?.mode, me?.profile.id]);
 
   if (!hasPermission('dashboard.view')) {
-    return <EmptyState icon={<ShieldCheck className="h-10 w-10" />} title="ไม่มีสิทธิ์ดู Dashboard" message="ติดต่อผู้ดูแลระบบหากต้องการเข้าถึงภาพรวมการทำงาน" />;
+    return <EmptyState icon={<ShieldCheck className="h-10 w-10" />} title="ไม่มีสิทธิ์ดู Dashboard" message="ติดต่อผู้ดูแลระบบหากต้องการเข้าถึงภาพรวมการทำงาน" action={null} />;
   }
 
   const copy = MODE_COPY[dashboard.data?.mode ?? 'personal'];
@@ -229,6 +231,11 @@ export function HomePage() {
     setPinnedKpiKeys(next);
     savePinnedKpis(dashboardMode, next, me?.profile.id);
   };
+  const refreshAll = () => {
+    void dashboard.refetch();
+    if (canViewBackup) void backupMonitoring.refetch();
+  };
+  const isRefreshing = dashboard.isFetching || (canViewBackup && backupMonitoring.isFetching);
   const exportDashboard = () => {
     if (!dashboard.data) return;
     downloadCsv([
@@ -237,8 +244,8 @@ export function HomePage() {
         item.source,
         item.title,
         item.status,
-        formatThaiDate(item.dueAt, 'd MMM yyyy'),
-        dashboardDueLabel(item.daysRemaining),
+        item.dueAt.length === 10 ? formatThaiDate(item.dueAt, 'd MMM yyyy') : formatThaiDate(item.dueAt, 'd MMM yyyy HH:mm'),
+        dashboardDueLabel(item.daysRemaining, item.isOverdue),
       ]),
     ], `dashboard-follow-up-${dashboard.data.generatedAt.slice(0, 10)}.csv`);
   };
@@ -247,29 +254,29 @@ export function HomePage() {
     <div className="space-y-3" data-testid="dashboard-page">
       {/* แสดงเหนือทุกอย่างเฉพาะบัญชีที่ยังไม่เคยปิด — ตัวการ์ดเป็นผู้ตัดสินใจเองว่าจะแสดงหรือไม่ */}
       <OnboardingCard />
-      <section className="life-page-header dashboard-overview">
-        <div className="flex flex-col gap-3 xl:flex-row xl:items-end xl:justify-between">
-          <div className="max-w-4xl">
-            <p className="flex flex-wrap items-center gap-x-3 gap-y-1 font-mono text-[10px] font-semibold uppercase tracking-[.12em] text-primary-700 dark:text-primary-300">{copy.eyebrow} · {formatThaiDate(new Date().toISOString(), 'd MMM yyyy')} {dashboard.data && <Freshness generatedAt={dashboard.data.generatedAt} className="font-normal normal-case tracking-normal" />}</p>
-            <h1 className="mt-2 text-[26px] font-semibold leading-[1.5] text-ink-heading [text-wrap:pretty] dark:text-[#e8eef9]">
-              วันนี้มี <span className={dashboard.data?.alertCount ? 'text-danger-700 dark:text-red-300' : 'text-primary-700 dark:text-primary-300'}>{dashboard.data?.alertCount ?? '—'} เรื่อง</span> ที่ควรจัดการก่อนงานอื่น
+      <section className="life-page-header dashboard-overview life-highlight">
+        <div className="flex flex-col gap-3 xl:flex-row xl:items-center xl:justify-between">
+          <div className="max-w-4xl min-w-0">
+            <p className="flex flex-wrap items-center gap-x-3 gap-y-1 text-xs font-semibold">{copy.eyebrow} · {formatThaiDate(new Date().toISOString(), 'd MMM yyyy')} {dashboard.data && <Freshness generatedAt={dashboard.data.generatedAt} className="life-highlight-copy font-normal" />}</p>
+            <h1 className="life-highlight-title mt-2 text-[22px] font-semibold leading-[1.5] [text-wrap:pretty] sm:text-[26px]">
+              วันนี้มี <span className="rounded-lg bg-white px-2 py-0.5 text-primary-900">{dashboard.data?.alertCount ?? '—'} เรื่อง</span> ที่ควรจัดการก่อนงานอื่น
             </h1>
-            <p className="mt-3 max-w-3xl text-sm leading-6 text-slate-500 dark:text-white/45">สวัสดี {me?.profile.full_name?.split(' ')[0] ?? 'ผู้ใช้งาน'} — {copy.title} พร้อมสรุปสิ่งที่ทำต่อได้จากข้อมูลจริงตามสิทธิ์ของคุณ</p>
+            <p className="life-highlight-copy mt-1 text-sm leading-6">สวัสดี {me?.profile.full_name?.split(' ')[0] ?? 'ผู้ใช้งาน'} · {copy.title}</p>
           </div>
           <div className="flex flex-wrap items-center gap-2">
-            <Link to="/my-work"><Button size="sm">เปิดศูนย์งาน</Button></Link>
-            <Link to="/tickets"><Button size="sm" variant="secondary">ดูคิว Ticket</Button></Link>
-            <Button size="sm" variant="outline" onClick={exportDashboard} disabled={!dashboard.data || dashboard.data.upcoming.length === 0}><Download className="h-4 w-4" aria-hidden="true" />ส่งออกรายงาน</Button>
+            <Link to="/my-work" data-ui="button" data-variant="primary" className="inline-flex min-h-11 items-center justify-center rounded-life border px-3 py-2 text-sm font-semibold focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white">เปิดศูนย์งาน</Link>
+            {hasPermission('ticket.view') && <Link to="/tickets" data-ui="button" data-variant="secondary" className="inline-flex min-h-11 items-center justify-center rounded-life border px-3 py-2 text-sm font-semibold focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white">ดูคิว Ticket</Link>}
           </div>
         </div>
         <div className="mt-3 flex flex-wrap items-center gap-3 border-t border-hairline-row pt-3 dark:border-white/[.07]">
-          <div className="flex rounded-[8px] bg-surface-muted p-0.5 dark:bg-white/[.07]" role="group" aria-label="ช่วงติดตามล่วงหน้า">
+          <span className="text-xs font-semibold">ติดตามล่วงหน้า</span>
+          <div className="flex rounded-life bg-white/10 p-1" role="group" aria-label="ช่วงติดตามล่วงหน้า">
             {LEAD_OPTIONS.map((option) => (
-              <button key={option.value} type="button" onClick={() => setLeadDays(option.value)} aria-pressed={leadDays === option.value} className={`min-h-8 min-w-14 rounded-[6px] px-3 text-[11.5px] font-semibold ${leadDays === option.value ? 'bg-white text-primary-700 shadow-sm dark:bg-white/[.1] dark:text-primary-300' : 'text-slate-500 hover:text-primary-700 dark:text-white/45'}`}>{option.label}</button>
+              <button key={option.value} type="button" onClick={() => setLeadDays(option.value)} aria-pressed={leadDays === option.value} className={`min-h-11 min-w-14 rounded-life px-3 text-sm font-semibold ${leadDays === option.value ? 'bg-white text-primary-900 shadow-sm' : 'text-white hover:bg-white/10'}`}>{option.label}</button>
             ))}
           </div>
-          <Button size="sm" variant="ghost" onClick={() => void dashboard.refetch()} disabled={dashboard.isFetching}><RefreshCw className={`h-4 w-4 ${dashboard.isFetching ? 'animate-spin' : ''}`} aria-hidden="true" />รีเฟรช</Button>
-          <span className="ml-auto font-mono text-[9px] text-slate-400">ข้อมูลตามสิทธิ์ของ {me?.profile.full_name ?? 'ผู้ใช้งาน'}</span>
+          <Button size="sm" variant="ghost" onClick={refreshAll} disabled={isRefreshing}><RefreshCw className={`h-4 w-4 ${isRefreshing ? 'animate-spin' : ''}`} aria-hidden="true" />รีเฟรช</Button>
+          <span className="life-highlight-copy ml-auto hidden text-xs sm:inline">ข้อมูลตามสิทธิ์ของ {me?.profile.full_name ?? 'ผู้ใช้งาน'}</span>
         </div>
       </section>
 
@@ -285,30 +292,13 @@ export function HomePage() {
 
       {dashboard.data && (
         <>
-          <div
-            className={`flex flex-col gap-2 rounded-card border px-4 py-3 text-sm shadow-card sm:flex-row sm:items-center sm:justify-between ${dashboard.data.alertCount > 0 ? 'border-danger-100 bg-danger-50 text-danger-700 dark:border-danger-700 dark:bg-danger-700/20 dark:text-danger-100' : 'border-primary-200 bg-primary-50 text-primary-700 dark:border-primary-700 dark:bg-primary-900/40 dark:text-primary-200'}`}
-            role={dashboard.data.alertCount > 0 ? 'alert' : 'status'}
-          >
-            <span className="flex items-start gap-2">
-              {dashboard.data.alertCount > 0
-                ? <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0" aria-hidden="true" />
-                : <ShieldCheck className="mt-0.5 h-4 w-4 shrink-0" aria-hidden="true" />}
-              <span>
-                {dashboard.data.alertCount > 0
-                  ? `มี ${dashboard.data.alertCount.toLocaleString('th-TH')} จุดที่ต้องติดตามเร่งด่วน รวมรายการเกินกำหนดและ Incident ระดับสูง/วิกฤต`
-                  : 'ไม่พบรายการเร่งด่วนจากข้อมูลที่ท่านมีสิทธิ์เข้าถึง'}
-              </span>
-            </span>
-            <span className="shrink-0 text-xs font-semibold">ดูข้อมูลภายใน {dashboard.data.leadDays} วัน</span>
-          </div>
-
-          {backupMonitoring.data && <BackupHealthCard summary={backupMonitoring.data} />}
+          <DashboardUrgentItems items={dashboard.data.urgentItems ?? []} total={dashboard.data.alertCount} leadDays={dashboard.data.leadDays} />
 
           <div data-testid="dashboard-kpis">
             <div className="mb-2 flex flex-wrap items-center justify-between gap-2 px-1">
               <div>
-                <h2 id="dashboard-kpi-title" className="text-sm font-extrabold text-slate-800 dark:text-slate-100">ตัวชี้วัดสำคัญ</h2>
-                <p className="mt-0.5 text-xs text-slate-500 dark:text-white/45">ปักหมุดเฉพาะ KPI ที่ต้องการเห็นเป็นประจำ</p>
+                <h2 id="dashboard-kpi-title" className="text-sm font-extrabold text-ink dark:text-ink">ตัวชี้วัดสำคัญ</h2>
+                <p className="mt-0.5 text-xs text-ink-secondary dark:text-ink-muted">ปักหมุดเฉพาะ KPI ที่ต้องการเห็นเป็นประจำ</p>
               </div>
               <div className="flex flex-wrap items-center gap-2">
                 <Freshness generatedAt={dashboard.data.generatedAt} />
@@ -325,9 +315,9 @@ export function HomePage() {
               <div className="mt-2 grid gap-2 sm:grid-cols-2 lg:grid-cols-4" role="group" aria-label="เลือก KPI ที่ปักหมุด">
                 {metricEntries.map(({ metric, key }) => {
                   const checked = selectedKpiKeys.includes(key);
-                  return <label key={key} className="flex cursor-pointer items-start gap-2 rounded-lg border border-primary-100 bg-white px-3 py-2 text-xs text-slate-700 hover:border-primary-300 dark:border-primary-900/70 dark:bg-white/[.04] dark:text-slate-200">
-                    <input type="checkbox" checked={checked} disabled={checked && selectedKpiKeys.length === 1} onChange={() => toggleKpi(key)} className="mt-0.5 h-4 w-4 rounded border-slate-300 text-primary-600 focus:ring-primary-500" />
-                    <span className="min-w-0"><span className="block truncate font-semibold">{metric.label}</span><span className="mt-0.5 block text-[10px] text-slate-400">{metric.note}</span></span>
+                  return <label key={key} className="flex cursor-pointer items-start gap-2 rounded-lg border border-primary-100 bg-surface px-3 py-2 text-xs text-ink hover:border-primary-300 dark:border-primary-900/70 dark:bg-white/[.04] dark:text-ink">
+                    <input type="checkbox" checked={checked} disabled={checked && selectedKpiKeys.length === 1} onChange={() => toggleKpi(key)} className="mt-0.5 h-4 w-4 rounded border-hairline-control text-primary-600 focus:ring-primary-500" />
+                    <span className="min-w-0"><span className="block truncate font-semibold">{metric.label}</span><span className="mt-0.5 block text-[10px] text-ink-muted">{metric.note}</span></span>
                   </label>;
                 })}
               </div>
@@ -342,12 +332,74 @@ export function HomePage() {
                 note: metric.note,
                 icon: metricIcon(metric.tone),
                 href: metric.path ? withDashboardContext(metric.path, dashboard.data.leadDays) : undefined,
-                visual: metricVisual(metric, dashboard.data.metrics),
+                visual: metricVisual(metric),
                 tone: metric.tone,
               }))}
             />
           </div>
 
+          <Card id="dashboard-follow-up" className="scroll-mt-20 overflow-hidden">
+            <CardHeader className="flex flex-wrap items-center justify-between gap-2">
+              <h2 className="text-base font-bold">กำหนดการที่ต้องติดตาม</h2>
+              <span className="flex flex-wrap items-center gap-3 text-xs font-normal text-ink-muted"><span>เกินกำหนดก่อน · ล่วงหน้า {dashboard.data.leadDays} วัน · สูงสุด 30 รายการ</span><Button size="sm" variant="outline" onClick={exportDashboard} disabled={dashboard.data.upcoming.length === 0}><Download className="h-4 w-4" aria-hidden="true" />ส่งออกกำหนดการ</Button></span>
+            </CardHeader>
+            {dashboard.data.upcoming.length > 0 ? (
+              <DataTable tableId="dashboard-upcoming" toolbar={false} pagination={false} showAllColumnsButton={false} cardOnMobile className="min-w-full text-left text-sm">
+                <thead className="bg-surface-header text-xs text-ink-secondary dark:bg-surface-page/40">
+                  <tr>
+                    <th className="px-4 py-3 font-semibold">แหล่งข้อมูล/รายการ</th>
+                    <th className="px-4 py-3 font-semibold">สถานะ</th>
+                    <th className="px-4 py-3 font-semibold">ครบกำหนด</th>
+                    <th className="px-4 py-3 text-right font-semibold">คงเหลือ</th>
+                    <th className="px-4 py-3 text-right font-semibold">เปิด</th>
+                  </tr>
+                </thead>
+                <tbody className="divide-y divide-slate-100 dark:divide-slate-700">
+                  {dashboard.data.upcoming.map((item) => (
+                    <tr key={`${item.source}-${item.id}`} className="hover:bg-surface-header dark:hover:bg-slate-700/30">
+                      <td className="px-4 py-3">
+                        <span className="block font-semibold text-ink dark:text-ink">{item.title}</span>
+                        <span className="mt-0.5 block text-xs text-primary-700 dark:text-primary-300">{item.source}</span>
+                      </td>
+                      <td className="whitespace-nowrap px-4 py-3 text-ink-secondary dark:text-ink-muted">{item.status || '—'}</td>
+                      <td className="whitespace-nowrap px-4 py-3 text-ink-secondary dark:text-ink-muted">
+                        <span className="inline-flex items-center gap-1" title="วันและเวลาประเทศไทย"><CalendarClock className="h-4 w-4" aria-hidden="true" />{formatThaiDate(item.dueAt, item.dueAt.length === 10 ? 'd MMM yyyy' : 'd MMM yyyy HH:mm')}</span>
+                      </td>
+                      <td className="whitespace-nowrap px-4 py-3 text-right">
+                        <StatusBadge display={{ label: dashboardDueLabel(item.daysRemaining, item.isOverdue), tone: STATUS_TONE[item.tone] }} />
+                      </td>
+                      <td className="px-4 py-3 text-right">
+                        <Link to={withDashboardContext(item.path, dashboard.data.leadDays)} className="inline-flex min-h-10 items-center gap-1 px-2 text-xs font-semibold text-primary-700 hover:bg-primary-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary-400 dark:text-primary-300 dark:hover:bg-slate-700">
+                          {item.actionLabel ?? 'ดูรายการ'}<ArrowRight className="h-3.5 w-3.5" aria-hidden="true" />
+                        </Link>
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+              </DataTable>
+            ) : (
+              <CardBody>
+                <EmptyState
+                  icon={<ClipboardList className="h-9 w-9" />}
+                  title="ไม่มีรายการใกล้หรือเกินกำหนด"
+                  message={`ไม่พบกำหนดการภายในช่วง ${dashboard.data.leadDays} วันที่เลือก`}
+                  action={null}
+                />
+              </CardBody>
+            )}
+          </Card>
+
+          {canViewBackup && <section aria-label="สถานะ Backup">
+            {backupMonitoring.isLoading && <LoadingState label="กำลังโหลดสถานะ Backup" rows={2} />}
+            {backupMonitoring.isError && <QueryError title="โหลดสถานะ Backup ไม่สำเร็จ" error={backupMonitoring.error} onRetry={() => void backupMonitoring.refetch()} isRetrying={backupMonitoring.isFetching} />}
+            {backupMonitoring.data && <BackupHealthCard summary={backupMonitoring.data} />}
+          </section>}
+
+          <details data-testid="dashboard-analytics" open={analyticsExpanded} onToggle={(event) => setAnalyticsExpanded(event.currentTarget.open)} className="group rounded-card border border-hairline bg-surface p-3 shadow-card">
+            <summary className="flex min-h-11 cursor-pointer list-none items-center justify-between gap-3 rounded-life px-1 text-base font-bold text-ink-heading focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary-400 [&::-webkit-details-marker]:hidden">
+              <span>ภาพรวมและการวิเคราะห์</span><ChevronDown className={`h-5 w-5 shrink-0 transition-transform motion-reduce:transition-none ${analyticsExpanded ? 'rotate-180' : ''}`} aria-hidden="true" />
+            </summary>
+            <div className="space-y-3 pt-3">
           {dashboard.data.executiveAnalytics && <ExecutiveServiceAnalytics data={dashboard.data.executiveAnalytics} generatedAt={dashboard.data.generatedAt} />}
 
           {(dashboard.data.trend || (dashboard.data.mode === 'executive' && dashboard.data.decisions)) && <div className={`grid gap-3 ${dashboard.data.mode === 'executive' ? 'xl:grid-cols-2' : ''}`}>
@@ -362,57 +414,10 @@ export function HomePage() {
             linkTo={path => withDashboardContext(path, dashboard.data.leadDays)}
           />
 
-          <Card className="overflow-hidden">
-            <CardHeader className="flex flex-wrap items-center justify-between gap-2">
-              <span>กำหนดการที่ต้องติดตาม</span>
-              <span className="flex flex-wrap items-center gap-3 text-xs font-normal text-slate-400"><span>เกินกำหนดก่อน · แสดงสูงสุด 30 รายการ</span><Freshness generatedAt={dashboard.data.generatedAt} /></span>
-            </CardHeader>
-            {dashboard.data.upcoming.length > 0 ? (
-              <DataTable tableId="dashboard-upcoming" toolbar={false} pagination={false} className="min-w-full text-left text-sm">
-                <thead className="bg-slate-50 text-xs text-slate-500 dark:bg-slate-900/40">
-                  <tr>
-                    <th className="px-4 py-3 font-semibold">แหล่งข้อมูล/รายการ</th>
-                    <th className="px-4 py-3 font-semibold">สถานะ</th>
-                    <th className="px-4 py-3 font-semibold">ครบกำหนด</th>
-                    <th className="px-4 py-3 text-right font-semibold">คงเหลือ</th>
-                    <th className="px-4 py-3 text-right font-semibold">เปิด</th>
-                  </tr>
-                </thead>
-                <tbody className="divide-y divide-slate-100 dark:divide-slate-700">
-                  {dashboard.data.upcoming.map((item) => (
-                    <tr key={`${item.source}-${item.id}`} className="hover:bg-slate-50 dark:hover:bg-slate-700/30">
-                      <td className="px-4 py-3">
-                        <span className="block font-semibold text-slate-800 dark:text-slate-100">{item.title}</span>
-                        <span className="mt-0.5 block text-xs text-primary-700 dark:text-primary-300">{item.source}</span>
-                      </td>
-                      <td className="whitespace-nowrap px-4 py-3 text-slate-500 dark:text-slate-400">{item.status || '—'}</td>
-                      <td className="whitespace-nowrap px-4 py-3 text-slate-500 dark:text-slate-400">
-                        <span className="inline-flex items-center gap-1"><CalendarClock className="h-4 w-4" aria-hidden="true" />{formatThaiDate(item.dueAt, 'd MMM yyyy')}</span>
-                      </td>
-                      <td className="whitespace-nowrap px-4 py-3 text-right">
-                        <StatusBadge display={{ label: dashboardDueLabel(item.daysRemaining), tone: STATUS_TONE[item.tone] }} />
-                      </td>
-                      <td className="px-4 py-3 text-right">
-                        <Link to={withDashboardContext(item.path, dashboard.data.leadDays)} className="inline-flex min-h-10 items-center gap-1 px-2 text-xs font-semibold text-primary-700 hover:bg-primary-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary-400 dark:text-primary-300 dark:hover:bg-slate-700">
-                          ดูรายการ<ArrowRight className="h-3.5 w-3.5" aria-hidden="true" />
-                        </Link>
-                      </td>
-                    </tr>
-                  ))}
-                </tbody>
-              </DataTable>
-            ) : (
-              <CardBody>
-                <EmptyState
-                  icon={<ClipboardList className="h-9 w-9" />}
-                  title="ไม่มีรายการใกล้หรือเกินกำหนด"
-                  message={`ไม่พบกำหนดการภายในช่วง ${dashboard.data.leadDays} วันที่เลือก`}
-                />
-              </CardBody>
-            )}
-          </Card>
+            </div>
+          </details>
 
-          <p className="text-right text-xs text-slate-400">
+          <p className="text-right text-xs text-ink-muted">
             <BarChart3 className="mr-1 inline h-3.5 w-3.5" aria-hidden="true" />
             อัปเดตล่าสุด {formatThaiDateTime(dashboard.data.generatedAt)}
           </p>

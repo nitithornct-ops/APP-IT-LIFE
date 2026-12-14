@@ -1,4 +1,5 @@
 import { DetailLink as Link } from '../../components/ui/DetailLink';
+import { QueryError } from '../../components/ui/QueryError';
 import { getListReturnTo } from '../../components/shell/listNavigation';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { ArrowLeft, Loader2 } from 'lucide-react';
@@ -23,8 +24,8 @@ const statusTone: Record<AccessRequestStatus, 'warning' | 'info' | 'success' | '
 function InfoRow({ label, value }: { label: string; value: React.ReactNode }) {
   return (
     <div className="flex justify-between gap-4 py-1.5 text-sm">
-      <span className="text-slate-500 dark:text-slate-400">{label}</span>
-      <span className="text-right font-medium text-slate-800 dark:text-slate-200">{value ?? '—'}</span>
+      <span className="text-ink-secondary dark:text-ink-muted">{label}</span>
+      <span className="text-right font-medium text-ink dark:text-ink">{value ?? '—'}</span>
     </div>
   );
 }
@@ -53,7 +54,7 @@ function ApprovalPanel({ requestId }: { requestId: string }) {
           placeholder="ความเห็น (ถ้ามี)"
           value={comment}
           onChange={(e) => setComment(e.target.value)}
-          className="w-full rounded-lg border border-slate-300 px-3 py-1.5 text-sm dark:border-slate-600 dark:bg-slate-900"
+          className="w-full rounded-lg border border-hairline-control px-3 py-1.5 text-sm dark:border-hairline-control dark:bg-surface-page"
         />
         {serverError && <p className="text-xs text-red-600">{serverError}</p>}
         <div className="flex gap-2">
@@ -90,13 +91,13 @@ function ProcessPanel({ requestId }: { requestId: string }) {
       <CardHeader>ดำเนินการให้สิทธิ์จริง (IT)</CardHeader>
       <CardBody className="flex flex-col gap-3">
         <div>
-          <label htmlFor="access-evidence" className="mb-1 block text-xs font-semibold text-slate-600 dark:text-slate-300">Evidence หลังดำเนินการสำเร็จ</label>
+          <label htmlFor="access-evidence" className="mb-1 block text-xs font-semibold text-ink-secondary dark:text-ink-muted">Evidence หลังดำเนินการสำเร็จ</label>
           <input
             id="access-evidence"
             placeholder="เช่น Ticket / Change / Command reference / Screenshot link"
             value={evidence}
             onChange={(e) => setEvidence(e.target.value)}
-            className="w-full rounded-lg border border-slate-300 px-3 py-1.5 text-sm dark:border-slate-600 dark:bg-slate-900"
+            className="w-full rounded-lg border border-hairline-control px-3 py-1.5 text-sm dark:border-hairline-control dark:bg-surface-page"
           />
         </div>
         <textarea
@@ -104,7 +105,7 @@ function ProcessPanel({ requestId }: { requestId: string }) {
           placeholder="บันทึกผลการดำเนินการ"
           value={comment}
           onChange={(e) => setComment(e.target.value)}
-          className="w-full rounded-lg border border-slate-300 px-3 py-1.5 text-sm dark:border-slate-600 dark:bg-slate-900"
+          className="w-full rounded-lg border border-hairline-control px-3 py-1.5 text-sm dark:border-hairline-control dark:bg-surface-page"
         />
         {serverError && <p className="text-xs text-red-600">{serverError}</p>}
         <div className="flex gap-2">
@@ -135,13 +136,13 @@ export function AccessRequestDetailPage() {
   if (requestQuery.isLoading) {
     return (
       <div className="flex justify-center py-16" role="status">
-        <Loader2 className="h-6 w-6 animate-spin text-slate-400" aria-hidden="true" />
+        <Loader2 className="h-6 w-6 animate-spin text-ink-muted" aria-hidden="true" />
       </div>
     );
   }
 
-  if (!requestQuery.data) {
-    return <p className="py-16 text-center text-sm text-slate-500 dark:text-slate-400">ไม่พบคำขอสิทธิ์นี้ หรือท่านไม่มีสิทธิ์เข้าถึง</p>;
+  if (!requestQuery.data || (requestQuery.isError && requestQuery.error instanceof ApiError && [401, 403, 404].includes(requestQuery.error.status ?? 0))) {
+    return <QueryError title={requestQuery.error instanceof ApiError && requestQuery.error.status === 404 ? 'ไม่พบคำขอสิทธิ์นี้' : requestQuery.error instanceof ApiError && requestQuery.error.status === 403 ? 'ไม่มีสิทธิ์ดูคำขอสิทธิ์นี้' : 'โหลดคำขอสิทธิ์ไม่สำเร็จ'} error={requestQuery.error} onRetry={() => void requestQuery.refetch()} isRetrying={requestQuery.isFetching} />;
   }
 
   const request = requestQuery.data;
@@ -151,6 +152,7 @@ export function AccessRequestDetailPage() {
 
   return (
     <div className="flex flex-col gap-4">
+      {requestQuery.isError && <QueryError title="โหลดข้อมูลล่าสุดไม่สำเร็จ" error={requestQuery.error} onRetry={() => void requestQuery.refetch()} isRetrying={requestQuery.isFetching} />}
       <Link to={listReturnTo} className="flex w-fit items-center gap-1 text-sm text-primary-700 hover:underline dark:text-primary-300">
         <ArrowLeft className="h-4 w-4" aria-hidden="true" />
         กลับไปรายการคำขอสิทธิ์
@@ -176,9 +178,9 @@ export function AccessRequestDetailPage() {
                 {request.privileged_access && <Badge variant="danger">Privileged Access</Badge>}
                 <Badge variant="info">{request.data_classification ?? 'ไม่ระบุ classification'}</Badge>
               </div>
-              <p className="whitespace-pre-wrap text-sm text-slate-700 dark:text-slate-200">{request.business_reason ?? request.reason}</p>
+              <p className="whitespace-pre-wrap text-sm text-ink dark:text-ink">{request.business_reason ?? request.reason}</p>
               {request.approval_comment && (
-                <div className="mt-3 rounded-lg bg-slate-50 p-3 text-sm text-slate-700 dark:bg-slate-900/40 dark:text-slate-200">
+                <div className="mt-3 rounded-lg bg-surface-header p-3 text-sm text-ink dark:bg-surface-page/40 dark:text-ink">
                   <strong>ความเห็นผู้อนุมัติ:</strong> {request.approval_comment}
                 </div>
               )}

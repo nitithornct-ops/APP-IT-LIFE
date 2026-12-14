@@ -69,52 +69,52 @@ function CreateCiForm({ employees, assetOptions, vendorOptions, contractOptions,
   return (
     <form data-ui="form-grid"
       onSubmit={handleSubmit((values) => mutation.mutate(values))}
-      className="mb-4 grid grid-cols-1 gap-3 rounded-xl border border-slate-200 bg-slate-50 p-4 sm:grid-cols-3 dark:border-slate-700 dark:bg-slate-900/40"
+      className="mb-4 grid grid-cols-1 gap-3 rounded-xl border border-hairline bg-surface-header p-4 sm:grid-cols-3 dark:border-hairline dark:bg-surface-page/40"
       noValidate
     >
       <div className="flex items-center justify-between sm:col-span-3">
-        <h3 className="text-sm font-bold text-slate-800 dark:text-slate-100">เพิ่ม Configuration Item</h3>
-        <button type="button" onClick={onClose} className="text-slate-400 hover:text-slate-600">
+        <h3 className="text-sm font-bold text-ink dark:text-ink">เพิ่ม Configuration Item</h3>
+        <button type="button" onClick={onClose} className="text-ink-muted hover:text-ink-secondary">
           <X className="h-4 w-4" aria-hidden="true" />
         </button>
       </div>
 
       <div>
-        <label htmlFor="ci-business-service" className="mb-1 block text-xs font-semibold text-slate-600 dark:text-slate-300">Business Service</label>
-        <input id="ci-business-service" className="w-full rounded-lg border border-slate-300 px-3 py-1.5 text-sm dark:border-slate-600 dark:bg-slate-900" {...register('businessService')} />
+        <label htmlFor="ci-business-service" className="mb-1 block text-xs font-semibold text-ink-secondary dark:text-ink-muted">Business Service</label>
+        <input id="ci-business-service" className="w-full rounded-lg border border-hairline-control px-3 py-1.5 text-sm dark:border-hairline-control dark:bg-surface-page" {...register('businessService')} />
       </div>
       <div>
-        <label htmlFor="ci-application-service" className="mb-1 block text-xs font-semibold text-slate-600 dark:text-slate-300">Application Service</label>
-        <input id="ci-application-service" className="w-full rounded-lg border border-slate-300 px-3 py-1.5 text-sm dark:border-slate-600 dark:bg-slate-900" {...register('applicationService')} />
+        <label htmlFor="ci-application-service" className="mb-1 block text-xs font-semibold text-ink-secondary dark:text-ink-muted">Application Service</label>
+        <input id="ci-application-service" className="w-full rounded-lg border border-hairline-control px-3 py-1.5 text-sm dark:border-hairline-control dark:bg-surface-page" {...register('applicationService')} />
       </div>
       <div>
-        <label htmlFor="ci-lifecycle" className="mb-1 block text-xs font-semibold text-slate-600 dark:text-slate-300">Lifecycle</label>
-        <select id="ci-lifecycle" className="w-full rounded-lg border border-slate-300 px-3 py-1.5 text-sm dark:border-slate-600 dark:bg-slate-900" {...register('lifecycle')}>
+        <label htmlFor="ci-lifecycle" className="mb-1 block text-xs font-semibold text-ink-secondary dark:text-ink-muted">Lifecycle</label>
+        <select id="ci-lifecycle" className="w-full rounded-lg border border-hairline-control px-3 py-1.5 text-sm dark:border-hairline-control dark:bg-surface-page" {...register('lifecycle')}>
           {CI_LIFECYCLE_STAGES.map((stage) => <option key={stage} value={stage}>{stage}</option>)}
         </select>
       </div>
       <div className="sm:col-span-2">
-        <label htmlFor="ci-source-of-truth" className="mb-1 block text-xs font-semibold text-slate-600 dark:text-slate-300">Source of Truth</label>
-        <input id="ci-source-of-truth" placeholder="CMDB register, repository, vendor portal..." className="w-full rounded-lg border border-slate-300 px-3 py-1.5 text-sm dark:border-slate-600 dark:bg-slate-900" {...register('sourceOfTruth')} />
+        <label htmlFor="ci-source-of-truth" className="mb-1 block text-xs font-semibold text-ink-secondary dark:text-ink-muted">Source of Truth</label>
+        <input id="ci-source-of-truth" placeholder="CMDB register, repository, vendor portal..." className="w-full rounded-lg border border-hairline-control px-3 py-1.5 text-sm dark:border-hairline-control dark:bg-surface-page" {...register('sourceOfTruth')} />
       </div>
       <div>
-        <label htmlFor="ci-discovery-source" className="mb-1 block text-xs font-semibold text-slate-600 dark:text-slate-300">Discovery Source</label>
-        <input id="ci-discovery-source" placeholder="Manual, agent, cloud scan..." className="w-full rounded-lg border border-slate-300 px-3 py-1.5 text-sm dark:border-slate-600 dark:bg-slate-900" {...register('discoverySource')} />
+        <label htmlFor="ci-discovery-source" className="mb-1 block text-xs font-semibold text-ink-secondary dark:text-ink-muted">Discovery Source</label>
+        <input id="ci-discovery-source" placeholder="Manual, agent, cloud scan..." className="w-full rounded-lg border border-hairline-control px-3 py-1.5 text-sm dark:border-hairline-control dark:bg-surface-page" {...register('discoverySource')} />
       </div>
       <div className="flex items-end gap-2 pb-1.5 sm:col-span-3">
         <input id="ci-auto-reconciliation" type="checkbox" className="h-4 w-4" {...register('autoReconciliation')} />
-        <label htmlFor="ci-auto-reconciliation" className="text-xs font-semibold text-slate-600 dark:text-slate-300">Auto Reconciliation</label>
+        <label htmlFor="ci-auto-reconciliation" className="text-xs font-semibold text-ink-secondary dark:text-ink-muted">Auto Reconciliation</label>
       </div>
 
       <div className="sm:col-span-2">
-        <label htmlFor="ci-name" className="mb-1 block text-xs font-semibold text-slate-600 dark:text-slate-300">ชื่อ CI</label>
-        <input id="ci-name" data-testid="ci-create-name" className="w-full rounded-lg border border-slate-300 px-3 py-1.5 text-sm dark:border-slate-600 dark:bg-slate-900" {...register('name')} />
+        <label htmlFor="ci-name" className="mb-1 block text-xs font-semibold text-ink-secondary dark:text-ink-muted">ชื่อ CI</label>
+        <input id="ci-name" data-testid="ci-create-name" className="w-full rounded-lg border border-hairline-control px-3 py-1.5 text-sm dark:border-hairline-control dark:bg-surface-page" {...register('name')} />
         {errors.name && <p className="mt-1 text-xs text-red-600">{errors.name.message}</p>}
       </div>
 
       <div>
-        <label htmlFor="ci-type" className="mb-1 block text-xs font-semibold text-slate-600 dark:text-slate-300">ประเภท</label>
-        <select id="ci-type" data-testid="ci-create-type" className="w-full rounded-lg border border-slate-300 px-3 py-1.5 text-sm dark:border-slate-600 dark:bg-slate-900" {...register('ciType')}>
+        <label htmlFor="ci-type" className="mb-1 block text-xs font-semibold text-ink-secondary dark:text-ink-muted">ประเภท</label>
+        <select id="ci-type" data-testid="ci-create-type" className="w-full rounded-lg border border-hairline-control px-3 py-1.5 text-sm dark:border-hairline-control dark:bg-surface-page" {...register('ciType')}>
           {CI_TYPES.map((t) => (
             <option key={t} value={t}>{t}</option>
           ))}
@@ -122,8 +122,8 @@ function CreateCiForm({ employees, assetOptions, vendorOptions, contractOptions,
       </div>
 
       <div>
-        <label htmlFor="ci-env" className="mb-1 block text-xs font-semibold text-slate-600 dark:text-slate-300">Environment</label>
-        <select id="ci-env" data-testid="ci-create-environment" className="w-full rounded-lg border border-slate-300 px-3 py-1.5 text-sm dark:border-slate-600 dark:bg-slate-900" {...register('environment')}>
+        <label htmlFor="ci-env" className="mb-1 block text-xs font-semibold text-ink-secondary dark:text-ink-muted">Environment</label>
+        <select id="ci-env" data-testid="ci-create-environment" className="w-full rounded-lg border border-hairline-control px-3 py-1.5 text-sm dark:border-hairline-control dark:bg-surface-page" {...register('environment')}>
           {CI_ENVIRONMENTS.map((e) => (
             <option key={e} value={e}>{e}</option>
           ))}
@@ -131,8 +131,8 @@ function CreateCiForm({ employees, assetOptions, vendorOptions, contractOptions,
       </div>
 
       <div>
-        <label htmlFor="ci-criticality" className="mb-1 block text-xs font-semibold text-slate-600 dark:text-slate-300">Criticality</label>
-        <select id="ci-criticality" className="w-full rounded-lg border border-slate-300 px-3 py-1.5 text-sm dark:border-slate-600 dark:bg-slate-900" {...register('criticality')}>
+        <label htmlFor="ci-criticality" className="mb-1 block text-xs font-semibold text-ink-secondary dark:text-ink-muted">Criticality</label>
+        <select id="ci-criticality" className="w-full rounded-lg border border-hairline-control px-3 py-1.5 text-sm dark:border-hairline-control dark:bg-surface-page" {...register('criticality')}>
           {CI_CRITICALITIES.map((c) => (
             <option key={c} value={c}>{c}</option>
           ))}
@@ -140,8 +140,8 @@ function CreateCiForm({ employees, assetOptions, vendorOptions, contractOptions,
       </div>
 
       <div>
-        <label htmlFor="ci-owner" className="mb-1 block text-xs font-semibold text-slate-600 dark:text-slate-300">เจ้าของ (Owner)</label>
-        <select id="ci-owner" data-testid="ci-create-owner" className="w-full rounded-lg border border-slate-300 px-3 py-1.5 text-sm dark:border-slate-600 dark:bg-slate-900" {...register('ownerEmployeeId')}>
+        <label htmlFor="ci-owner" className="mb-1 block text-xs font-semibold text-ink-secondary dark:text-ink-muted">เจ้าของ (Owner)</label>
+        <select id="ci-owner" data-testid="ci-create-owner" className="w-full rounded-lg border border-hairline-control px-3 py-1.5 text-sm dark:border-hairline-control dark:bg-surface-page" {...register('ownerEmployeeId')}>
           <option value="">— เลือก —</option>
           {employees.map((e) => (
             <option key={e.id} value={e.id}>{employeeName(e)}</option>
@@ -151,8 +151,8 @@ function CreateCiForm({ employees, assetOptions, vendorOptions, contractOptions,
       </div>
 
       <div>
-        <label htmlFor="ci-admin" className="mb-1 block text-xs font-semibold text-slate-600 dark:text-slate-300">ผู้ดูแล (Administrator)</label>
-        <select id="ci-admin" data-testid="ci-create-administrator" className="w-full rounded-lg border border-slate-300 px-3 py-1.5 text-sm dark:border-slate-600 dark:bg-slate-900" {...register('administratorEmployeeId')}>
+        <label htmlFor="ci-admin" className="mb-1 block text-xs font-semibold text-ink-secondary dark:text-ink-muted">ผู้ดูแล (Administrator)</label>
+        <select id="ci-admin" data-testid="ci-create-administrator" className="w-full rounded-lg border border-hairline-control px-3 py-1.5 text-sm dark:border-hairline-control dark:bg-surface-page" {...register('administratorEmployeeId')}>
           <option value="">— เลือก —</option>
           {employees.map((e) => (
             <option key={e.id} value={e.id}>{employeeName(e)}</option>
@@ -162,8 +162,8 @@ function CreateCiForm({ employees, assetOptions, vendorOptions, contractOptions,
       </div>
 
       <div>
-        <label htmlFor="ci-asset" className="mb-1 block text-xs font-semibold text-slate-600 dark:text-slate-300">ผูก Asset (ถ้ามี)</label>
-        <select id="ci-asset" className="w-full rounded-lg border border-slate-300 px-3 py-1.5 text-sm dark:border-slate-600 dark:bg-slate-900" {...register('assetId')}>
+        <label htmlFor="ci-asset" className="mb-1 block text-xs font-semibold text-ink-secondary dark:text-ink-muted">ผูก Asset (ถ้ามี)</label>
+        <select id="ci-asset" className="w-full rounded-lg border border-hairline-control px-3 py-1.5 text-sm dark:border-hairline-control dark:bg-surface-page" {...register('assetId')}>
           <option value="">— ไม่ผูก —</option>
           {assetOptions.map((a) => (
             <option key={a.id} value={a.id}>{a.asset_code} — {a.name}</option>
@@ -172,29 +172,29 @@ function CreateCiForm({ employees, assetOptions, vendorOptions, contractOptions,
       </div>
 
       <div>
-        <label htmlFor="ci-vendor" className="mb-1 block text-xs font-semibold text-slate-600 dark:text-slate-300">Vendor</label>
-        <select id="ci-vendor" className="w-full rounded-lg border border-slate-300 px-3 py-1.5 text-sm dark:border-slate-600 dark:bg-slate-900" {...register('vendorId')}>
+        <label htmlFor="ci-vendor" className="mb-1 block text-xs font-semibold text-ink-secondary dark:text-ink-muted">Vendor</label>
+        <select id="ci-vendor" className="w-full rounded-lg border border-hairline-control px-3 py-1.5 text-sm dark:border-hairline-control dark:bg-surface-page" {...register('vendorId')}>
           <option value="">— ไม่ผูก —</option>
           {vendorOptions.map((v) => <option key={v.id} value={v.id}>{v.vendor_code} — {v.name}</option>)}
         </select>
       </div>
 
       <div>
-        <label htmlFor="ci-contract" className="mb-1 block text-xs font-semibold text-slate-600 dark:text-slate-300">Contract</label>
-        <select id="ci-contract" className="w-full rounded-lg border border-slate-300 px-3 py-1.5 text-sm dark:border-slate-600 dark:bg-slate-900" {...register('contractId')}>
+        <label htmlFor="ci-contract" className="mb-1 block text-xs font-semibold text-ink-secondary dark:text-ink-muted">Contract</label>
+        <select id="ci-contract" className="w-full rounded-lg border border-hairline-control px-3 py-1.5 text-sm dark:border-hairline-control dark:bg-surface-page" {...register('contractId')}>
           <option value="">— ไม่ผูก —</option>
           {contractOptions.map((contract) => <option key={contract.id} value={contract.id}>{contract.contract_number} — {contract.name}</option>)}
         </select>
       </div>
 
       <div>
-        <label htmlFor="ci-ip" className="mb-1 block text-xs font-semibold text-slate-600 dark:text-slate-300">IP Address</label>
-        <input id="ci-ip" className="w-full rounded-lg border border-slate-300 px-3 py-1.5 text-sm dark:border-slate-600 dark:bg-slate-900" {...register('ipAddress')} />
+        <label htmlFor="ci-ip" className="mb-1 block text-xs font-semibold text-ink-secondary dark:text-ink-muted">IP Address</label>
+        <input id="ci-ip" className="w-full rounded-lg border border-hairline-control px-3 py-1.5 text-sm dark:border-hairline-control dark:bg-surface-page" {...register('ipAddress')} />
       </div>
 
       <div>
-        <label htmlFor="ci-location" className="mb-1 block text-xs font-semibold text-slate-600 dark:text-slate-300">สถานที่</label>
-        <input id="ci-location" className="w-full rounded-lg border border-slate-300 px-3 py-1.5 text-sm dark:border-slate-600 dark:bg-slate-900" {...register('location')} />
+        <label htmlFor="ci-location" className="mb-1 block text-xs font-semibold text-ink-secondary dark:text-ink-muted">สถานที่</label>
+        <input id="ci-location" className="w-full rounded-lg border border-hairline-control px-3 py-1.5 text-sm dark:border-hairline-control dark:bg-surface-page" {...register('location')} />
       </div>
 
       {serverError && <p className="text-xs text-red-600 sm:col-span-3">{serverError}</p>}
@@ -220,25 +220,25 @@ function DataQualityPanel() {
         <span>คุณภาพข้อมูล CMDB (Data Quality)</span>
       </CardHeader>
       <CardBody className="grid grid-cols-1 gap-3 sm:grid-cols-5">
-        <div className="rounded-lg border border-slate-200 p-3 dark:border-slate-700">
-          <p className="text-xs text-slate-500 dark:text-slate-400">Average Data Quality Score</p>
-          <p className="text-lg font-bold text-slate-800 dark:text-slate-100">{dq.averageScore}/100</p>
+        <div className="rounded-lg border border-hairline p-3 dark:border-hairline">
+          <p className="text-xs text-ink-secondary dark:text-ink-muted">Average Data Quality Score</p>
+          <p className="text-lg font-bold text-ink dark:text-ink">{dq.averageScore}/100</p>
         </div>
-        <div className="rounded-lg border border-slate-200 p-3 dark:border-slate-700">
-          <p className="text-xs text-slate-500 dark:text-slate-400">Low Score (&lt;70)</p>
-          <p className="text-lg font-bold text-slate-800 dark:text-slate-100">{dq.lowScoreCount}</p>
+        <div className="rounded-lg border border-hairline p-3 dark:border-hairline">
+          <p className="text-xs text-ink-secondary dark:text-ink-muted">Low Score (&lt;70)</p>
+          <p className="text-lg font-bold text-ink dark:text-ink">{dq.lowScoreCount}</p>
         </div>
-        <div className="rounded-lg border border-slate-200 p-3 dark:border-slate-700">
-          <p className="text-xs text-slate-500 dark:text-slate-400">ยังไม่เคยตรวจสอบ (Verify)</p>
-          <p className="text-lg font-bold text-slate-800 dark:text-slate-100">{dq.unverifiedCount}</p>
+        <div className="rounded-lg border border-hairline p-3 dark:border-hairline">
+          <p className="text-xs text-ink-secondary dark:text-ink-muted">ยังไม่เคยตรวจสอบ (Verify)</p>
+          <p className="text-lg font-bold text-ink dark:text-ink">{dq.unverifiedCount}</p>
         </div>
-        <div className="rounded-lg border border-slate-200 p-3 dark:border-slate-700">
-          <p className="text-xs text-slate-500 dark:text-slate-400">High/Critical ข้อมูลไม่ครบ</p>
-          <p className="text-lg font-bold text-slate-800 dark:text-slate-100">{dq.incompleteCount}</p>
+        <div className="rounded-lg border border-hairline p-3 dark:border-hairline">
+          <p className="text-xs text-ink-secondary dark:text-ink-muted">High/Critical ข้อมูลไม่ครบ</p>
+          <p className="text-lg font-bold text-ink dark:text-ink">{dq.incompleteCount}</p>
         </div>
-        <div className="rounded-lg border border-slate-200 p-3 dark:border-slate-700">
-          <p className="text-xs text-slate-500 dark:text-slate-400">ความสัมพันธ์ orphan/หมดอายุ</p>
-          <p className="text-lg font-bold text-slate-800 dark:text-slate-100">{dq.orphanCount + dq.expiredCount}</p>
+        <div className="rounded-lg border border-hairline p-3 dark:border-hairline">
+          <p className="text-xs text-ink-secondary dark:text-ink-muted">ความสัมพันธ์ orphan/หมดอายุ</p>
+          <p className="text-lg font-bold text-ink dark:text-ink">{dq.orphanCount + dq.expiredCount}</p>
         </div>
       </CardBody>
     </Card>
@@ -260,23 +260,23 @@ function ImpactMap({ items }: { items: ConfigurationItem[] }) {
         <span className="flex items-center gap-2"><GitBranch className="h-4 w-4 text-primary-600" />ผังผลกระทบแบบเป็นชั้น</span>
         <Link to="/cmdb/relationships" className="text-xs font-semibold text-primary-700 hover:underline dark:text-primary-300">จัดการความสัมพันธ์ CI</Link>
       </CardHeader>
-      <CardBody className="bg-slate-50/80 dark:bg-slate-950/30">
-        <p className="mb-4 text-xs text-slate-500">สรุปจาก CI ในหน้าปัจจุบัน เรียงจากบริการธุรกิจลงสู่อุปกรณ์ เพื่อให้เห็นจุดที่ควรเริ่มวิเคราะห์ผลกระทบ</p>
+      <CardBody className="bg-surface-header/80 dark:bg-slate-950/30">
+        <p className="mb-4 text-xs text-ink-secondary">สรุปจาก CI ในหน้าปัจจุบัน เรียงจากบริการธุรกิจลงสู่อุปกรณ์ เพื่อให้เห็นจุดที่ควรเริ่มวิเคราะห์ผลกระทบ</p>
         <div className="grid gap-0 lg:grid-cols-4">
           {layers.map((layer, layerIndex) => {
             const nodes = items.filter((item) => layer.types.includes(item.ci_type)).slice(0, 4);
             return (
-              <div key={layer.label} className="relative min-w-0 border-b border-slate-200 py-3 last:border-b-0 lg:border-b-0 lg:border-r lg:px-3 lg:first:pl-0 lg:last:border-r-0 lg:last:pr-0 dark:border-slate-700">
-                <div className="mb-2 flex items-center gap-2 font-mono text-[10px] font-semibold tracking-wider text-slate-500"><span className="flex h-5 w-5 items-center justify-center rounded-full bg-primary-100 text-primary-700 dark:bg-primary-950 dark:text-primary-300">{layerIndex + 1}</span>{layer.label}</div>
+              <div key={layer.label} className="relative min-w-0 border-b border-hairline py-3 last:border-b-0 lg:border-b-0 lg:border-r lg:px-3 lg:first:pl-0 lg:last:border-r-0 lg:last:pr-0 dark:border-hairline">
+                <div className="mb-2 flex items-center gap-2 font-mono text-[10px] font-semibold tracking-wider text-ink-secondary"><span className="flex h-5 w-5 items-center justify-center rounded-full bg-primary-100 text-primary-700 dark:bg-primary-950 dark:text-primary-300">{layerIndex + 1}</span>{layer.label}</div>
                 <div className="space-y-2">
                   {nodes.map((node) => (
-                    <Link key={node.id} to={`/cmdb/${node.id}`} state={{ listReturnTo: `${location.pathname}${location.search}` }} className={`block rounded-lg border bg-white p-2.5 transition hover:border-primary-300 hover:shadow-sm dark:bg-slate-900 ${node.status === 'Degraded' ? 'border-red-300 shadow-[inset_3px_0_0_#dc2626] dark:border-red-800' : node.criticality === 'Critical' ? 'border-amber-300 dark:border-amber-800' : 'border-slate-200 dark:border-slate-700'}`}>
+                    <Link key={node.id} to={`/cmdb/${node.id}`} state={{ listReturnTo: `${location.pathname}${location.search}` }} className={`block rounded-lg border bg-surface p-2.5 transition hover:border-primary-300 hover:shadow-sm dark:bg-surface-page ${node.status === 'Degraded' ? 'border-red-300 shadow-[inset_3px_0_0_var(--color-danger)] dark:border-red-800' : node.criticality === 'Critical' ? 'border-amber-300 dark:border-amber-800' : 'border-hairline dark:border-hairline'}`}>
                       <div className="flex items-center justify-between gap-2"><span className="truncate font-mono text-[10px] text-primary-700 dark:text-primary-300">{node.ci_code}</span><span className={`h-1.5 w-1.5 shrink-0 rounded-full ${node.status === 'Active' ? 'bg-green-600' : node.status === 'Degraded' ? 'bg-red-600' : 'bg-amber-500'}`} /></div>
-                      <p className="mt-1 truncate text-xs font-semibold text-slate-800 dark:text-slate-100">{node.name}</p>
-                      <p className="mt-0.5 truncate text-[10px] text-slate-500">{node.environment} · {node.status}</p>
+                      <p className="mt-1 truncate text-xs font-semibold text-ink dark:text-ink">{node.name}</p>
+                      <p className="mt-0.5 truncate text-[10px] text-ink-secondary">{node.environment} · {node.status}</p>
                     </Link>
                   ))}
-                  {nodes.length === 0 && <div className="rounded-lg border border-dashed border-slate-200 px-2 py-4 text-center text-[11px] text-slate-400 dark:border-slate-700">ไม่พบ CI ชั้นนี้</div>}
+                  {nodes.length === 0 && <div className="rounded-lg border border-dashed border-hairline px-2 py-4 text-center text-[11px] text-ink-muted dark:border-hairline">ไม่พบ CI ชั้นนี้</div>}
                 </div>
               </div>
             );
@@ -350,19 +350,19 @@ export function CmdbPage() {
         <CardHeader className="flex flex-wrap items-center justify-between gap-2">
           <span>รายการ Configuration Item</span>
           <div className="flex flex-wrap items-center gap-2 text-xs font-normal">
-            <select value={ciType} onChange={(e) => table.setFilter('ciType', e.target.value)} className="rounded-full border border-slate-300 px-3 py-1 dark:border-slate-600 dark:bg-slate-900">
+            <select value={ciType} onChange={(e) => table.setFilter('ciType', e.target.value)} className="rounded-full border border-hairline-control px-3 py-1 dark:border-hairline-control dark:bg-surface-page">
               <option value="">ทุกประเภท</option>
               {CI_TYPES.map((t) => (
                 <option key={t} value={t}>{t}</option>
               ))}
             </select>
-            <select value={environment} onChange={(e) => table.setFilter('environment', e.target.value)} className="rounded-full border border-slate-300 px-3 py-1 dark:border-slate-600 dark:bg-slate-900">
+            <select value={environment} onChange={(e) => table.setFilter('environment', e.target.value)} className="rounded-full border border-hairline-control px-3 py-1 dark:border-hairline-control dark:bg-surface-page">
               <option value="">ทุก Environment</option>
               {CI_ENVIRONMENTS.map((env) => (
                 <option key={env} value={env}>{env}</option>
               ))}
             </select>
-            <select value={status} onChange={(e) => table.setFilter('status', e.target.value)} className="rounded-full border border-slate-300 px-3 py-1 dark:border-slate-600 dark:bg-slate-900">
+            <select value={status} onChange={(e) => table.setFilter('status', e.target.value)} className="rounded-full border border-hairline-control px-3 py-1 dark:border-hairline-control dark:bg-surface-page">
               <option value="">ทุกสถานะ</option>
               {CI_STATUSES.map((s) => (
                 <option key={s} value={s}>{s}</option>
@@ -379,7 +379,7 @@ export function CmdbPage() {
               placeholder="ค้นหาชื่อ, รหัส CI หรือ IP..."
               value={search}
               onChange={(e) => table.setFilter('search', e.target.value, { replace: true })}
-              className="w-full max-w-sm rounded-lg border border-slate-300 px-3 py-1.5 text-sm dark:border-slate-600 dark:bg-slate-900"
+              className="w-full max-w-sm rounded-lg border border-hairline-control px-3 py-1.5 text-sm dark:border-hairline-control dark:bg-surface-page"
             />
             <ExportCsvButton
               disabled={!items.length}
@@ -393,7 +393,7 @@ export function CmdbPage() {
 
           {itemsQuery.isLoading && (
             <div className="flex justify-center py-8" role="status">
-              <Loader2 className="h-5 w-5 animate-spin text-slate-400" aria-hidden="true" />
+              <Loader2 className="h-5 w-5 animate-spin text-ink-muted" aria-hidden="true" />
             </div>
           )}
 
@@ -406,7 +406,7 @@ export function CmdbPage() {
           {itemsQuery.data && items.length > 0 && (
             <div className="overflow-x-auto">
               <DataTable mode="server" rowNumberStart={(page - 1) * pageSize + 1} className="w-full text-left text-sm">
-                <thead className="text-xs uppercase text-slate-500 dark:text-slate-400">
+                <thead className="text-xs uppercase text-ink-secondary dark:text-ink-muted">
                   <tr>
                     <th className="px-2 py-2">รหัส</th>
                     <th className="px-2 py-2">ชื่อ CI</th>
@@ -420,22 +420,22 @@ export function CmdbPage() {
                 </thead>
                 <tbody>
                   {items.map((c) => (
-                    <tr key={c.id} data-testid={`ci-row-${c.id}`} className="border-t border-slate-100 dark:border-slate-700">
-                      <td className="px-2 py-2 font-mono text-xs text-slate-500 dark:text-slate-400">{c.ci_code}</td>
+                    <tr key={c.id} data-testid={`ci-row-${c.id}`} className="border-t border-hairline-row dark:border-hairline">
+                      <td className="px-2 py-2 font-mono text-xs text-ink-secondary dark:text-ink-muted">{c.ci_code}</td>
                       <td className="px-2 py-2">
                         <Link to={`/cmdb/${c.id}`} state={{ listReturnTo: `${location.pathname}${location.search}` }} className="font-medium text-primary-700 hover:underline dark:text-primary-300">
                           {c.name}
                         </Link>
                       </td>
-                      <td className="px-2 py-2 text-slate-500 dark:text-slate-400">{c.ci_type}</td>
-                      <td className="px-2 py-2 text-slate-500 dark:text-slate-400">{c.environment}</td>
+                      <td className="px-2 py-2 text-ink-secondary dark:text-ink-muted">{c.ci_type}</td>
+                      <td className="px-2 py-2 text-ink-secondary dark:text-ink-muted">{c.environment}</td>
                       <td className="px-2 py-2">
                         <Badge variant={criticalityTone[c.criticality]}>{c.criticality}</Badge>
                       </td>
-                      <td className="px-2 py-2 text-slate-500 dark:text-slate-400">{employeeName(c.owner)}</td>
+                      <td className="px-2 py-2 text-ink-secondary dark:text-ink-muted">{employeeName(c.owner)}</td>
                       <td className="px-2 py-2">
                         <Badge variant={ciStatusTone[c.status]}>{c.status}</Badge>
-                        <p className="mt-1 text-[10px] text-slate-400">{c.lifecycle} · DQ {c.data_quality_score}/100</p>
+                        <p className="mt-1 text-[10px] text-ink-muted">{c.lifecycle} · DQ {c.data_quality_score}/100</p>
                       </td>
                       <td className="px-2 py-2 text-right">
                         <RowActions recordLabel={c.ci_code} actions={[

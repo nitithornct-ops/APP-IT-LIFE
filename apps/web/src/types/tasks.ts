@@ -103,6 +103,8 @@ export interface TaskTemplate {
 }
 
 export interface Task {
+  checklist_total?: number;
+  checklist_completed?: number;
   id: string;
   task_no: string;
   task_type: TaskType;
@@ -155,4 +157,18 @@ export interface TaskDashboard {
   summary: TaskDashboardSummary;
   todayItems: Task[];
   upcoming: Task[];
+}
+
+export interface TaskPage {
+  items: Task[];
+  total: number;
+  page: number;
+  pageSize: number;
+  totalPages: number;
+}
+
+export interface TaskOverview {
+  summary: TaskDashboardSummary;
+  total: number;
+  recurring: number;
 }

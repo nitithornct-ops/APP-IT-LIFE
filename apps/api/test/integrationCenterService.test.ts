@@ -29,6 +29,10 @@ describe('Integration Center summary', () => {
 
     expect(result.summary).toMatchObject({ activeChannels: 3, delivered24h: 17, outboxWaiting: 1, outboxFailed: 0 });
     expect(result.channels.find((channel) => channel.id === 'line-login')?.status).toBe('active');
+    expect(result.channels.find((channel) => channel.id === 'line-login')?.testable).toBe(false);
+    expect(result.channels.filter((channel) => channel.testable).map((channel) => channel.id)).toEqual([
+      'in-app', 'line-messaging', 'smtp', 'teams', 'webhook',
+    ]);
     expect(result.channels.find((channel) => channel.id === 'webhook')?.status).toBe('unavailable');
     expect(result.rules.find((rule) => rule.id === 'line-link-approval')).toBeUndefined();
     expect(JSON.stringify(result)).not.toContain('login-secret');

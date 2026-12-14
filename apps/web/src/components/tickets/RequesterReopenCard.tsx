@@ -34,7 +34,7 @@ export function RequesterReopenCard({ onSubmit }: { onSubmit: (reason: string) =
         onChange={(event) => setReason(event.target.value)}
         maxLength={2000}
         placeholder="เช่น ทดสอบแล้วจอยังไม่แสดงภาพ"
-        className="mt-3 w-full rounded-lg border border-amber-300 bg-white px-3 py-2 text-sm outline-none focus:border-amber-500 dark:border-amber-700 dark:bg-slate-900"
+        className="mt-3 w-full rounded-lg border border-amber-300 bg-surface px-3 py-2 text-sm outline-none focus:border-amber-500 dark:border-amber-700 dark:bg-surface-page"
       />
       {error && <p className="mt-2 text-xs font-semibold text-red-600" role="alert">{error}</p>}
       <Button size="sm" className="mt-3" disabled={!reason.trim() || submitting} isLoading={submitting} onClick={() => void submit()}>

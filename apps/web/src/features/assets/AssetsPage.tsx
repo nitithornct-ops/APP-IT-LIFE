@@ -18,41 +18,18 @@ import { Card, CardBody, CardHeader, StatCard } from '../../components/ui/Card';
 import { EmptyState } from '../../components/ui/EmptyState';
 import { QueryError } from '../../components/ui/QueryError';
 import { Modal } from '../../components/ui/Modal';
+import { FilterBar, filterControlClass } from '../../components/ui/FilterBar';
+import { AssetForm } from './AssetForm';
 import { PageTitle } from '../../components/ui/PageTitle';
 import { useDebouncedValue } from '../../hooks/useDebouncedValue';
 import { ApiError, apiFetch } from '../../services/apiClient';
 import { useAuth } from '../../stores/authContext';
-import type { AssetCategory, EmployeeOption, PaginatedResult } from '../../types/admin';
-import type { Asset, AssetModelCatalog } from '../../types/assets';
-import type { ContractOption, ContractVendorRef } from '../../types/vendorsContracts';
+import type { AssetCategory, Department, EmployeeOption, PaginatedResult } from '../../types/admin';
+import type { Asset, AssetModelCatalog, AssetRegisterSummary, AssetReferenceOptions } from '../../types/assets';
 import { ASSET_LIFECYCLE_LABELS, ASSET_STATUSES, ASSET_TYPES, assetLifecycleTone, assetStatusTone } from './assetDisplay';
 
-const createAssetSchema = z.object({
-  name: z.string().trim().min(1, 'กรุณากรอกชื่อทรัพย์สิน'),
-  categoryId: z.string().optional(),
-  assetType: z.enum(ASSET_TYPES).optional(),
-  brand: z.string().trim().optional(),
-  model: z.string().trim().optional(),
-  serialNumber: z.string().trim().optional(),
-  vendorId: z.string().optional(),
-  contractId: z.string().optional(),
-  location: z.string().trim().optional(),
-  price: z.coerce.number<number>().nonnegative().optional().or(z.literal('')),
-  usefulLifeYears: z.coerce.number<number>().int().positive().optional().or(z.literal('')),
-  depreciationMethod: z.enum(['straight_line', 'declining_balance', 'none']).optional(),
-  depreciationRate: z.coerce.number<number>().nonnegative().max(100).optional().or(z.literal('')),
-  purchaseDate: z.string().optional(),
-  warrantyExpire: z.string().optional(),
-  purchaseOrder: z.string().optional(),
-  invoiceNumber: z.string().optional(),
-  costCenter: z.string().optional(),
-  barcode: z.string().optional(),
-  modelCatalogId: z.string().optional(),
-});
-type CreateAssetForm = z.infer<typeof createAssetSchema>;
-
-/** สถานะที่เปลี่ยนทีละหลายชิ้นได้ — ต้องตรงกับ BULK_ASSET_STATUSES ฝั่ง api */
-const BULK_ASSET_STATUSES = ['พร้อมใช้งาน', 'ใช้งานอยู่', 'ซ่อมบำรุง'] as const;
+/** การยืม ส่งซ่อม และจำหน่ายให้ใช้คำสั่งเฉพาะที่เก็บรายละเอียดครบ */
+const BULK_ASSET_STATUSES = ['พร้อมใช้งาน'] as const;
 
 type AssetBulkResult = BulkResult<{ id: string; assetCode: string; status: string }>;
 
@@ -62,8 +39,8 @@ const modelCatalogSchema = z.object({
   assetType: z.enum(ASSET_TYPES),
   brand: z.string().trim().optional(),
   model: z.string().trim().optional(),
-  defaultUsefulLifeYears: z.coerce.number<number>().int().positive().optional().or(z.literal('')),
-  defaultWarrantyMonths: z.coerce.number<number>().int().nonnegative().optional().or(z.literal('')),
+  defaultUsefulLifeYears: z.union([z.literal(''), z.coerce.number<number>().int().positive().max(50)]).optional(),
+  defaultWarrantyMonths: z.union([z.literal(''), z.coerce.number<number>().int().nonnegative().max(240)]).optional(),
   defaultCostCenter: z.string().trim().optional(),
 });
 type ModelCatalogForm = z.infer<typeof modelCatalogSchema>;
@@ -78,16 +55,16 @@ function CreateModelCatalogForm({ onClose }: { onClose: () => void }) {
     onError: (value) => setError(value instanceof ApiError ? value.message : 'สร้าง Model ไม่สำเร็จ'),
   });
   return <form data-ui="form-grid" onSubmit={handleSubmit((values) => mutation.mutate(values))} className="grid gap-3 p-5 sm:grid-cols-2" noValidate>
-    <label className="text-xs font-semibold">Model Code<input className="mt-1 w-full rounded-lg border border-slate-300 px-3 py-1.5 text-sm font-normal dark:border-slate-600 dark:bg-slate-900" {...register('modelCode')} />{errors.modelCode && <span className="mt-1 block text-red-600">{errors.modelCode.message}</span>}</label>
-    <label className="text-xs font-semibold">ชื่อ Model<input className="mt-1 w-full rounded-lg border border-slate-300 px-3 py-1.5 text-sm font-normal dark:border-slate-600 dark:bg-slate-900" {...register('name')} />{errors.name && <span className="mt-1 block text-red-600">{errors.name.message}</span>}</label>
-    <label className="text-xs font-semibold">Asset Type<select className="mt-1 w-full rounded-lg border border-slate-300 px-3 py-1.5 text-sm font-normal dark:border-slate-600 dark:bg-slate-900" {...register('assetType')}>{ASSET_TYPES.map((type) => <option key={type} value={type}>{type}</option>)}</select></label>
-    <label className="text-xs font-semibold">ยี่ห้อ<input className="mt-1 w-full rounded-lg border border-slate-300 px-3 py-1.5 text-sm font-normal dark:border-slate-600 dark:bg-slate-900" {...register('brand')} /></label>
-    <label className="text-xs font-semibold">รุ่น<input className="mt-1 w-full rounded-lg border border-slate-300 px-3 py-1.5 text-sm font-normal dark:border-slate-600 dark:bg-slate-900" {...register('model')} /></label>
-    <label className="text-xs font-semibold">อายุใช้งาน (ปี)<input type="number" className="mt-1 w-full rounded-lg border border-slate-300 px-3 py-1.5 text-sm font-normal dark:border-slate-600 dark:bg-slate-900" {...register('defaultUsefulLifeYears')} /></label>
-    <label className="text-xs font-semibold">ประกัน (เดือน)<input type="number" className="mt-1 w-full rounded-lg border border-slate-300 px-3 py-1.5 text-sm font-normal dark:border-slate-600 dark:bg-slate-900" {...register('defaultWarrantyMonths')} /></label>
-    <label className="text-xs font-semibold">Cost Center<input className="mt-1 w-full rounded-lg border border-slate-300 px-3 py-1.5 text-sm font-normal dark:border-slate-600 dark:bg-slate-900" {...register('defaultCostCenter')} /></label>
+    <label className="text-xs font-semibold">Model Code<input className="mt-1 w-full rounded-lg border border-hairline-control px-3 py-1.5 text-sm font-normal dark:border-hairline-control dark:bg-surface-page" {...register('modelCode')} />{errors.modelCode && <span className="mt-1 block text-red-600">{errors.modelCode.message}</span>}</label>
+    <label className="text-xs font-semibold">ชื่อ Model<input className="mt-1 w-full rounded-lg border border-hairline-control px-3 py-1.5 text-sm font-normal dark:border-hairline-control dark:bg-surface-page" {...register('name')} />{errors.name && <span className="mt-1 block text-red-600">{errors.name.message}</span>}</label>
+    <label className="text-xs font-semibold">Asset Type<select className="mt-1 w-full rounded-lg border border-hairline-control px-3 py-1.5 text-sm font-normal dark:border-hairline-control dark:bg-surface-page" {...register('assetType')}>{ASSET_TYPES.map((type) => <option key={type} value={type}>{type}</option>)}</select></label>
+    <label className="text-xs font-semibold">ยี่ห้อ<input className="mt-1 w-full rounded-lg border border-hairline-control px-3 py-1.5 text-sm font-normal dark:border-hairline-control dark:bg-surface-page" {...register('brand')} /></label>
+    <label className="text-xs font-semibold">รุ่น<input className="mt-1 w-full rounded-lg border border-hairline-control px-3 py-1.5 text-sm font-normal dark:border-hairline-control dark:bg-surface-page" {...register('model')} /></label>
+    <label className="text-xs font-semibold">อายุใช้งาน (ปี)<input type="number" className="mt-1 w-full rounded-lg border border-hairline-control px-3 py-1.5 text-sm font-normal dark:border-hairline-control dark:bg-surface-page" {...register('defaultUsefulLifeYears')} /></label>
+    <label className="text-xs font-semibold">ประกัน (เดือน)<input type="number" className="mt-1 w-full rounded-lg border border-hairline-control px-3 py-1.5 text-sm font-normal dark:border-hairline-control dark:bg-surface-page" {...register('defaultWarrantyMonths')} /></label>
+    <label className="text-xs font-semibold">Cost Center<input className="mt-1 w-full rounded-lg border border-hairline-control px-3 py-1.5 text-sm font-normal dark:border-hairline-control dark:bg-surface-page" {...register('defaultCostCenter')} /></label>
     {error && <p className="text-xs text-red-600 sm:col-span-2">{error}</p>}
-    <div className="flex justify-end gap-2 border-t border-slate-200 pt-3 sm:col-span-2 dark:border-slate-700"><Button type="button" size="sm" variant="outline" onClick={onClose} disabled={mutation.isPending}>ยกเลิก</Button><Button type="submit" size="sm" isLoading={isSubmitting || mutation.isPending}>บันทึก Model</Button></div>
+    <div className="flex justify-end gap-2 border-t border-hairline pt-3 sm:col-span-2 dark:border-hairline"><Button type="button" size="sm" variant="outline" onClick={onClose} disabled={mutation.isPending}>ยกเลิก</Button><Button type="submit" size="sm" isLoading={isSubmitting || mutation.isPending}>บันทึก Model</Button></div>
   </form>;
 }
 
@@ -161,7 +138,7 @@ function BulkAssetPanel({
               key={value}
               type="button"
               onClick={() => setAction(value)}
-              className={`h-9 rounded-lg px-3 text-sm font-semibold ${action === value ? 'bg-primary-600 text-white' : 'border border-slate-300 text-slate-600 dark:border-slate-600 dark:text-slate-300'}`}
+              className={`h-9 rounded-lg px-3 text-sm font-semibold ${action === value ? 'bg-primary-600 text-white' : 'border border-hairline-control text-ink-secondary dark:border-hairline-control dark:text-ink-muted'}`}
             >
               {label}
             </button>
@@ -170,19 +147,19 @@ function BulkAssetPanel({
 
         {action === 'status' && (
           <label className="block text-sm">
-            <span className="font-semibold text-slate-700 dark:text-slate-200">สถานะใหม่</span>
+            <span className="font-semibold text-ink dark:text-ink">สถานะใหม่</span>
             <select aria-label="สถานะใหม่" value={status} onChange={(event) => setStatus(event.target.value)} className={bulkFieldClass}>
               {BULK_ASSET_STATUSES.map((item) => <option key={item} value={item}>{item}</option>)}
             </select>
-            <p className="mt-1 text-xs text-slate-500">
-              การจำหน่าย/เลิกใช้ และการแจ้งสูญหาย ต้องทำทีละชิ้น เพราะเป็นการนำของออกจากทะเบียนใช้งานและต้องบันทึกเหตุผลของชิ้นนั้น
+            <p className="mt-1 text-xs text-ink-secondary">
+              ใช้เตรียมรายการที่รับเข้าหรือรับคืนให้พร้อมใช้งาน การยืม ส่งซ่อม และจำหน่ายให้ใช้คำสั่งเฉพาะเพื่อบันทึกรายละเอียดให้ครบ
             </p>
           </label>
         )}
 
         {action === 'location' && (
           <label className="block text-sm">
-            <span className="font-semibold text-slate-700 dark:text-slate-200">สถานที่ปลายทาง</span>
+            <span className="font-semibold text-ink dark:text-ink">สถานที่ปลายทาง</span>
             <input
               aria-label="สถานที่ปลายทาง"
               value={location}
@@ -195,21 +172,21 @@ function BulkAssetPanel({
 
         {action === 'owner' && (
           <label className="block text-sm">
-            <span className="font-semibold text-slate-700 dark:text-slate-200">ผู้ถือครอง</span>
+            <span className="font-semibold text-ink dark:text-ink">ผู้ถือครอง</span>
             <select aria-label="ผู้ถือครอง" value={ownerEmployeeId} onChange={(event) => setOwnerEmployeeId(event.target.value)} className={bulkFieldClass}>
               <option value="">รับคืนเข้าคลัง (ล้างผู้ถือครอง)</option>
               {employees.map((person) => (
                 <option key={person.id} value={person.id}>{`${person.first_name_th} ${person.last_name_th}`}</option>
               ))}
             </select>
-            <p className="mt-1 text-xs text-slate-500">
+            <p className="mt-1 text-xs text-ink-secondary">
               ชิ้นที่ถูกจำหน่าย/สูญหายไปแล้วจะถูกข้ามและรายงานกลับพร้อมรหัสทรัพย์สิน
             </p>
           </label>
         )}
 
         <label className="block text-sm">
-          <span className="font-semibold text-slate-700 dark:text-slate-200">หมายเหตุ (ไม่บังคับ)</span>
+          <span className="font-semibold text-ink dark:text-ink">หมายเหตุ (ไม่บังคับ)</span>
           <textarea
             aria-label="หมายเหตุ"
             value={notes}
@@ -221,150 +198,6 @@ function BulkAssetPanel({
         </label>
       </div>
     </BulkActionModal>
-  );
-}
-
-function CreateAssetForm({ categories, vendors, contracts, models, onClose }: { categories: AssetCategory[]; vendors: ContractVendorRef[]; contracts: ContractOption[]; models: AssetModelCatalog[]; onClose: () => void }) {
-  const queryClient = useQueryClient();
-  const [serverError, setServerError] = useState<string | null>(null);
-  const {
-    register,
-    handleSubmit,
-    formState: { errors, isSubmitting },
-  } = useForm<CreateAssetForm>({ resolver: zodResolver(createAssetSchema) });
-
-  const mutation = useMutation({
-    mutationFn: (values: CreateAssetForm) =>
-      apiFetch('/api/v1/assets', {
-        method: 'POST',
-        body: JSON.stringify({ ...values, assetType: values.assetType || undefined, categoryId: values.categoryId || undefined, vendorId: values.vendorId || undefined, contractId: values.contractId || undefined, assetModelCatalogId: values.modelCatalogId || undefined, price: values.price === '' ? undefined : values.price, usefulLifeYears: values.usefulLifeYears === '' ? undefined : values.usefulLifeYears, depreciationRate: values.depreciationRate === '' ? undefined : values.depreciationRate }),
-      }),
-    onSuccess: () => {
-      void queryClient.invalidateQueries({ queryKey: ['assets'] });
-      onClose();
-    },
-    onError: (error) => setServerError(error instanceof ApiError ? error.message : 'เพิ่มทรัพย์สินไม่สำเร็จ'),
-  });
-
-  return (
-    <form data-ui="form-grid"
-      onSubmit={handleSubmit((values) => mutation.mutate(values))}
-      className="grid grid-cols-1 gap-x-4 gap-y-4 p-5 sm:grid-cols-3"
-      noValidate
-    >
-      <div className="sm:col-span-2">
-        <label htmlFor="as-name" className="mb-1 block text-xs font-semibold text-slate-600 dark:text-slate-300">
-          ชื่อทรัพย์สิน
-        </label>
-        <input
-          id="as-name"
-          data-testid="asset-create-name"
-          className="w-full rounded-lg border border-slate-300 px-3 py-1.5 text-sm dark:border-slate-600 dark:bg-slate-900"
-          {...register('name')}
-        />
-        {errors.name && <p className="mt-1 text-xs text-red-600">{errors.name.message}</p>}
-      </div>
-
-      <div>
-        <label htmlFor="as-category" className="mb-1 block text-xs font-semibold text-slate-600 dark:text-slate-300">
-          หมวดหมู่
-        </label>
-        <select
-          id="as-category"
-          data-testid="asset-create-category"
-          className="w-full rounded-lg border border-slate-300 px-3 py-1.5 text-sm dark:border-slate-600 dark:bg-slate-900"
-          {...register('categoryId')}
-        >
-          <option value="">— ไม่ระบุ —</option>
-          {categories.map((cat) => (
-            <option key={cat.id} value={cat.id}>
-              {cat.name}
-            </option>
-          ))}
-        </select>
-      </div>
-
-      <div>
-        <label htmlFor="as-type" className="mb-1 block text-xs font-semibold text-slate-600 dark:text-slate-300">Asset Type</label>
-        <select id="as-type" className="w-full rounded-lg border border-slate-300 px-3 py-1.5 text-sm dark:border-slate-600 dark:bg-slate-900" {...register('assetType')}>
-          <option value="">— ไม่ระบุ —</option>
-          {ASSET_TYPES.map((type) => <option key={type} value={type}>{type}</option>)}
-        </select>
-      </div>
-      <div>
-        <label htmlFor="as-brand" className="mb-1 block text-xs font-semibold text-slate-600 dark:text-slate-300">
-          ยี่ห้อ
-        </label>
-        <input id="as-brand" className="w-full rounded-lg border border-slate-300 px-3 py-1.5 text-sm dark:border-slate-600 dark:bg-slate-900" {...register('brand')} />
-      </div>
-
-      <div>
-        <label htmlFor="as-vendor" className="mb-1 block text-xs font-semibold text-slate-600 dark:text-slate-300">ผู้จำหน่าย</label>
-        <select id="as-vendor" className="w-full rounded-lg border border-slate-300 px-3 py-1.5 text-sm dark:border-slate-600 dark:bg-slate-900" {...register('vendorId')}><option value="">— ไม่ระบุ —</option>{vendors.map((vendor) => <option key={vendor.id} value={vendor.id}>{vendor.vendor_code} — {vendor.name}</option>)}</select>
-      </div>
-
-      <div>
-        <label htmlFor="as-contract" className="mb-1 block text-xs font-semibold text-slate-600 dark:text-slate-300">สัญญาที่ครอบคลุม</label>
-        <select id="as-contract" className="w-full rounded-lg border border-slate-300 px-3 py-1.5 text-sm dark:border-slate-600 dark:bg-slate-900" {...register('contractId')}><option value="">— ไม่ระบุ —</option>{contracts.map((contract) => <option key={contract.id} value={contract.id}>{contract.contract_number} — {contract.name}</option>)}</select>
-      </div>
-
-      <div>
-        <label htmlFor="as-model" className="mb-1 block text-xs font-semibold text-slate-600 dark:text-slate-300">
-          รุ่น
-        </label>
-        <input id="as-model" className="w-full rounded-lg border border-slate-300 px-3 py-1.5 text-sm dark:border-slate-600 dark:bg-slate-900" {...register('model')} />
-      </div>
-
-      <div>
-        <label htmlFor="as-model-catalog" className="mb-1 block text-xs font-semibold text-slate-600 dark:text-slate-300">Asset Model Catalog</label>
-        <select id="as-model-catalog" className="w-full rounded-lg border border-slate-300 px-3 py-1.5 text-sm dark:border-slate-600 dark:bg-slate-900" {...register('modelCatalogId')}>
-          <option value="">— ไม่ระบุ —</option>
-          {models.map((model) => <option key={model.id} value={model.id}>{model.model_code} — {model.name}</option>)}
-        </select>
-      </div>
-
-      <div>
-        <label htmlFor="as-serial" className="mb-1 block text-xs font-semibold text-slate-600 dark:text-slate-300">
-          S/N
-        </label>
-        <input id="as-serial" className="w-full rounded-lg border border-slate-300 px-3 py-1.5 text-sm dark:border-slate-600 dark:bg-slate-900" {...register('serialNumber')} />
-      </div>
-
-      <div>
-        <label htmlFor="as-location" className="mb-1 block text-xs font-semibold text-slate-600 dark:text-slate-300">
-          สถานที่
-        </label>
-        <input id="as-location" className="w-full rounded-lg border border-slate-300 px-3 py-1.5 text-sm dark:border-slate-600 dark:bg-slate-900" {...register('location')} />
-      </div>
-
-      <div>
-        <label htmlFor="as-price" className="mb-1 block text-xs font-semibold text-slate-600 dark:text-slate-300">
-          ราคา (บาท)
-        </label>
-        <input id="as-price" type="number" step="0.01" className="w-full rounded-lg border border-slate-300 px-3 py-1.5 text-sm dark:border-slate-600 dark:bg-slate-900" {...register('price')} />
-      </div>
-
-      <div><label htmlFor="as-useful-life" className="mb-1 block text-xs font-semibold text-slate-600 dark:text-slate-300">Useful Life (years)</label><input id="as-useful-life" type="number" min="1" className="w-full rounded-lg border border-slate-300 px-3 py-1.5 text-sm dark:border-slate-600 dark:bg-slate-900" {...register('usefulLifeYears')} /></div>
-      <div><label htmlFor="as-depreciation-method" className="mb-1 block text-xs font-semibold text-slate-600 dark:text-slate-300">Depreciation Method</label><select id="as-depreciation-method" className="w-full rounded-lg border border-slate-300 px-3 py-1.5 text-sm dark:border-slate-600 dark:bg-slate-900" {...register('depreciationMethod')}><option value="straight_line">Straight-line</option><option value="declining_balance">Declining balance</option><option value="none">None</option></select></div>
-      <div><label htmlFor="as-depreciation-rate" className="mb-1 block text-xs font-semibold text-slate-600 dark:text-slate-300">Depreciation Rate (%)</label><input id="as-depreciation-rate" type="number" min="0" max="100" step="0.01" className="w-full rounded-lg border border-slate-300 px-3 py-1.5 text-sm dark:border-slate-600 dark:bg-slate-900" {...register('depreciationRate')} /></div>
-      <div><label htmlFor="as-purchase-date" className="mb-1 block text-xs font-semibold text-slate-600 dark:text-slate-300">Purchase Date</label><input id="as-purchase-date" type="date" className="w-full rounded-lg border border-slate-300 px-3 py-1.5 text-sm dark:border-slate-600 dark:bg-slate-900" {...register('purchaseDate')} /></div>
-      <div><label htmlFor="as-warranty" className="mb-1 block text-xs font-semibold text-slate-600 dark:text-slate-300">Warranty End</label><input id="as-warranty" type="date" className="w-full rounded-lg border border-slate-300 px-3 py-1.5 text-sm dark:border-slate-600 dark:bg-slate-900" {...register('warrantyExpire')} /></div>
-      <div><label htmlFor="as-purchase-order" className="mb-1 block text-xs font-semibold text-slate-600 dark:text-slate-300">Purchase Order</label><input id="as-purchase-order" className="w-full rounded-lg border border-slate-300 px-3 py-1.5 text-sm dark:border-slate-600 dark:bg-slate-900" {...register('purchaseOrder')} /></div>
-      <div><label htmlFor="as-invoice" className="mb-1 block text-xs font-semibold text-slate-600 dark:text-slate-300">Invoice</label><input id="as-invoice" className="w-full rounded-lg border border-slate-300 px-3 py-1.5 text-sm dark:border-slate-600 dark:bg-slate-900" {...register('invoiceNumber')} /></div>
-      <div><label htmlFor="as-cost-center" className="mb-1 block text-xs font-semibold text-slate-600 dark:text-slate-300">Cost Center</label><input id="as-cost-center" className="w-full rounded-lg border border-slate-300 px-3 py-1.5 text-sm dark:border-slate-600 dark:bg-slate-900" {...register('costCenter')} /></div>
-      <div><label htmlFor="as-barcode" className="mb-1 block text-xs font-semibold text-slate-600 dark:text-slate-300">QR / Barcode</label><input id="as-barcode" className="w-full rounded-lg border border-slate-300 px-3 py-1.5 text-sm dark:border-slate-600 dark:bg-slate-900" {...register('barcode')} /></div>
-
-      {serverError && <p className="text-xs text-red-600 sm:col-span-3">{serverError}</p>}
-
-      <div className="-mx-5 -mb-5 mt-2 flex justify-end gap-2 border-t border-slate-200 bg-slate-50 px-5 py-4 sm:col-span-3 dark:border-slate-700 dark:bg-slate-900/40">
-        <Button type="button" size="sm" variant="outline" disabled={mutation.isPending} onClick={onClose}>
-          ยกเลิก
-        </Button>
-        <Button type="submit" size="sm" isLoading={isSubmitting || mutation.isPending} data-testid="asset-create-submit">
-          บันทึก
-        </Button>
-      </div>
-    </form>
   );
 }
 
@@ -380,10 +213,11 @@ export function AssetsPage() {
   const [selectedIds, setSelectedIds] = useState<string[]>([]);
   const [showBulk, setShowBulk] = useState(false);
   const [bulkResult, setBulkResult] = useState<AssetBulkResult | null>(null);
-  const table = useTableParams<'status' | 'categoryId' | 'search'>({ filters: ['status', 'categoryId', 'search'] });
+  const table = useTableParams<'status' | 'categoryId' | 'search' | 'departmentId' | 'ownerEmployeeId' | 'location' | 'warranty'>({ filters: ['status', 'categoryId', 'search', 'departmentId', 'ownerEmployeeId', 'location', 'warranty'] });
   const { page, pageSize, sort } = table;
-  const { status, categoryId, search } = table.filters;
+  const { status, categoryId, search, departmentId, ownerEmployeeId, location: locationFilter, warranty } = table.filters;
   const debouncedSearch = useDebouncedValue(search);
+  const debouncedLocation = useDebouncedValue(locationFilter);
 
   const categoriesQuery = useQuery({
     queryKey: ['admin', 'asset-categories'],
@@ -396,38 +230,30 @@ export function AssetsPage() {
   const employeeOptionsQuery = useQuery({
     queryKey: ['employee-options'],
     queryFn: () => apiFetch<EmployeeOption[]>('/api/v1/employees/options'),
-    enabled: showBulk && canTransferAsset,
+    enabled: true,
   });
-  const vendorOptionsQuery = useQuery({ queryKey: ['vendors-contracts', 'vendor-options'], queryFn: () => apiFetch<ContractVendorRef[]>('/api/v1/vendors/options') });
-  const contractOptionsQuery = useQuery({ queryKey: ['vendors-contracts', 'contract-options'], queryFn: () => apiFetch<ContractOption[]>('/api/v1/contracts/options') });
+  const departmentsQuery = useQuery({ queryKey: ['admin', 'departments'], queryFn: () => apiFetch<Department[]>('/api/v1/departments') });
+  const referencesQuery = useQuery({ queryKey: ['assets', 'reference-options'], queryFn: () => apiFetch<AssetReferenceOptions>('/api/v1/assets/reference-options'), enabled: showCreate });
 
-  // query string ตัวเดียวกันทั้งรายการบนหน้าจอและไฟล์ที่ส่งออก (ฝั่ง api มองข้าม page/pageSize
-  // ตอนส่งออก) — ถ้าประกอบแยกกัน ไฟล์จะมีของไม่ตรงกับที่ผู้ใช้เห็นโดยไม่มีใครสังเกต
-  const assetListParams = `page=${page}&pageSize=${pageSize}${sort ? `&sort=${sort.key}&order=${sort.order}` : ''}${status ? `&status=${encodeURIComponent(status)}` : ''}${categoryId ? `&categoryId=${categoryId}` : ''}${debouncedSearch ? `&search=${encodeURIComponent(debouncedSearch)}` : ''}`;
-
+  const filterParams = new URLSearchParams();
+  for (const [key, value] of Object.entries({ status, categoryId, search: debouncedSearch, departmentId, ownerEmployeeId, location: debouncedLocation, warranty })) {
+    if (value) filterParams.set(key, value);
+  }
+  const assetListParams = `page=${page}&pageSize=${pageSize}${sort ? `&sort=${encodeURIComponent(sort.key)}&order=${sort.order}` : ''}&${filterParams}`;
   const assetsQuery = useQuery({
-    queryKey: ['assets', assetListParams],
+    queryKey: ['assets', 'list', assetListParams],
     queryFn: () => apiFetch<PaginatedResult<Asset>>(`/api/v1/assets?${assetListParams}`),
   });
-
+  const summaryQuery = useQuery({ queryKey: ['assets', 'summary', filterParams.toString()], queryFn: () => apiFetch<AssetRegisterSummary>(`/api/v1/assets/summary?${filterParams}`) });
+  const optionsError = [categoriesQuery, modelsQuery, referencesQuery].find((query) => query.isError);
   const categoryById = new Map((categoriesQuery.data ?? []).map((c) => [c.id, c.name]));
   const items = assetsQuery.data?.items ?? [];
-  const kpi = {
-    total: assetsQuery.data?.pagination.totalItems ?? 0,
-    available: items.filter((a) => a.status === 'พร้อมใช้งาน').length,
-    inUse: items.filter((a) => a.status === 'ใช้งานอยู่').length,
-    maintenance: items.filter((a) => a.status === 'ซ่อมบำรุง').length,
-    retired: items.filter((a) => a.status === 'จำหน่าย/เลิกใช้').length,
-  };
-  const warrantyExpiring = items.filter((a) => a.warrantyDaysLeft !== null && a.warrantyDaysLeft >= 0 && a.warrantyDaysLeft <= 60);
-  const warrantyExpired = items.filter((a) => a.warrantyDaysLeft !== null && a.warrantyDaysLeft < 0);
-  const activeLoans = items.filter((a) => Boolean(a.loan_date));
-  const overdueLoans = activeLoans.filter((a) => a.loan_due_date && Date.parse(`${a.loan_due_date}T23:59:59`) < Date.now());
-  const lifecycleTotal = Math.max(1, kpi.available + kpi.inUse + kpi.maintenance + kpi.retired);
+  const kpi = summaryQuery.data;
+  const activeFilterCount = Object.values(table.filters).filter(Boolean).length;
 
   return (
     <div className="flex flex-col gap-4">
-      <div className="flex items-center justify-between">
+      <div className="flex flex-wrap items-center justify-between gap-3">
         <PageTitle eyebrow="ทรัพย์สินและโครงสร้างพื้นฐาน / ทะเบียนทรัพย์สิน" title="ทะเบียนทรัพย์สิน IT" description="Asset Register — ยืม/คืน/โอนย้าย/ส่งซ่อม/ตรวจนับ" />
         <div className="flex items-center gap-2">
           <RequirePermission permission="asset.update"><Button size="sm" variant="outline" onClick={() => setShowModelCatalog(true)} aria-haspopup="dialog">Model Catalog</Button></RequirePermission>
@@ -440,66 +266,37 @@ export function AssetsPage() {
         </div>
       </div>
 
-      <div className="grid grid-cols-2 gap-3 sm:grid-cols-5">
-        <StatCard icon={<Boxes className="h-5 w-5" aria-hidden="true" />} label="ทั้งหมด" value={kpi.total} tone="primary" />
-        <StatCard icon={<Boxes className="h-5 w-5" aria-hidden="true" />} label="พร้อมใช้งาน (หน้านี้)" value={kpi.available} tone="teal" />
-        <StatCard icon={<Boxes className="h-5 w-5" aria-hidden="true" />} label="ใช้งานอยู่ (หน้านี้)" value={kpi.inUse} tone="gray" />
-        <StatCard icon={<Boxes className="h-5 w-5" aria-hidden="true" />} label="ซ่อมบำรุง (หน้านี้)" value={kpi.maintenance} tone="amber" />
-        <StatCard icon={<Boxes className="h-5 w-5" aria-hidden="true" />} label="ตัดจำหน่าย (หน้านี้)" value={kpi.retired} tone="gray" />
+      <p className="text-xs text-ink-secondary">ตัวเลขสรุปตามตัวกรอง ครอบคลุมทุกหน้า</p>
+      <div className="grid grid-cols-2 gap-3 sm:grid-cols-5 [&_[data-ui=kpi-value]]:whitespace-nowrap max-sm:[&_[data-ui=stat]]:flex-col max-sm:[&_[data-ui=stat]]:items-start">
+        <StatCard icon={<Boxes className="h-5 w-5" aria-hidden="true" />} label="ทั้งหมด" value={kpi?.total ?? '—'} tone="primary" />
+        <StatCard icon={<Boxes className="h-5 w-5" aria-hidden="true" />} label="พร้อมใช้งาน" value={kpi?.available ?? '—'} tone="teal" />
+        <StatCard icon={<Boxes className="h-5 w-5" aria-hidden="true" />} label="ใช้งานอยู่" value={kpi?.inUse ?? '—'} tone="gray" />
+        <StatCard icon={<Boxes className="h-5 w-5" aria-hidden="true" />} label="ซ่อมบำรุง" value={kpi?.maintenance ?? '—'} tone="amber" />
+        <StatCard icon={<Boxes className="h-5 w-5" aria-hidden="true" />} label="ตัดจำหน่าย" value={kpi?.retired ?? '—'} tone="gray" />
       </div>
 
+      {summaryQuery.isError && <QueryError title="โหลดสรุปทรัพย์สินไม่สำเร็จ" error={summaryQuery.error} onRetry={() => void summaryQuery.refetch()} isRetrying={summaryQuery.isFetching} />}
       <div className="grid min-w-0 gap-4 xl:grid-cols-[minmax(0,1fr)_300px]">
       <Card className="min-w-0">
-        <CardHeader className="flex flex-wrap items-center justify-between gap-2">
-          <span>รายการทรัพย์สิน</span>
-          <div className="flex flex-wrap items-center gap-2 text-xs font-normal">
-            <select
-              value={categoryId}
-              onChange={(e) => {
-                table.setFilter('categoryId', e.target.value);
-              }}
-              className="rounded-full border border-slate-300 px-3 py-1 dark:border-slate-600 dark:bg-slate-900"
-            >
-              <option value="">ทุกหมวดหมู่</option>
-              {(categoriesQuery.data ?? []).map((c) => (
-                <option key={c.id} value={c.id}>
-                  {c.name}
-                </option>
-              ))}
-            </select>
-            <select
-              value={status}
-              onChange={(e) => {
-                table.setFilter('status', e.target.value);
-              }}
-              className="rounded-full border border-slate-300 px-3 py-1 dark:border-slate-600 dark:bg-slate-900"
-            >
-              <option value="">ทุกสถานะ</option>
-              {ASSET_STATUSES.map((s) => (
-                <option key={s} value={s}>
-                  {s}
-                </option>
-              ))}
-            </select>
-          </div>
-        </CardHeader>
+        <CardHeader>รายการทรัพย์สิน</CardHeader>
         <CardBody>
-          <div className="mb-3 flex flex-wrap items-center gap-2">
-            <input
-              type="search"
-              placeholder="ค้นหาชื่อ รหัสทรัพย์สิน หรือ S/N..."
-              value={search}
-              onChange={(e) => {
-                table.setFilter('search', e.target.value, { replace: true });
-              }}
-              className="w-full max-w-sm rounded-lg border border-slate-300 px-3 py-1.5 text-sm dark:border-slate-600 dark:bg-slate-900"
-            />
-            <ExportAllButton disabled={!items.length} url={`/api/v1/assets/export?${assetListParams}`} />
-          </div>
+          <FilterBar searchValue={search} onSearchChange={(value) => table.setFilter('search', value, { replace: true })}
+            searchPlaceholder="ค้นหาชื่อ รหัสทรัพย์สิน หรือ S/N..." searchLabel="ค้นหาทรัพย์สิน"
+            activeFilterCount={activeFilterCount} onClear={table.reset} resultCount={assetsQuery.data?.pagination.totalItems}
+            actions={<ExportAllButton disabled={!items.length} url={`/api/v1/assets/export?${assetListParams}`} />}
+            filters={<>
+              <select aria-label="หมวดหมู่" className={filterControlClass} value={categoryId} onChange={(event) => table.setFilter('categoryId', event.target.value)}><option value="">ทุกหมวดหมู่</option>{(categoriesQuery.data ?? []).map((item) => <option key={item.id} value={item.id}>{item.name}</option>)}</select>
+              <select aria-label="สถานะ" className={filterControlClass} value={status} onChange={(event) => table.setFilter('status', event.target.value)}><option value="">ทุกสถานะ</option>{ASSET_STATUSES.map((value) => <option key={value}>{value}</option>)}</select>
+              <select aria-label="แผนก" className={filterControlClass} value={departmentId} onChange={(event) => table.setFilter('departmentId', event.target.value)}><option value="">ทุกแผนก</option>{(departmentsQuery.data ?? []).map((item) => <option key={item.id} value={item.id}>{item.name_th}</option>)}</select>
+              <select aria-label="ผู้ถือครอง" className={filterControlClass} value={ownerEmployeeId} onChange={(event) => table.setFilter('ownerEmployeeId', event.target.value)}><option value="">ผู้ถือครองทั้งหมด</option><option value="unassigned">ยังไม่มีผู้ถือครอง</option>{(employeeOptionsQuery.data ?? []).map((item) => <option key={item.id} value={item.id}>{item.employee_code} — {item.first_name_th} {item.last_name_th}</option>)}</select>
+              <input aria-label="สถานที่" placeholder="สถานที่" className={filterControlClass} value={locationFilter} onChange={(event) => table.setFilter('location', event.target.value, { replace: true })} />
+              <select aria-label="ประกัน" className={filterControlClass} value={warranty} onChange={(event) => table.setFilter('warranty', event.target.value)}><option value="">ประกันทั้งหมด</option><option value="expiring">ประกันหมดใน 60 วัน</option><option value="expired">ประกันหมดแล้ว</option><option value="none">ไม่ระบุประกัน</option></select>
+            </>} />
+          {[categoriesQuery, departmentsQuery, employeeOptionsQuery].some((query) => query.isError) && <QueryError title="โหลดตัวเลือกตัวกรองไม่สำเร็จ" error={[categoriesQuery, departmentsQuery, employeeOptionsQuery].find((query) => query.isError)?.error} onRetry={() => { void categoriesQuery.refetch(); void departmentsQuery.refetch(); void employeeOptionsQuery.refetch(); }} />}
 
           {assetsQuery.isLoading && (
             <div className="flex justify-center py-8" role="status">
-              <Loader2 className="h-5 w-5 animate-spin text-slate-400" aria-hidden="true" />
+              <Loader2 className="h-5 w-5 animate-spin text-ink-muted" aria-hidden="true" />
             </div>
           )}
 
@@ -513,6 +310,9 @@ export function AssetsPage() {
             <div className="overflow-x-auto">
               <DataTable
                 mode="server"
+                tableId="asset-register"
+                pagination={false}
+                currentPageExport={false}
                 sort={sort}
                 onSortChange={table.setSort}
                 rowNumberStart={(page - 1) * pageSize + 1}
@@ -525,39 +325,32 @@ export function AssetsPage() {
                 selectionActions={<Button type="button" size="sm" onClick={() => setShowBulk(true)}>ดำเนินการกับที่เลือก</Button>}
                 className="w-full text-left text-sm"
               >
-                <thead className="text-xs uppercase text-slate-500 dark:text-slate-400">
+                <thead className="text-xs uppercase text-ink-secondary dark:text-ink-muted">
                   <tr>
-                    <th className="px-2 py-2" data-sort-key="asset_code">รหัส</th>
-                    <th className="px-2 py-2" data-sort-key="name">ชื่อทรัพย์สิน</th>
-                    <th className="px-2 py-2">หมวดหมู่</th>
+                    <th className="min-w-[200px] px-2 py-2" data-sort-key="name">ทรัพย์สิน</th>
                     <th className="px-2 py-2">ผู้ถือครอง</th>
                     <th className="px-2 py-2" data-sort-key="location">สถานที่</th>
-                    <th className="px-2 py-2">สถานะ</th>
-                    <th className="px-2 py-2">Lifecycle</th>
+                    <th className="min-w-[120px] px-2 py-2">สถานะ</th>
                     <th className="px-2 py-2 text-right">ดำเนินการ</th>
                   </tr>
                 </thead>
                 <tbody>
                   {items.map((a) => (
-                    <tr key={a.id} data-row-id={a.id} data-testid={`asset-row-${a.id}`} className="border-t border-slate-100 dark:border-slate-700">
-                      <td className="px-2 py-2 font-mono text-xs text-slate-500 dark:text-slate-400" data-label="รหัส">{a.asset_code}</td>
-                      <td className="px-2 py-2" data-label="ชื่อทรัพย์สิน">
+                    <tr key={a.id} data-row-id={a.id} data-testid={`asset-row-${a.id}`} className="border-t border-hairline-row dark:border-hairline">
+                      <td className="px-2 py-2" data-label="ทรัพย์สิน">
+                        <p className="font-mono text-xs text-ink-secondary">{a.asset_code}</p>
                         <Link to={`/assets/${a.id}`} state={{ listReturnTo: `${location.pathname}${location.search}` }} className="font-medium text-primary-700 hover:underline dark:text-primary-300">
                           {a.name}
                         </Link>
+                        <p className="mt-1 text-xs text-ink-muted">{a.category?.name ?? (a.category_id ? categoryById.get(a.category_id) : null) ?? 'ไม่ระบุหมวดหมู่'}{a.serial_number ? ` · S/N ${a.serial_number}` : ''}</p>
                       </td>
-                      <td className="px-2 py-2 text-slate-500 dark:text-slate-400" data-label="หมวดหมู่">
-                        {a.category?.name ?? (a.category_id ? categoryById.get(a.category_id) : null) ?? '—'}
-                      </td>
-                      <td className="px-2 py-2 text-slate-500 dark:text-slate-400" data-label="ผู้ถือครอง">
+                      <td className="px-2 py-2 text-ink-secondary dark:text-ink-muted" data-label="ผู้ถือครอง">
                         {a.owner ? `${a.owner.first_name_th} ${a.owner.last_name_th}` : '—'}
+                        {a.department && <p className="mt-1 text-xs text-ink-muted">{a.department.name_th}</p>}
                       </td>
-                      <td className="px-2 py-2 text-slate-500 dark:text-slate-400" data-label="สถานที่">{a.location ?? '—'}</td>
+                      <td className="px-2 py-2 text-ink-secondary dark:text-ink-muted" data-label="สถานที่">{a.location ?? '—'}</td>
                       <td className="px-2 py-2" data-label="สถานะ">
-                        <Badge variant={assetStatusTone[a.status]}>{a.status}</Badge>
-                      </td>
-                      <td className="px-2 py-2" data-label="Lifecycle">
-                        <Badge variant={assetLifecycleTone[a.lifecycle_status]}>{ASSET_LIFECYCLE_LABELS[a.lifecycle_status]}</Badge>
+                        <div className="space-y-1 whitespace-nowrap">{['ordered', 'received'].includes(a.lifecycle_status) ? <Badge variant={assetLifecycleTone[a.lifecycle_status]}>{ASSET_LIFECYCLE_LABELS[a.lifecycle_status]}</Badge> : <><Badge variant={assetStatusTone[a.status]}>{a.status}</Badge>{a.lifecycle_status !== 'ready' && <p className="text-xs text-ink-muted">{ASSET_LIFECYCLE_LABELS[a.lifecycle_status]}</p>}</>}</div>
                       </td>
                       <td className="px-2 py-2 text-right">
                         <RowActions recordLabel={a.asset_code} actions={[
@@ -576,19 +369,21 @@ export function AssetsPage() {
         </CardBody>
       </Card>
 
-      <aside className="flex min-w-0 flex-col gap-3" aria-label="สรุปวงจรชีวิตทรัพย์สิน">
+      <aside className="flex min-w-0 flex-col gap-3" aria-label="สรุปทรัพย์สินตามตัวกรอง">
         <Card>
-          <CardHeader className="flex items-center gap-2"><Repeat2 className="h-4 w-4 text-primary-600" /><span>วงจรชีวิตทรัพย์สิน</span></CardHeader>
+          <CardHeader className="flex items-center gap-2"><Repeat2 className="h-4 w-4 text-primary-600" /><span>สถานะตามตัวกรอง • ทุกหน้า</span></CardHeader>
           <CardBody className="space-y-3">
             {[
-              ['ใช้งานอยู่', kpi.inUse, 'bg-primary-600'],
-              ['พร้อมใช้งาน', kpi.available, 'bg-teal-600'],
-              ['ซ่อมบำรุง', kpi.maintenance, 'bg-amber-500'],
-              ['ตัดจำหน่าย', kpi.retired, 'bg-slate-300'],
+              ['ใช้งานอยู่', kpi?.inUse ?? 0, 'bg-primary-600'],
+              ['พร้อมใช้งาน', kpi?.available ?? 0, 'bg-teal-600'],
+              ['สั่งซื้อ/รอพร้อมใช้', kpi?.pending ?? 0, 'bg-sky-500'],
+              ['ซ่อมบำรุง', kpi?.maintenance ?? 0, 'bg-amber-500'],
+              ['ตัดจำหน่าย', kpi?.retired ?? 0, 'bg-slate-300'],
+              ['สูญหาย', kpi?.lost ?? 0, 'bg-red-500'],
             ].map(([label, value, color]) => (
               <div key={String(label)}>
-                <div className="mb-1 flex items-center justify-between text-xs"><span className="text-slate-600 dark:text-slate-300">{label}</span><span className="font-mono font-semibold">{value}</span></div>
-                <div className="h-1.5 overflow-hidden rounded-full bg-slate-100 dark:bg-slate-800"><div className={`h-full rounded-full ${color}`} style={{ width: `${Math.max(3, (Number(value) / lifecycleTotal) * 100)}%` }} /></div>
+                <div className="mb-1 flex items-center justify-between text-xs"><span className="text-ink-secondary dark:text-ink-muted">{label}</span><span className="font-mono font-semibold">{kpi ? value : '—'}</span></div>
+                <div className="h-1.5 overflow-hidden rounded-full bg-surface-header dark:bg-surface"><div className={`h-full rounded-full ${color}`} style={{ width: `${kpi?.total ? (Number(value) / kpi.total) * 100 : 0}%` }} /></div>
               </div>
             ))}
           </CardBody>
@@ -597,9 +392,9 @@ export function AssetsPage() {
         <Card>
           <CardHeader className="flex items-center gap-2"><ShieldCheck className="h-4 w-4 text-amber-600" /><span>ประกันและแผน PM</span></CardHeader>
           <CardBody className="space-y-3 text-sm">
-            <div className="flex items-center justify-between"><span className="text-slate-500">ประกันหมดใน 60 วัน</span><span className="font-mono font-bold text-amber-700">{warrantyExpiring.length}</span></div>
-            <div className="flex items-center justify-between"><span className="text-slate-500">ประกันหมดแล้ว</span><span className="font-mono font-bold text-red-700">{warrantyExpired.length}</span></div>
-            <div className="flex items-center justify-between"><span className="text-slate-500">กำลังซ่อม/รอ PM</span><span className="font-mono font-bold">{kpi.maintenance}</span></div>
+            <div className="flex items-center justify-between"><span className="text-ink-secondary">ประกันหมดใน 60 วัน</span><span className="font-mono font-bold text-amber-700">{kpi?.warrantyExpiring ?? '—'}</span></div>
+            <div className="flex items-center justify-between"><span className="text-ink-secondary">ประกันหมดแล้ว</span><span className="font-mono font-bold text-red-700">{kpi?.warrantyExpired ?? '—'}</span></div>
+            <div className="flex items-center justify-between"><span className="text-ink-secondary">แผน PM ที่ยังไม่เสร็จ</span><span className="font-mono font-bold">{kpi?.pendingMaintenance ?? '—'}</span></div>
             <Link to="/maintenance" className="inline-flex items-center gap-1 text-xs font-semibold text-primary-700 hover:underline dark:text-primary-300"><ClipboardCheck className="h-3.5 w-3.5" />เปิดแผนบำรุงรักษา</Link>
           </CardBody>
         </Card>
@@ -607,8 +402,8 @@ export function AssetsPage() {
         <Card>
           <CardHeader className="flex items-center gap-2"><CalendarClock className="h-4 w-4 text-primary-600" /><span>ยืม / คืน</span></CardHeader>
           <CardBody className="space-y-3 text-sm">
-            <div className="flex items-center justify-between"><span className="text-slate-500">กำลังยืม</span><span className="font-mono font-bold">{activeLoans.length}</span></div>
-            <div className="flex items-center justify-between"><span className="text-slate-500">เกินกำหนด</span><span className="font-mono font-bold text-red-700">{overdueLoans.length}</span></div>
+            <div className="flex items-center justify-between"><span className="text-ink-secondary">ยืม/ถือครองอยู่</span><span className="font-mono font-bold">{kpi?.activeLoans ?? '—'}</span></div>
+            <div className="flex items-center justify-between"><span className="text-ink-secondary">เกินกำหนด</span><span className="font-mono font-bold text-red-700">{kpi?.overdueLoans ?? '—'}</span></div>
             <Link to="/asset-borrow" className="inline-flex items-center gap-1 text-xs font-semibold text-primary-700 hover:underline dark:text-primary-300"><Repeat2 className="h-3.5 w-3.5" />จัดการยืมและรับคืน</Link>
           </CardBody>
         </Card>
@@ -638,16 +433,16 @@ export function AssetsPage() {
 
       {showCreate && (
         <Modal title="เพิ่มทรัพย์สิน" size="xl" onClose={() => setShowCreate(false)} testId="asset-create-dialog">
-          {categoriesQuery.data && vendorOptionsQuery.data && contractOptionsQuery.data && modelsQuery.data ? (
-            <CreateAssetForm
+          {optionsError ? <QueryError title="เตรียมแบบฟอร์มไม่สำเร็จ" error={optionsError.error} onRetry={() => { void categoriesQuery.refetch(); void modelsQuery.refetch(); void referencesQuery.refetch(); }} /> : categoriesQuery.data && referencesQuery.data && modelsQuery.data ? (
+            <AssetForm
               categories={categoriesQuery.data}
-              vendors={vendorOptionsQuery.data}
-              contracts={contractOptionsQuery.data}
+              vendors={referencesQuery.data.vendors}
+              contracts={referencesQuery.data.contracts}
               models={modelsQuery.data}
               onClose={() => setShowCreate(false)}
             />
           ) : (
-            <div className="flex items-center justify-center gap-2 px-5 py-12 text-sm text-slate-500" role="status">
+            <div className="flex items-center justify-center gap-2 px-5 py-12 text-sm text-ink-secondary" role="status">
               <Loader2 className="h-5 w-5 animate-spin" aria-hidden="true" />
               กำลังเตรียมแบบฟอร์ม...
             </div>

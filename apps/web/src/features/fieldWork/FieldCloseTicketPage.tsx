@@ -182,7 +182,7 @@ export function FieldCloseTicketPage() {
       {outcomes.length === 0 ? (
         <Card>
           <CardBody>
-            <p className="text-[12.5px] leading-5 text-slate-600 dark:text-slate-300">
+            <p className="text-[12.5px] leading-5 text-ink-secondary dark:text-ink-muted">
               ใบงานนี้อยู่ในสถานะ “{ticket.status}” ซึ่งบันทึกผลหน้างานต่อไม่ได้แล้ว
               {' '}เปิดหน้ารายละเอียดใบงานเพื่อดูขั้นตอนที่ทำได้
             </p>
@@ -209,7 +209,7 @@ export function FieldCloseTicketPage() {
                   onChange={(event) => setOutsourceName(event.target.value)}
                   placeholder="ชื่อผู้ให้บริการ"
                   aria-label="ชื่อผู้ให้บริการที่รับงานต่อ"
-                  className="min-h-11 w-full rounded-[8px] border border-hairline-control px-3 text-[13px] focus:border-primary-500 focus:outline-none focus:ring-1 focus:ring-primary-500 dark:border-white/[.12] dark:bg-white/[.04] dark:text-slate-100"
+                  className="min-h-11 w-full rounded-[8px] border border-hairline-control px-3 text-[13px] focus:border-primary-500 focus:outline-none focus:ring-1 focus:ring-primary-500 dark:border-white/[.12] dark:bg-white/[.04] dark:text-ink"
                 />
               </CardBody>
             </Card>
@@ -219,9 +219,9 @@ export function FieldCloseTicketPage() {
             <Card>
               <CardHeader>ข้อมูลการพัก SLA</CardHeader>
               <CardBody className="space-y-3">
-                <label className="block text-[11.5px] font-semibold text-slate-600 dark:text-slate-300">รออะไร <span className="text-danger-600">*</span><textarea value={waitingReason} onChange={(event) => setWaitingReason(event.target.value)} rows={2} maxLength={1000} className="mt-1 w-full rounded-[8px] border border-hairline-control px-3 py-2 text-[13px] dark:border-white/[.12] dark:bg-white/[.04] dark:text-slate-100" /></label>
-                <label className="block text-[11.5px] font-semibold text-slate-600 dark:text-slate-300">ผู้ติดตาม <span className="text-danger-600">*</span><select value={waitingOwnerId} onChange={(event) => setWaitingOwnerId(event.target.value)} className="mt-1 min-h-11 w-full rounded-[8px] border border-hairline-control px-3 text-[13px] dark:border-white/[.12] dark:bg-white/[.04] dark:text-slate-100"><option value="">— เลือกผู้ติดตาม —</option>{(Array.isArray(staffQuery.data) ? staffQuery.data : []).map((member) => <option key={member.id} value={member.id}>{member.full_name}</option>)}</select></label>
-                <label className="block text-[11.5px] font-semibold text-slate-600 dark:text-slate-300">วันติดตาม <span className="text-danger-600">*</span><input type="datetime-local" value={waitingFollowUpAt} onChange={(event) => setWaitingFollowUpAt(event.target.value)} className="mt-1 min-h-11 w-full rounded-[8px] border border-hairline-control px-3 text-[13px] dark:border-white/[.12] dark:bg-white/[.04] dark:text-slate-100" /></label>
+                <label className="block text-[11.5px] font-semibold text-ink-secondary dark:text-ink-muted">รออะไร <span className="text-danger-600">*</span><textarea value={waitingReason} onChange={(event) => setWaitingReason(event.target.value)} rows={2} maxLength={1000} className="mt-1 w-full rounded-[8px] border border-hairline-control px-3 py-2 text-[13px] dark:border-white/[.12] dark:bg-white/[.04] dark:text-ink" /></label>
+                <label className="block text-[11.5px] font-semibold text-ink-secondary dark:text-ink-muted">ผู้ติดตาม <span className="text-danger-600">*</span><select value={waitingOwnerId} onChange={(event) => setWaitingOwnerId(event.target.value)} className="mt-1 min-h-11 w-full rounded-[8px] border border-hairline-control px-3 text-[13px] dark:border-white/[.12] dark:bg-white/[.04] dark:text-ink"><option value="">— เลือกผู้ติดตาม —</option>{(Array.isArray(staffQuery.data) ? staffQuery.data : []).map((member) => <option key={member.id} value={member.id}>{member.full_name}</option>)}</select></label>
+                <label className="block text-[11.5px] font-semibold text-ink-secondary dark:text-ink-muted">วันติดตาม <span className="text-danger-600">*</span><input type="datetime-local" value={waitingFollowUpAt} onChange={(event) => setWaitingFollowUpAt(event.target.value)} className="mt-1 min-h-11 w-full rounded-[8px] border border-hairline-control px-3 text-[13px] dark:border-white/[.12] dark:bg-white/[.04] dark:text-ink" /></label>
               </CardBody>
             </Card>
           )}
@@ -230,7 +230,7 @@ export function FieldCloseTicketPage() {
             <CardHeader>บันทึกงาน</CardHeader>
             <CardBody className="space-y-3">
               <div>
-                <label htmlFor="field-resolution" className="mb-1 block text-[11.5px] font-semibold text-slate-600 dark:text-slate-300">
+                <label htmlFor="field-resolution" className="mb-1 block text-[11.5px] font-semibold text-ink-secondary dark:text-ink-muted">
                   สิ่งที่ทำไป {selected?.requiresResolution && <span className="text-danger-600">*</span>}
                 </label>
                 <textarea
@@ -240,34 +240,34 @@ export function FieldCloseTicketPage() {
                   rows={3}
                   maxLength={2000}
                   placeholder="เช่น เปลี่ยนสาย HDMI และทดสอบภาพจนใช้งานได้ปกติ"
-                  className="w-full rounded-[8px] border border-hairline-control px-3 py-2 text-[13px] focus:border-primary-500 focus:outline-none focus:ring-1 focus:ring-primary-500 dark:border-white/[.12] dark:bg-white/[.04] dark:text-slate-100"
+                  className="w-full rounded-[8px] border border-hairline-control px-3 py-2 text-[13px] focus:border-primary-500 focus:outline-none focus:ring-1 focus:ring-primary-500 dark:border-white/[.12] dark:bg-white/[.04] dark:text-ink"
                 />
               </div>
               <div>
-                <label htmlFor="field-root-cause" className="mb-1 block text-[11.5px] font-semibold text-slate-600 dark:text-slate-300">สาเหตุที่แท้จริง</label>
+                <label htmlFor="field-root-cause" className="mb-1 block text-[11.5px] font-semibold text-ink-secondary dark:text-ink-muted">สาเหตุที่แท้จริง</label>
                 <input
                   id="field-root-cause"
                   value={rootCause}
                   onChange={(event) => setRootCause(event.target.value)}
                   maxLength={500}
                   placeholder="เช่น สายสัญญาณเสื่อมสภาพจากการถอดเสียบบ่อย"
-                  className="min-h-11 w-full rounded-[8px] border border-hairline-control px-3 text-[13px] focus:border-primary-500 focus:outline-none focus:ring-1 focus:ring-primary-500 dark:border-white/[.12] dark:bg-white/[.04] dark:text-slate-100"
+                  className="min-h-11 w-full rounded-[8px] border border-hairline-control px-3 text-[13px] focus:border-primary-500 focus:outline-none focus:ring-1 focus:ring-primary-500 dark:border-white/[.12] dark:bg-white/[.04] dark:text-ink"
                 />
-                <p className="mt-1 text-[10.5px] text-slate-400 dark:text-slate-500">
+                <p className="mt-1 text-[10.5px] text-ink-muted dark:text-ink-secondary">
                   รายละเอียดเฉพาะหน้างานอยู่ในช่องนี้ ส่วนการจัดกลุ่มเลือกจากรหัสสาเหตุด้านล่าง
                 </p>
               </div>
 
               <div>
-                <p className="mb-1.5 text-[11.5px] font-semibold text-slate-600 dark:text-slate-300">จัดกลุ่มสาเหตุ</p>
-                {causeCodesQuery.isLoading && <p className="text-[11.5px] text-slate-400">กำลังโหลดทะเบียนสาเหตุ...</p>}
+                <p className="mb-1.5 text-[11.5px] font-semibold text-ink-secondary dark:text-ink-muted">จัดกลุ่มสาเหตุ</p>
+                {causeCodesQuery.isLoading && <p className="text-[11.5px] text-ink-muted">กำลังโหลดทะเบียนสาเหตุ...</p>}
                 {causeCodesQuery.isError && (
                   <p className="text-[11.5px] text-danger-700 dark:text-red-300" role="alert">
                     โหลดทะเบียนสาเหตุไม่สำเร็จ ยังปิดงานต่อได้ แต่งานนี้จะไม่ถูกจัดกลุ่มในรายงาน
                   </p>
                 )}
                 {causeCodesQuery.data?.length === 0 && (
-                  <p className="text-[11.5px] text-slate-400 dark:text-slate-500">
+                  <p className="text-[11.5px] text-ink-muted dark:text-ink-secondary">
                     ยังไม่มีรหัสสาเหตุสำหรับงานหมวดนี้ ผู้ดูแลเพิ่มได้ที่ Master Data
                   </p>
                 )}
@@ -286,7 +286,7 @@ export function FieldCloseTicketPage() {
                             'min-h-9 rounded-[7px] border px-3 text-[12px] font-semibold transition-colors',
                             active
                               ? 'border-primary-700 bg-primary-700 text-white'
-                              : 'border-hairline-control text-slate-600 hover:bg-primary-50 dark:border-slate-600 dark:text-slate-300 dark:hover:bg-primary-900/30',
+                              : 'border-hairline-control text-ink-secondary hover:bg-primary-50 dark:border-hairline-control dark:text-ink-muted dark:hover:bg-primary-900/30',
                           )}
                         >
                           {cause.name}
@@ -295,13 +295,13 @@ export function FieldCloseTicketPage() {
                     })}
                   </div>
                 )}
-                <p className="mt-1 text-[10.5px] text-slate-400 dark:text-slate-500">
+                <p className="mt-1 text-[10.5px] text-ink-muted dark:text-ink-secondary">
                   เลือกได้หนึ่งข้อ ใช้ตอบว่าปัญหาชนิดใดเกิดซ้ำบ่อยที่สุด กดซ้ำเพื่อยกเลิกการเลือก
                 </p>
               </div>
 
               {canManageKnowledge && (
-                <label className="flex items-start gap-2.5 rounded-[8px] border border-hairline bg-surface-muted p-3 dark:border-slate-700 dark:bg-slate-900/40">
+                <label className="flex items-start gap-2.5 rounded-[8px] border border-hairline bg-surface-muted p-3 dark:border-hairline dark:bg-surface-page/40">
                   <input
                     type="checkbox"
                     checked={createArticle}
@@ -309,10 +309,10 @@ export function FieldCloseTicketPage() {
                     className="mt-0.5 h-4 w-4 shrink-0 accent-primary-700"
                   />
                   <span className="min-w-0">
-                    <span className="block text-[12.5px] font-semibold text-ink-heading dark:text-slate-100">
+                    <span className="block text-[12.5px] font-semibold text-ink-heading dark:text-ink">
                       สร้างบทความฐานความรู้จากงานนี้
                     </span>
-                    <span className="mt-0.5 block text-[10.5px] leading-4 text-slate-500 dark:text-slate-400">
+                    <span className="mt-0.5 block text-[10.5px] leading-4 text-ink-secondary dark:text-ink-muted">
                       คัดอาการและวิธีแก้จากใบงานไปเป็น <strong>ร่าง</strong> ให้กลับไปเรียบเรียงและตัดข้อมูลภายในออกก่อนเผยแพร่
                     </span>
                   </span>
@@ -334,7 +334,7 @@ export function FieldCloseTicketPage() {
           <PhotoPanel photos={photos} setPhotos={setPhotos} />
 
           {progress.length > 0 && (
-            <ul className="rounded-[8px] border border-hairline bg-slate-50 px-3 py-2.5 text-[11.5px] text-slate-600 dark:border-white/[.08] dark:bg-white/[.03] dark:text-slate-300">
+            <ul className="rounded-[8px] border border-hairline bg-surface-header px-3 py-2.5 text-[11.5px] text-ink-secondary dark:border-white/[.08] dark:bg-white/[.03] dark:text-ink-muted">
               {progress.map((line) => <li key={line}>✓ {line}</li>)}
             </ul>
           )}
@@ -376,12 +376,12 @@ function OutcomeCard({ outcome, selected, onSelect }: { outcome: FieldOutcome; s
           : 'border-hairline hover:border-primary-300 dark:border-white/[.08]'
       }`}
     >
-      <span className={`mt-0.5 grid h-4 w-4 shrink-0 place-items-center rounded-full border-2 ${selected ? 'border-primary-600' : 'border-slate-300 dark:border-slate-600'}`}>
+      <span className={`mt-0.5 grid h-4 w-4 shrink-0 place-items-center rounded-full border-2 ${selected ? 'border-primary-600' : 'border-hairline-control dark:border-hairline-control'}`}>
         {selected && <span className="h-2 w-2 rounded-full bg-primary-600" />}
       </span>
       <span className="min-w-0">
-        <span className="block text-[13px] font-bold text-ink-heading dark:text-slate-100">{outcome.label}</span>
-        <span className="mt-0.5 block text-[11.5px] leading-4 text-slate-500 dark:text-slate-400">{outcome.description}</span>
+        <span className="block text-[13px] font-bold text-ink-heading dark:text-ink">{outcome.label}</span>
+        <span className="mt-0.5 block text-[11.5px] leading-4 text-ink-secondary dark:text-ink-muted">{outcome.description}</span>
       </span>
     </button>
   );
@@ -403,7 +403,7 @@ function PartsPanel({
       <CardHeader className="flex items-center gap-2"><Package className="h-4 w-4 text-primary-600" aria-hidden="true" />อะไหล่ที่ใช้</CardHeader>
       <CardBody className="space-y-3">
         {!canManageInventory ? (
-          <p className="text-[11.5px] leading-5 text-slate-500 dark:text-slate-400">
+          <p className="text-[11.5px] leading-5 text-ink-secondary dark:text-ink-muted">
             ต้องมีสิทธิ์จัดการคลัง (inventory.manage) จึงจะตัดสต็อกอะไหล่จากหน้านี้ได้
           </p>
         ) : (
@@ -411,8 +411,8 @@ function PartsPanel({
             {parts.map((part) => (
               <div key={part.itemId} className="flex items-center gap-2 rounded-[8px] border border-hairline px-3 py-2 dark:border-white/[.08]">
                 <span className="min-w-0 flex-1">
-                  <span className="block truncate text-[12.5px] font-semibold text-ink-heading dark:text-slate-100">{part.itemName}</span>
-                  <span className="block text-[10.5px] text-slate-400">คงเหลือ {part.stockQty} {part.unit}</span>
+                  <span className="block truncate text-[12.5px] font-semibold text-ink-heading dark:text-ink">{part.itemName}</span>
+                  <span className="block text-[10.5px] text-ink-muted">คงเหลือ {part.stockQty} {part.unit}</span>
                 </span>
                 <input
                   type="number"
@@ -424,13 +424,13 @@ function PartsPanel({
                     const qty = Number(event.target.value);
                     setParts((current) => current.map((item) => item.itemId === part.itemId ? { ...item, qty } : item));
                   }}
-                  className="min-h-10 w-16 rounded-[7px] border border-hairline-control px-2 text-center font-mono text-[13px] dark:border-white/[.12] dark:bg-white/[.04] dark:text-slate-100"
+                  className="min-h-10 w-16 rounded-[7px] border border-hairline-control px-2 text-center font-mono text-[13px] dark:border-white/[.12] dark:bg-white/[.04] dark:text-ink"
                 />
                 <button
                   type="button"
                   aria-label={`เอา ${part.itemName} ออก`}
                   onClick={() => setParts((current) => current.filter((item) => item.itemId !== part.itemId))}
-                  className="grid h-10 w-10 shrink-0 place-items-center rounded-[7px] text-slate-400 hover:bg-danger-50 hover:text-danger-700"
+                  className="grid h-10 w-10 shrink-0 place-items-center rounded-[7px] text-ink-muted hover:bg-danger-50 hover:text-danger-700"
                 >
                   <Trash2 className="h-4 w-4" aria-hidden="true" />
                 </button>
@@ -438,19 +438,19 @@ function PartsPanel({
             ))}
 
             <div>
-              <label htmlFor="field-part-search" className="mb-1 block text-[11.5px] font-semibold text-slate-600 dark:text-slate-300">ค้นหาอะไหล่จากคลัง</label>
+              <label htmlFor="field-part-search" className="mb-1 block text-[11.5px] font-semibold text-ink-secondary dark:text-ink-muted">ค้นหาอะไหล่จากคลัง</label>
               <input
                 id="field-part-search"
                 value={partSearch}
                 onChange={(event) => setPartSearch(event.target.value)}
                 placeholder="พิมพ์อย่างน้อย 2 ตัวอักษร"
-                className="min-h-11 w-full rounded-[8px] border border-hairline-control px-3 text-[13px] focus:border-primary-500 focus:outline-none focus:ring-1 focus:ring-primary-500 dark:border-white/[.12] dark:bg-white/[.04] dark:text-slate-100"
+                className="min-h-11 w-full rounded-[8px] border border-hairline-control px-3 text-[13px] focus:border-primary-500 focus:outline-none focus:ring-1 focus:ring-primary-500 dark:border-white/[.12] dark:bg-white/[.04] dark:text-ink"
               />
             </div>
 
-            {searching && <p className="text-[11.5px] text-slate-400" role="status">กำลังค้นหา...</p>}
+            {searching && <p className="text-[11.5px] text-ink-muted" role="status">กำลังค้นหา...</p>}
             {partSearch.trim().length >= 2 && !searching && results.length === 0 && (
-              <p className="text-[11.5px] text-slate-400">ไม่พบอะไหล่ที่ตรงกับคำค้นนี้ในคลัง</p>
+              <p className="text-[11.5px] text-ink-muted">ไม่พบอะไหล่ที่ตรงกับคำค้นนี้ในคลัง</p>
             )}
             <ul className="space-y-1">
               {results
@@ -463,8 +463,8 @@ function PartsPanel({
                       onClick={() => setParts((current) => [...current, { itemId: item.id, itemName: item.item_name, unit: item.unit, stockQty: item.stock_qty, qty: 1 }])}
                       className="flex w-full min-h-10 items-center justify-between gap-2 rounded-[7px] border border-hairline px-3 text-left text-[12px] hover:border-primary-300 disabled:cursor-not-allowed disabled:opacity-50 dark:border-white/[.08]"
                     >
-                      <span className="min-w-0 truncate font-semibold text-ink-heading dark:text-slate-100">{item.item_name}</span>
-                      <span className="shrink-0 font-mono text-[10.5px] text-slate-400">
+                      <span className="min-w-0 truncate font-semibold text-ink-heading dark:text-ink">{item.item_name}</span>
+                      <span className="shrink-0 font-mono text-[10.5px] text-ink-muted">
                         {item.stock_qty <= 0 ? 'ของหมด' : `เหลือ ${item.stock_qty} ${item.unit}`}
                       </span>
                     </button>
@@ -497,7 +497,7 @@ function PhotoPanel({ photos, setPhotos }: { photos: File[]; setPhotos: (updater
               </button>
             </span>
           ))}
-          <label className="grid h-[62px] w-[62px] cursor-pointer place-items-center rounded-[8px] border border-dashed border-hairline-control text-slate-400 hover:border-primary-400 dark:border-white/[.16]">
+          <label className="grid h-[62px] w-[62px] cursor-pointer place-items-center rounded-[8px] border border-dashed border-hairline-control text-ink-muted hover:border-primary-400 dark:border-white/[.16]">
             <Camera className="h-5 w-5" aria-hidden="true" />
             <span className="sr-only">เพิ่มรูปหน้างาน</span>
             <input
@@ -514,7 +514,7 @@ function PhotoPanel({ photos, setPhotos }: { photos: File[]; setPhotos: (updater
             />
           </label>
         </div>
-        <p className="text-[10.5px] text-slate-400 dark:text-slate-500">รูปจะถูกแนบเข้ากับใบงานนี้ ขนาดไฟล์ละไม่เกิน 10 MB ตามข้อกำหนดของระบบไฟล์แนบ</p>
+        <p className="text-[10.5px] text-ink-muted dark:text-ink-secondary">รูปจะถูกแนบเข้ากับใบงานนี้ ขนาดไฟล์ละไม่เกิน 10 MB ตามข้อกำหนดของระบบไฟล์แนบ</p>
       </CardBody>
     </Card>
   );

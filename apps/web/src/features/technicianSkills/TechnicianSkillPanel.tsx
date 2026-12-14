@@ -23,7 +23,7 @@ const AVAILABILITY_LABEL: Record<string, string> = {
  * ทุกช่องมาจาก API จริง ถ้ายังไม่มีใครประเมินก็แสดง "—" พร้อมบอกว่าใครเป็นผู้ประเมิน แทนการเติม
  * คะแนนสมมติให้ตารางดูเต็ม และคอลัมน์ภาระงานจะซ่อนเมื่อผู้ใช้ไม่มีสิทธิ์เห็นงานของคนนั้นจริง ๆ
  */
-export function TechnicianSkillPanel({ technicianId }: { technicianId?: string }) {
+export function TechnicianSkillPanel({ technicianId, compact = false }: { technicianId?: string; compact?: boolean }) {
   const { hasPermission } = useAuth();
   const scope = technicianId ?? 'me';
   const query = useQuery({
@@ -57,19 +57,19 @@ export function TechnicianSkillPanel({ technicianId }: { technicianId?: string }
       <Card>
         <CardHeader className="flex flex-wrap items-center justify-between gap-2">
           <span className="flex items-center gap-2"><Layers className="h-4 w-4 text-primary-600" aria-hidden="true" />Skill matrix</span>
-          <span className="text-[11px] font-normal text-slate-500 dark:text-slate-400">
+          <span className="text-[11px] font-normal text-ink-secondary dark:text-ink-muted">
             ประเมินแล้ว {profile.assessedCount}/{profile.skills.length} หมวด
             {profile.lastAssessedAt && ` · ล่าสุด ${formatThaiDate(profile.lastAssessedAt)}`}
           </span>
         </CardHeader>
         <CardBody className="space-y-3">
           {profile.skills.length === 0 ? (
-            <p className="rounded-[10px] border border-hairline bg-slate-50 px-3 py-4 text-xs leading-5 text-slate-500 dark:border-white/[.08] dark:bg-white/[.03] dark:text-slate-400">
+            <p className="rounded-[10px] border border-hairline bg-surface-header px-3 py-4 text-xs leading-5 text-ink-secondary dark:border-white/[.08] dark:bg-white/[.03] dark:text-ink-muted">
               ยังไม่มีหมวดหมู่งานที่เปิดใช้งานในระบบ ตารางทักษะจึงยังไม่มีคอลัมน์ให้ประเมิน
             </p>
           ) : (
             <>
-              <ul className="space-y-1.5">
+              <ul className={compact ? 'grid gap-2 sm:grid-cols-2 lg:grid-cols-3' : 'space-y-1.5'}>
                 {profile.skills.map((skill) => (
                   <li key={skill.categoryId} className="flex items-center gap-3 rounded-[8px] border border-hairline px-2.5 py-2 dark:border-white/[.08]">
                     <span
@@ -80,12 +80,12 @@ export function TechnicianSkillPanel({ technicianId }: { technicianId?: string }
                       <span className="sr-only">{skillLevelLabel(profile.levels, skill.level)}</span>
                     </span>
                     <span className="min-w-0 flex-1">
-                      <span className="block truncate text-[12.5px] font-semibold text-ink-heading dark:text-slate-100">{skill.skill || skill.name}</span>
-                      <span className="block truncate text-[11px] text-slate-500 dark:text-slate-400">
+                      <span className="block truncate text-[12.5px] font-semibold text-ink-heading dark:text-ink">{skill.skill || skill.name}</span>
+                      <span className="block truncate text-[11px] text-ink-secondary dark:text-ink-muted">
                         {skill.note || skillLevelLabel(profile.levels, skill.level)}
                       </span>
                       {(skill.productTechnology || skill.location || skill.certification || skill.availability) && (
-                        <span className="block truncate text-[10px] text-slate-400 dark:text-slate-500">
+                        <span className="block truncate text-[10px] text-ink-muted dark:text-ink-secondary">
                           {[skill.productTechnology, skill.location, skill.certification, skill.availability ? AVAILABILITY_LABEL[skill.availability] : null].filter(Boolean).join(' · ')}
                           {skill.certificationExpiry ? ` · หมดอายุ ${skill.certificationExpiry}` : ''}
                         </span>
@@ -121,7 +121,7 @@ export function TechnicianSkillPanel({ technicianId }: { technicianId?: string }
           <CardHeader className="flex items-center gap-2"><ClipboardList className="h-4 w-4 text-primary-600" aria-hidden="true" />งานที่ถืออยู่</CardHeader>
           <CardBody>
             {!profile.workloadAvailable ? (
-              <p className="text-[11.5px] leading-5 text-slate-500 dark:text-slate-400">
+              <p className="text-[11.5px] leading-5 text-ink-secondary dark:text-ink-muted">
                 ต้องมีสิทธิ์ดู Ticket ทั้งองค์กร (ticket.view_all) จึงจะเห็นภาระงานของเจ้าหน้าที่คนอื่นได้
               </p>
             ) : (
@@ -135,13 +135,13 @@ export function TechnicianSkillPanel({ technicianId }: { technicianId?: string }
                   <ul className="mt-3 space-y-1.5">
                     {profile.workload.byStatus.map((item) => (
                       <li key={item.label} className="flex items-center justify-between gap-3 text-[11.5px]">
-                        <span className="min-w-0 truncate text-slate-600 dark:text-slate-300">{item.label}</span>
-                        <span className="font-mono font-bold text-ink-heading dark:text-slate-100">{item.value}</span>
+                        <span className="min-w-0 truncate text-ink-secondary dark:text-ink-muted">{item.label}</span>
+                        <span className="font-mono font-bold text-ink-heading dark:text-ink">{item.value}</span>
                       </li>
                     ))}
                   </ul>
                 ) : (
-                  <p className="mt-3 text-[11.5px] text-slate-500 dark:text-slate-400">ไม่มี Ticket ที่ยังเปิดค้างอยู่</p>
+                  <p className="mt-3 text-[11.5px] text-ink-secondary dark:text-ink-muted">ไม่มี Ticket ที่ยังเปิดค้างอยู่</p>
                 )}
               </>
             )}
@@ -152,7 +152,7 @@ export function TechnicianSkillPanel({ technicianId }: { technicianId?: string }
           <CardHeader className="flex items-center gap-2"><BarChart3 className="h-4 w-4 text-primary-600" aria-hidden="true" />ผลงาน 6 เดือน</CardHeader>
           <CardBody>
             {!profile.workloadAvailable ? (
-              <p className="text-[11.5px] leading-5 text-slate-500 dark:text-slate-400">
+              <p className="text-[11.5px] leading-5 text-ink-secondary dark:text-ink-muted">
                 ต้องมีสิทธิ์ดู Ticket ทั้งองค์กร (ticket.view_all) จึงจะเห็นผลงานย้อนหลังของเจ้าหน้าที่คนอื่นได้
               </p>
             ) : (
@@ -177,10 +177,10 @@ function Metric({ icon, label, value, tone = 'default' }: { icon: React.ReactNod
     ? 'text-danger-700 dark:text-danger-100'
     : tone === 'warning'
       ? 'text-warning-700 dark:text-warning-100'
-      : 'text-ink-heading dark:text-slate-100';
+      : 'text-ink-heading dark:text-ink';
   return (
     <div className="rounded-[8px] border border-hairline px-2.5 py-2 dark:border-white/[.08]">
-      <span className="flex items-center gap-1 text-[10px] text-slate-500 dark:text-slate-400">{icon}<span className="truncate">{label}</span></span>
+      <span className="flex items-center gap-1 text-[10px] text-ink-secondary dark:text-ink-muted">{icon}<span className="truncate">{label}</span></span>
       <span className={`mt-1 block font-mono text-[17px] font-bold leading-none ${toneClass}`}>{value}</span>
     </div>
   );
@@ -196,7 +196,7 @@ function PerformanceChart({ months }: { months: TechnicianSkillProfile['performa
       <div className="flex h-24 items-end gap-2" role="img" aria-label={`งานที่ปิดต่อเดือน: ${summary}`}>
         {months.map((month) => (
           <div key={month.key} className="flex min-w-0 flex-1 flex-col items-center gap-1">
-            <span className="font-mono text-[10px] font-semibold text-slate-500 dark:text-slate-400">{month.closed}</span>
+            <span className="font-mono text-[10px] font-semibold text-ink-secondary dark:text-ink-muted">{month.closed}</span>
             <span
               className="w-full rounded-t-[4px] bg-primary-500/85 dark:bg-primary-500/70"
               style={{ height: `${Math.max(2, Math.round((month.closed / maximum) * 100))}%` }}
@@ -207,7 +207,7 @@ function PerformanceChart({ months }: { months: TechnicianSkillProfile['performa
       </div>
       <div className="mt-1.5 flex gap-2">
         {months.map((month) => (
-          <span key={month.key} className="min-w-0 flex-1 truncate text-center text-[10px] text-slate-400 dark:text-slate-500">{month.label}</span>
+          <span key={month.key} className="min-w-0 flex-1 truncate text-center text-[10px] text-ink-muted dark:text-ink-secondary">{month.label}</span>
         ))}
       </div>
     </div>

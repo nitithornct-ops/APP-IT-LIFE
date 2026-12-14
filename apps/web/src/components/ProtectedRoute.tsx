@@ -13,8 +13,8 @@ function AccessDenied() {
           <div className="grid h-14 w-14 place-items-center rounded-[13px] bg-danger-50 text-danger-700 dark:bg-red-400/10 dark:text-red-300">
             <ShieldAlert className="h-7 w-7" aria-hidden="true" />
           </div>
-          <p className="text-lg font-extrabold text-ink-heading dark:text-[#e8eef9]">ไม่มีสิทธิ์เข้าถึงส่วนนี้</p>
-          <p className="max-w-sm text-sm text-slate-500 dark:text-white/45">สิทธิ์ของบัญชีนี้ยังไม่ครอบคลุมหน้าที่เปิดอยู่ คุณสามารถกลับไปทำงานต่อหรือส่งคำขอสิทธิ์ได้ทันที</p>
+          <p className="text-lg font-extrabold text-ink-heading dark:text-ink-heading">ไม่มีสิทธิ์เข้าถึงส่วนนี้</p>
+          <p className="max-w-sm text-sm text-ink-secondary dark:text-ink-muted">สิทธิ์ของบัญชีนี้ยังไม่ครอบคลุมหน้าที่เปิดอยู่ คุณสามารถกลับไปทำงานต่อหรือส่งคำขอสิทธิ์ได้ทันที</p>
           <div className="mt-2 flex flex-wrap justify-center gap-2">
             <Link to="/my-work"><Button variant="outline">กลับศูนย์งานของฉัน</Button></Link>
             <Link to="/access-requests"><Button>ขอสิทธิ์เข้าถึง</Button></Link>
@@ -33,8 +33,8 @@ function MfaPolicyUnavailable({ onRetry }: { onRetry: () => void }) {
           <div className="grid h-14 w-14 place-items-center rounded-[13px] bg-warning-50 text-warning-700 dark:bg-amber-400/10 dark:text-amber-300">
             <ShieldAlert className="h-7 w-7" aria-hidden="true" />
           </div>
-          <p className="text-lg font-extrabold text-ink-heading dark:text-[#e8eef9]">ตรวจสอบสถานะ MFA ไม่สำเร็จ</p>
-          <p className="max-w-sm text-sm text-slate-500 dark:text-white/45">ระบบยังยืนยันไม่ได้ว่าบัญชีนี้เปิด MFA หรือไม่ กรุณาลองใหม่อีกครั้ง</p>
+          <p className="text-lg font-extrabold text-ink-heading dark:text-ink-heading">ตรวจสอบสถานะ MFA ไม่สำเร็จ</p>
+          <p className="max-w-sm text-sm text-ink-secondary dark:text-ink-muted">ระบบยังยืนยันไม่ได้ว่าบัญชีนี้เปิด MFA หรือไม่ กรุณาลองใหม่อีกครั้ง</p>
           <Button type="button" onClick={onRetry}>ลองตรวจสอบอีกครั้ง</Button>
         </CardBody>
       </Card>
@@ -63,8 +63,8 @@ export function ProtectedRoute({
 
   if (isSessionLoading || (session && isMfaLoading)) {
     return (
-      <div className="fixed inset-0 z-global-loading flex min-h-screen items-center justify-center bg-surface-page dark:bg-[#060d1c]" role="status">
-        <Loader2 className="h-6 w-6 animate-spin text-slate-400" aria-hidden="true" />
+      <div className="fixed inset-0 z-global-loading flex min-h-screen items-center justify-center bg-surface-page dark:bg-surface-page" role="status">
+        <Loader2 className="h-6 w-6 animate-spin text-ink-muted" aria-hidden="true" />
       </div>
     );
   }
@@ -84,8 +84,8 @@ export function ProtectedRoute({
   if (permission || anyPermission?.length) {
     if (isMeLoading) {
       return (
-        <div className="fixed inset-0 z-global-loading flex min-h-screen items-center justify-center bg-surface-page dark:bg-[#060d1c]" role="status">
-          <Loader2 className="h-6 w-6 animate-spin text-slate-400" aria-hidden="true" />
+        <div className="fixed inset-0 z-global-loading flex min-h-screen items-center justify-center bg-surface-page dark:bg-surface-page" role="status">
+          <Loader2 className="h-6 w-6 animate-spin text-ink-muted" aria-hidden="true" />
         </div>
       );
     }

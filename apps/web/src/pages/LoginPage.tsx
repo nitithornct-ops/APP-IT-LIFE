@@ -8,6 +8,7 @@ import { PublicBrand } from '../components/PublicBrand';
 import { TurnstileWidget, type TurnstileWidgetHandle } from '../components/TurnstileWidget';
 import { supabase } from '../lib/supabase';
 import { ApiError, apiFetch, showToast } from '../services/apiClient';
+import { lineApiFetch, prepareLineBrowserProof } from '../services/lineApiClient';
 import type { MfaPolicyResponse } from '../stores/authContext';
 
 const loginSchema = z.object({
@@ -39,6 +40,8 @@ export function LoginPage() {
   const navigate = useNavigate();
   const location = useLocation();
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
+  const [lineErrorMessage, setLineErrorMessage] = useState<string | null>(() => new URLSearchParams(location.search).get('error'));
+  const [isLineSubmitting, setIsLineSubmitting] = useState(false);
   const [captchaToken, setCaptchaToken] = useState('');
   const turnstileRef = useRef<TurnstileWidgetHandle>(null);
 
@@ -48,8 +51,41 @@ export function LoginPage() {
     formState: { errors, isSubmitting },
   } = useForm<LoginForm>({ resolver: zodResolver(loginSchema) });
 
+  async function startLineLogin() {
+    if (isLineSubmitting) return;
+    setErrorMessage(null);
+    setLineErrorMessage(null);
+    if (!captchaToken) {
+      setLineErrorMessage('กรุณายืนยันความปลอดภัยก่อนเข้าสู่ระบบ');
+      return;
+    }
+    setIsLineSubmitting(true);
+    try {
+      const status = await lineApiFetch<{ configured: boolean; message: string }>('/api/v1/line/bootstrap');
+      if (!status.configured) {
+        setLineErrorMessage(status.message || 'ระบบ LINE Login ยังไม่พร้อมใช้งาน กรุณาติดต่อส่วนงาน IT');
+        return;
+      }
+
+      const mode = new URLSearchParams(location.search).get('mode');
+      const returnMode = mode === 'status' || mode === 'kb' ? mode : 'report';
+      const browserProofHash = await prepareLineBrowserProof();
+      const { url } = await lineApiFetch<{ url: string }>('/api/v1/line/login-url', {
+        method: 'POST', body: JSON.stringify({ returnMode, turnstileToken: captchaToken, browserProofHash }),
+      });
+      sessionStorage.removeItem('line_link_intent');
+      window.location.href = url;
+    } catch (error) {
+      setLineErrorMessage(error instanceof ApiError ? error.message : 'เริ่ม LINE Login ไม่สำเร็จ กรุณาลองใหม่อีกครั้ง');
+    } finally {
+      turnstileRef.current?.reset();
+      setIsLineSubmitting(false);
+    }
+  }
+
   async function onSubmit(values: LoginForm) {
     setErrorMessage(null);
+    setLineErrorMessage(null);
     if (!captchaToken) {
       setErrorMessage('กรุณายืนยันความปลอดภัยก่อนเข้าสู่ระบบ');
       return;
@@ -111,12 +147,12 @@ export function LoginPage() {
     <main className="life-public public-auth-page flex min-h-screen items-center justify-center p-6">
       <div className="public-auth-panel w-full max-w-sm p-6">
         <PublicBrand className="mb-6" />
-        <h1 className="mb-1 font-display text-2xl font-semibold text-slate-800 dark:text-slate-100">เข้าสู่ระบบ</h1>
-        <p className="mb-6 text-sm text-slate-500 dark:text-slate-400">สำหรับเจ้าหน้าที่ LIFE IT Smart Service Center</p>
+        <h1 className="mb-1 font-display text-2xl font-semibold text-ink dark:text-ink">เข้าสู่ระบบ</h1>
+        <p className="mb-6 text-sm text-ink-secondary dark:text-ink-muted">LIFE IT Smart Service Center</p>
 
         <form onSubmit={handleSubmit(onSubmit)} className="flex flex-col gap-4" noValidate>
           <div>
-            <label htmlFor="identifier" className="mb-1 block text-sm font-medium text-slate-700 dark:text-slate-300">
+            <label htmlFor="identifier" className="mb-1 block text-sm font-medium text-ink dark:text-ink-muted">
               อีเมล หรือ ชื่อผู้ใช้
             </label>
             <input
@@ -124,28 +160,32 @@ export function LoginPage() {
               // ไม่ใช้ type="email" แล้ว เพราะช่องนี้รับชื่อผู้ใช้ที่ไม่มี @ ได้ด้วย
               type="text"
               autoComplete="username"
+              aria-invalid={Boolean(errors.identifier)}
+              aria-describedby={errors.identifier ? 'identifier-error' : undefined}
               className="public-field w-full px-3 py-2 text-sm"
               {...register('identifier')}
             />
-            {errors.identifier && <p className="mt-1 text-xs text-red-600">{errors.identifier.message}</p>}
+            {errors.identifier && <p id="identifier-error" className="mt-1 text-xs text-[var(--color-danger)]">{errors.identifier.message}</p>}
           </div>
 
           <div>
-            <label htmlFor="password" className="mb-1 block text-sm font-medium text-slate-700 dark:text-slate-300">
+            <label htmlFor="password" className="mb-1 block text-sm font-medium text-ink dark:text-ink-muted">
               รหัสผ่าน
             </label>
             <input
               id="password"
               type="password"
               autoComplete="current-password"
+              aria-invalid={Boolean(errors.password)}
+              aria-describedby={errors.password ? 'password-error' : undefined}
               className="public-field w-full px-3 py-2 text-sm"
               {...register('password')}
             />
-            {errors.password && <p className="mt-1 text-xs text-red-600">{errors.password.message}</p>}
+            {errors.password && <p id="password-error" className="mt-1 text-xs text-[var(--color-danger)]">{errors.password.message}</p>}
           </div>
 
           {errorMessage && (
-            <div className="public-notice flex items-center gap-2 px-3 py-2 text-sm text-red-700 dark:text-red-300">
+            <div role="alert" className="public-notice flex items-center gap-2 px-3 py-2 text-sm">
               <AlertTriangle className="h-4 w-4 shrink-0" aria-hidden="true" />
               <span>{errorMessage}</span>
             </div>
@@ -153,7 +193,7 @@ export function LoginPage() {
 
           <button
             type="submit"
-            disabled={isSubmitting || !captchaToken}
+            disabled={isSubmitting || isLineSubmitting || !captchaToken}
             className="public-primary-button flex items-center justify-center gap-2 px-4 py-2 text-sm font-medium text-white disabled:opacity-60"
           >
             {isSubmitting && <Loader2 className="h-4 w-4 animate-spin" aria-hidden="true" />}
@@ -164,7 +204,32 @@ export function LoginPage() {
             ลืมรหัสผ่าน?
           </Link>
         </form>
+
         <TurnstileWidget ref={turnstileRef} action="login" onTokenChange={setCaptchaToken} display="interaction-dialog" />
+
+        <div className="my-5 flex items-center gap-3 text-xs text-ink-secondary" aria-hidden="true">
+          <span className="h-px flex-1 bg-hairline" />
+          <span>หรือ</span>
+          <span className="h-px flex-1 bg-hairline" />
+        </div>
+
+        {lineErrorMessage && (
+          <div role="alert" className="public-notice mb-3 flex items-center gap-2 px-3 py-2 text-sm">
+            <AlertTriangle className="h-4 w-4 shrink-0" aria-hidden="true" />
+            <span>{lineErrorMessage}</span>
+          </div>
+        )}
+
+        <button
+          type="button"
+          onClick={() => void startLineLogin()}
+          disabled={isLineSubmitting || isSubmitting || !captchaToken}
+          className="public-line-button flex w-full items-center justify-center gap-2 px-4 py-2.5 text-sm font-semibold disabled:opacity-60"
+        >
+          {isLineSubmitting && <Loader2 className="h-4 w-4 animate-spin" aria-hidden="true" />}
+          เข้าสู่ระบบด้วย LINE
+        </button>
+        <p className="mt-2 text-center text-xs text-ink-secondary">สำหรับแจ้งซ่อมและติดตามงาน IT</p>
       </div>
     </main>
   );

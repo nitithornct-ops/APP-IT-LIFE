@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import {
-  completeLineLoginCallback, createLineLoginUrl, getLineLoginConfigStatus, hashSessionToken,
+  completeLineLoginCallback, createLineLoginUrl, getLineLoginConfigStatus, hashSessionToken, verifyLineBrowserProof,
   normalizeReturnMode, randomToken, sessionHours,
 } from '../src/lib/lineAuth';
 import { lineAdminUpdateLinkSchema, lineProfileSchema, lineSubmitTicketSchema, lineTicketMessageSchema } from '../src/validators/line';
@@ -78,14 +78,16 @@ describe('normalizeReturnMode / sessionHours', () => {
   });
 });
 
+const browserProofHash = 'd'.repeat(64);
+
 describe('createLineLoginUrl', () => {
   it('throws with the config-status message when LINE Login is not configured', async () => {
-    await expect(createLineLoginUrl({ ...configuredEnv, LINE_LOGIN_ENABLED: undefined }, 'report', randomToken()))
+    await expect(createLineLoginUrl({ ...configuredEnv, LINE_LOGIN_ENABLED: undefined }, 'report', randomToken(), browserProofHash))
       .rejects.toThrow('LINE Login ยังไม่เปิดใช้งาน');
   });
 
   it('builds an authorize URL with PKCE S256, the configured client_id, and openid+profile scope', async () => {
-    const url = new URL(await createLineLoginUrl(configuredEnv, 'status', randomToken()));
+    const url = new URL(await createLineLoginUrl(configuredEnv, 'status', randomToken(), browserProofHash));
     expect(url.origin + url.pathname).toBe('https://access.line.me/oauth2/v2.1/authorize');
     expect(url.searchParams.get('response_type')).toBe('code');
     expect(url.searchParams.get('client_id')).toBe(configuredEnv.LINE_LOGIN_CHANNEL_ID);
@@ -199,7 +201,7 @@ describe('completeLineLoginCallback', () => {
 
   it('completes the flow end to end: builds a login URL, then resolves the callback with matching nonce', async () => {
     const browserBinding = randomToken();
-    const url = new URL(await createLineLoginUrl(configuredEnv, 'kb', browserBinding));
+    const url = new URL(await createLineLoginUrl(configuredEnv, 'kb', browserBinding, browserProofHash));
     const state = url.searchParams.get('state')!;
     mockLineApis(url.searchParams.get('nonce')!, { sub: `U${'b'.repeat(32)}` });
 
@@ -208,6 +210,7 @@ describe('completeLineLoginCallback', () => {
     expect(result.displayName).toBe('ทดสอบ ผู้ใช้');
     expect(result.friendStatus).toBe('Friend');
     expect(result.returnMode).toBe('kb');
+    expect(result.clientBindingHash).toBe(browserProofHash);
     // the access token must be revoked, not persisted anywhere
     const fetchMock = global.fetch as ReturnType<typeof vi.fn>;
     expect(fetchMock.mock.calls.some(([req]) => String(req).includes('/oauth2/v2.1/revoke'))).toBe(true);
@@ -215,24 +218,35 @@ describe('completeLineLoginCallback', () => {
 
   it('rejects when the verified ID token aud does not match the configured channel (token issued for a different channel)', async () => {
     const browserBinding = randomToken();
-    const url = new URL(await createLineLoginUrl(configuredEnv, 'report', browserBinding));
+    const url = new URL(await createLineLoginUrl(configuredEnv, 'report', browserBinding, browserProofHash));
     const state = url.searchParams.get('state')!;
     mockLineApis(url.searchParams.get('nonce')!, { aud: '999999999' });
     await expect(completeLineLoginCallback(configuredEnv, { code: 'auth-code', state }, browserBinding)).rejects.toThrow('ไม่ได้ออกให้ Channel นี้');
   });
 
   it('rejects a callback without the HttpOnly browser binding before calling LINE', async () => {
-    const url = new URL(await createLineLoginUrl(configuredEnv, 'report', randomToken()));
+    const url = new URL(await createLineLoginUrl(configuredEnv, 'report', randomToken(), browserProofHash));
     await expect(completeLineLoginCallback(configuredEnv, { code: 'auth-code', state: url.searchParams.get('state')! }, undefined))
       .rejects.toThrow('ไม่ได้เริ่มจาก browser นี้');
     expect(global.fetch).not.toHaveBeenCalled();
   });
 
   it('rejects a callback carrying a binding from a different browser', async () => {
-    const url = new URL(await createLineLoginUrl(configuredEnv, 'report', randomToken()));
+    const url = new URL(await createLineLoginUrl(configuredEnv, 'report', randomToken(), browserProofHash));
     await expect(completeLineLoginCallback(configuredEnv, { code: 'auth-code', state: url.searchParams.get('state')! }, randomToken()))
       .rejects.toThrow('ไม่ได้เริ่มจาก browser นี้');
     expect(global.fetch).not.toHaveBeenCalled();
+  });
+});
+
+describe('LINE browser proof', () => {
+  it('accepts only the verifier from the browser that initiated login', async () => {
+    const proof = 'a'.repeat(64);
+    const bytes = new Uint8Array(await crypto.subtle.digest('SHA-256', new TextEncoder().encode(proof)));
+    const hash = Array.from(bytes, (byte) => byte.toString(16).padStart(2, '0')).join('');
+    const stored = await hashSessionToken(configuredEnv.LINE_SESSION_SECRET!, `line-browser:${hash}`);
+    expect(await verifyLineBrowserProof(configuredEnv.LINE_SESSION_SECRET!, proof, stored)).toBe(true);
+    expect(await verifyLineBrowserProof(configuredEnv.LINE_SESSION_SECRET!, 'b'.repeat(64), stored)).toBe(false);
   });
 });
 

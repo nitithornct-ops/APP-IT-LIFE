@@ -5,6 +5,7 @@ import {
   extractEntryAssets,
   formatBytes,
   isLazyJsBudgetCandidate,
+  isRawAssetBudgetCandidate,
 } from './check-build-budgets.mjs';
 
 describe('build budgets', () => {
@@ -40,5 +41,11 @@ describe('build budgets', () => {
     assert.equal(isLazyJsBudgetCandidate('ReportPage-123.js', 'index-123.js'), true);
     assert.equal(isLazyJsBudgetCandidate('index-123.js', 'index-123.js'), false);
     assert.equal(isLazyJsBudgetCandidate('pdf.worker.min-123.mjs', 'index-123.js'), false);
+    assert.equal(isLazyJsBudgetCandidate('clawpdf-worker-123.js', 'index-123.js'), false);
+    assert.equal(isRawAssetBudgetCandidate('clawpdf-worker-123.js'), true);
+    assert.equal(isRawAssetBudgetCandidate('pdfium-123.wasm'), true);
+    assert.equal(isRawAssetBudgetCandidate('ReportPage-123.js'), false);
+    assert.equal(isLazyJsBudgetCandidate('pdf-designer-123.js', 'index-123.js'), false);
+    assert.equal(isLazyJsBudgetCandidate('unknown-large-library-123.js', 'index-123.js'), true);
   });
 });

@@ -2,9 +2,9 @@ import { zValidator } from '@hono/zod-validator';
 import type { Context, MiddlewareHandler } from 'hono';
 import { Hono } from 'hono';
 import { deleteCookie, getCookie, setCookie } from 'hono/cookie';
-import { calculateTicketOverallRating } from '@itlife/shared';
+import { calculateTicketOverallRating, lineUsernameBase } from '@itlife/shared';
 import {
-  completeLineLoginCallback, createLineLoginUrl, getLineLoginConfigStatus, hashSessionToken, randomToken, sessionHours,
+  completeLineLoginCallback, createLineLoginUrl, getLineLoginConfigStatus, hashSessionToken, randomToken, sessionHours, verifyLineBrowserProof,
 } from '../lib/lineAuth';
 import { decideSelfLink } from '../services/lineLinkService';
 import {
@@ -12,15 +12,17 @@ import {
 } from '../services/lineNotificationPreferences';
 import { appUrl, buildTicketFlexMessage, formatThaiDateTime, notifyTicketTeam, sendLinePush } from '../lib/lineMessaging';
 import { ticketConsentEvidence } from '../lib/privacyNotice';
-import { createAdminClient, embeddedName } from '../lib/supabase';
+import { createAdminClient, createPublicAuthClient, embeddedName } from '../lib/supabase';
 import { requireAuth } from '../middleware/auth';
 import { requirePermission } from '../middleware/permission';
 import { clientIp, edgeRateLimit, rateLimit } from '../middleware/rateLimit';
 import { writeAuditLog } from '../services/auditService';
+import { consumeLoginChallenge, issueLoginChallenge } from '../services/loginChallengeService';
 import { sendNotification } from '../services/notificationService';
 import { createSignedUrl, deleteFile, uploadPublicTicketFile } from '../services/storageService';
 import { addTicketBusinessHours, parseTicketBusinessCalendar } from '../services/ticketSlaService';
 import { TICKET_SIGNATURE_BUCKET, uploadRequesterSignature } from '../services/ticketSignatureService';
+import { verifyTurnstile } from '../services/turnstileService';
 import type { AppEnv, LineUserProfile } from '../types';
 import { dbFailJson } from '../utils/dbError';
 import { verifyFileSignature } from '../utils/fileSignature';
@@ -30,14 +32,15 @@ import { MAX_FILE_SIZE_BYTES } from '../validators/files';
 import { ratingsMatchCriteria } from './tickets';
 import {
   lineAdminListQuerySchema, lineAdminUpdateLinkSchema, lineAdminUpdateStatusSchema,
-  lineLoginUrlQuerySchema, lineProfileSchema, lineSubmitTicketSchema, lineTicketFeedbackSchema,
+  lineLoginRequestSchema, lineLoginStartQuerySchema, lineProfileSchema, lineRegistrationSchema, lineSubmitTicketSchema, lineTicketFeedbackSchema,
   lineLinkConsentSchema, lineNotificationPreferencesSchema, lineTicketMessageSchema, lineTicketReopenSchema,
 } from '../validators/line';
 
 /**
  * Public LINE ticket portal — port of legacy-gas/LineAuth.gs + the LINE-facing parts of
- * Module_Ticket.gs. Public LINE users have no Supabase JWT, so their queries run on the
- * service-role client with authorization enforced by requireLineSession/requireUsableLineSession.
+ * Module_Ticket.gs. Portal/onboarding requests use the separate LINE session and
+ * service-role queries with authorization enforced by the LINE middleware.
+ * Explicitly enrolled identities can exchange that proof for a normal application session.
  * The admin account-management routes at the bottom use normal Supabase auth and permissions.
  */
 export const lineRoute = new Hono<AppEnv>();
@@ -63,6 +66,8 @@ interface LineLinkedAccountRow {
   linked_at: string | null;
   last_used_at: string | null;
   unlinked_at?: string | null;
+  linked_user_id?: string | null;
+  line_sso_user_id?: string | null;
 }
 
 /** สิ่งที่เจ้าของบัญชีควรเห็นเกี่ยวกับการเชื่อมของตัวเอง ไม่รวม line_user_id ที่เป็นรหัสภายใน */
@@ -76,6 +81,7 @@ function selfLinkAccount(row: LineLinkedAccountRow) {
     friendStatus: row.friend_status ?? 'Unknown',
     linkedAt: row.linked_at ?? null,
     lastUsedAt: row.last_used_at ?? null,
+    loginEnabled: Boolean(row.linked_user_id && row.line_sso_user_id === row.linked_user_id),
   };
 }
 
@@ -119,6 +125,7 @@ function serializeLineAdminRow(row: Record<string, unknown>, revealFullLineUserI
 interface LineSessionContext {
   token: string;
   user: LineUserRecord;
+  browserBindingHash: string | null;
 }
 
 async function loadLineSession(c: Context<AppEnv>): Promise<LineSessionContext | null> {
@@ -128,7 +135,7 @@ async function loadLineSession(c: Context<AppEnv>): Promise<LineSessionContext |
   const admin = createAdminClient(c.env);
   const { data: session } = await admin
     .from('line_sessions')
-    .select('id, expires_at, revoked_at, last_seen_at, line_user_id, line_users(*)')
+    .select('id, expires_at, revoked_at, last_seen_at, line_user_id, browser_binding_hash, line_users(*)')
     .eq('session_hash', hash)
     .maybeSingle();
   if (!session || session.revoked_at || new Date(session.expires_at).getTime() <= Date.now()) return null;
@@ -146,7 +153,7 @@ async function loadLineSession(c: Context<AppEnv>): Promise<LineSessionContext |
     await admin.from('line_users').update({ last_used_at: now }).eq('id', lineUser.id);
     lineUser.last_used_at = now;
   }
-  return { token, user: lineUser };
+  return { token, user: lineUser, browserBindingHash: session.browser_binding_hash ?? null };
 }
 
 /** Any known LINE identity with a valid session. */
@@ -168,6 +175,17 @@ const requireUsableLineSession: MiddlewareHandler<AppEnv> = async (c, next) => {
   await next();
 };
 
+/** System-account operations also require the verifier held by the initiating browser tab. */
+const requireLineBrowserSession: MiddlewareHandler<AppEnv> = async (c, next) => {
+  const session = c.get('lineSession');
+  const proof = c.req.header('x-line-browser-proof') ?? '';
+  if (!session?.browserBindingHash || !c.env.LINE_SESSION_SECRET
+    || !(await verifyLineBrowserProof(c.env.LINE_SESSION_SECRET, proof, session.browserBindingHash))) {
+    return c.json(fail(c.get('requestId'), 'LINE_BROWSER_PROOF_REQUIRED', 'กรุณาเริ่มเข้าสู่ระบบ LINE ใหม่จากหน้านี้'), 401);
+  }
+  await next();
+};
+
 function clientProfile(user: LineUserRecord) {
   return {
     displayName: user.display_name ?? '',
@@ -180,6 +198,7 @@ function clientProfile(user: LineUserRecord) {
     // ช่องนี้คือตัวชี้ขาดว่าจะได้รับการแจ้งเตือนของงานในระบบ ไม่ใช่แค่ใบที่แจ้งผ่าน LINE เอง
     linkedToSystemAccount: Boolean(user.linked_user_id),
     employeeCode: user.employee_code ?? null,
+    systemUserId: user.line_sso_user_id && user.line_sso_user_id === user.linked_user_id ? user.line_sso_user_id : null,
   };
 }
 
@@ -210,20 +229,38 @@ lineRoute.get('/ticket-categories', async (c) => {
   return c.json(ok(reqId, data ?? []));
 });
 
-lineRoute.get(
+lineRoute.post(
   '/login-url',
   edgeRateLimit({ keyFn: (c) => `line_login_url:${clientIp(c)}` }),
   rateLimit({ windowMs: 60_000, max: 20, keyFn: (c) => `line_login_url:${clientIp(c)}` }),
-  zValidator('query', lineLoginUrlQuerySchema, zodValidationHook),
+  zValidator('json', lineLoginRequestSchema, zodValidationHook),
   async (c) => {
     const reqId = c.get('requestId');
+    const { turnstileToken, browserProofHash, returnMode = 'report' } = c.req.valid('json');
+    const status = getLineLoginConfigStatus(c.env);
+    if (!status.configured) return c.json(fail(reqId, 'LINE_LOGIN_NOT_CONFIGURED', status.message), 503);
+    let expectedHostname = c.env.TURNSTILE_EXPECTED_HOSTNAME?.trim() ?? '';
+    if (!expectedHostname && c.env.PUBLIC_APP_URL) {
+      try { expectedHostname = new URL(c.env.PUBLIC_APP_URL).hostname; } catch { /* invalid configuration fails closed */ }
+    }
+    if (!c.env.TURNSTILE_SECRET_KEY?.trim() || !expectedHostname) {
+      return c.json(fail(reqId, 'LINE_LOGIN_UNAVAILABLE', 'ระบบยืนยันความปลอดภัยยังไม่พร้อมใช้งาน กรุณาติดต่อส่วนงาน IT'), 503);
+    }
+    if (!(await verifyTurnstile({ ...c.env, TURNSTILE_EXPECTED_HOSTNAME: expectedHostname }, turnstileToken, 'login', clientIp(c)))) {
+      return c.json(fail(reqId, 'LINE_LOGIN_CAPTCHA_FAILED', 'ยืนยันความปลอดภัยไม่สำเร็จ กรุณาลองใหม่อีกครั้ง'), 400);
+    }
     try {
+      const challenge = await issueLoginChallenge(createAdminClient(c.env), {
+        flow: 'line', identifier: `${returnMode}:${browserProofHash}`, ip: clientIp(c), userAgent: c.req.header('user-agent') ?? '',
+      });
       const url = new URL('/api/v1/line/login-start', c.req.url);
-      url.searchParams.set('returnMode', c.req.valid('query').returnMode ?? 'report');
+      url.searchParams.set('returnMode', returnMode);
+      url.searchParams.set('challenge', challenge);
+      url.searchParams.set('browser', browserProofHash);
       c.header('Cache-Control', 'no-store');
       return c.json(ok(reqId, { url: url.toString() }));
     } catch (error) {
-      return dbFailJson(c, 'LINE_LOGIN_NOT_CONFIGURED', error instanceof Error ? error : { message: String(error) }, 'LINE Login ยังใช้งานไม่ได้');
+      return dbFailJson(c, 'LINE_LOGIN_CHALLENGE_FAILED', error instanceof Error ? error : { message: String(error) }, 'เตรียม LINE Login ไม่สำเร็จ กรุณาลองใหม่อีกครั้ง');
     }
   },
 );
@@ -233,11 +270,16 @@ lineRoute.get(
   '/login-start',
   edgeRateLimit({ keyFn: (c) => `line_login_start:${clientIp(c)}` }),
   rateLimit({ windowMs: 60_000, max: 20, keyFn: (c) => `line_login_start:${clientIp(c)}` }),
-  zValidator('query', lineLoginUrlQuerySchema, zodValidationHook),
+  zValidator('query', lineLoginStartQuerySchema, zodValidationHook),
   async (c) => {
+    const { challenge, browser, returnMode = 'report' } = c.req.valid('query');
+    const valid = await consumeLoginChallenge(createAdminClient(c.env), {
+      token: challenge, flow: 'line', identifier: `${returnMode}:${browser}`, ip: clientIp(c), userAgent: c.req.header('user-agent') ?? '',
+    });
+    if (!valid) return c.json(fail(c.get('requestId'), 'LINE_LOGIN_CHALLENGE_INVALID', 'คำขอเข้าสู่ระบบหมดอายุ กรุณาลองใหม่อีกครั้ง'), 401);
     try {
       const browserBinding = randomToken();
-      const url = await createLineLoginUrl(c.env, c.req.valid('query').returnMode, browserBinding);
+      const url = await createLineLoginUrl(c.env, returnMode, browserBinding, browser);
       setCookie(c, LINE_OAUTH_BINDING_COOKIE, browserBinding, {
         httpOnly: true,
         secure: true,
@@ -246,6 +288,7 @@ lineRoute.get(
         maxAge: LINE_OAUTH_BINDING_MAX_AGE,
       });
       c.header('Cache-Control', 'no-store');
+      c.header('Referrer-Policy', 'no-referrer');
       return c.redirect(url, 302);
     } catch (error) {
       return dbFailJson(c, 'LINE_LOGIN_NOT_CONFIGURED', error instanceof Error ? error : { message: String(error) }, 'LINE Login ยังใช้งานไม่ได้');
@@ -265,38 +308,38 @@ lineRoute.get('/callback', async (c) => {
     const admin = createAdminClient(c.env);
     const now = new Date().toISOString();
 
-    const { data: existing } = await admin.from('line_users').select('*').ilike('line_user_id', result.lineUserId).maybeSingle();
-    const linkStatus = existing?.link_status === 'Suspended' ? 'Suspended' : 'Active';
-
+    const { data: existing, error: lookupError } = await admin.from('line_users').select('id').ilike('line_user_id', result.lineUserId).maybeSingle();
+    if (lookupError) throw new Error('ตรวจสอบบัญชี LINE ไม่สำเร็จ');
+    // Only provider-owned fields are refreshed. A concurrent registration or
+    // administrator update must never have its account link/status overwritten.
     const providerFields = {
-      line_user_id: existing?.line_user_id ?? result.lineUserId,
       display_name: result.displayName,
       picture_url: result.pictureUrl,
-      // Provider login refreshes LINE-owned metadata only. Keep the administrator's
-      // profile connection intact so a later login cannot silently change recipients.
-      employee_code: existing?.employee_code ?? null,
-      linked_user_id: existing?.linked_user_id ?? null,
-      // Keep the LINE display name only as provider metadata. The requester supplies
-      // their real name in the profile-completion step after login.
-      full_name: existing?.full_name ?? null,
-      department: existing?.department ?? null,
-      link_status: linkStatus,
       friend_status: result.friendStatus,
       last_login_at: now,
     };
-    const { data: user, error } = existing
+    let { data: user, error } = existing
       ? await admin.from('line_users').update(providerFields).eq('id', existing.id).select('id').single()
-      : await admin.from('line_users').insert(providerFields).select('id').single();
-    if (error || !user) throw new Error(error?.message ?? 'บันทึกบัญชี LINE ไม่สำเร็จ');
+      : await admin.from('line_users').insert({ ...providerFields, line_user_id: result.lineUserId, link_status: 'Active' }).select('id').single();
+    if (error?.code === '23505' && !existing) {
+      // Two first-time OAuth callbacks may arrive together. Reuse the row that won.
+      const current = await admin.from('line_users').select('id').ilike('line_user_id', result.lineUserId).maybeSingle();
+      if (!current.error && current.data) {
+        ({ data: user, error } = await admin.from('line_users').update(providerFields).eq('id', current.data.id).select('id').single());
+      }
+    }
+    if (error || !user) throw new Error('บันทึกบัญชี LINE ไม่สำเร็จ');
 
     const token = randomToken();
     // completeLineLoginCallback above already validated LINE config (throws otherwise), so the secret is set here.
     const hash = await hashSessionToken(c.env.LINE_SESSION_SECRET!, token);
-    await admin.from('line_sessions').insert({
+    const { error: sessionError } = await admin.from('line_sessions').insert({
       session_hash: hash,
       line_user_id: user.id,
+      browser_binding_hash: await hashSessionToken(c.env.LINE_SESSION_SECRET!, `line-browser:${result.clientBindingHash}`),
       expires_at: new Date(Date.now() + sessionHours(c.env) * 3600_000).toISOString(),
     });
+    if (sessionError) throw new Error('สร้างเซสชัน LINE ไม่สำเร็จ');
 
     await writeAuditLog(c.env, {
       actorEmail: `LINE:${maskLineUserId(result.lineUserId)}`, action: 'LINE_LOGIN', module: 'ticket',
@@ -324,6 +367,139 @@ lineRoute.post('/logout', requireLineSession, async (c) => {
   await admin.from('line_sessions').update({ revoked_at: new Date().toISOString() }).eq('session_hash', hash);
   return c.json(ok(reqId, { loggedOut: true }));
 });
+
+/** Provision only an unclaimed LINE identity. The database trigger commits account,
+ * basic role and LINE link together, or Auth creates none of them. */
+lineRoute.post(
+  '/register', requireUsableLineSession, requireLineBrowserSession,
+  rateLimit({ windowMs: 3600_000, max: 15, keyFn: (c) => `line_register:${c.get('lineSession')!.user.id}` }),
+  zValidator('json', lineRegistrationSchema, zodValidationHook),
+  async (c) => {
+    const reqId = c.get('requestId');
+    const { user } = c.get('lineSession')!;
+    if (user.unlinked_reason === 'profile_inactive' || user.unlinked_reason === 'employee_terminated') {
+      return c.json(fail(reqId, 'LINE_REGISTRATION_NOT_ALLOWED', 'บัญชีนี้ถูกระงับ กรุณาติดต่อส่วนงาน IT'), 403);
+    }
+    const body = c.req.valid('json');
+    const admin = createAdminClient(c.env);
+    const parameters = {
+      line_user_id_input: user.id,
+      base_username_input: lineUsernameBase(body.firstNameEn, body.lastNameEn),
+      full_name_input: body.fullName,
+      first_name_en_input: body.firstNameEn,
+      last_name_en_input: body.lastNameEn,
+      department_input: body.department,
+      claimed_employee_code_input: body.employeeCode,
+      phone_input: body.phone,
+      consent_ip_input: clientIp(c),
+      consent_user_agent_input: (c.req.header('user-agent') ?? '').slice(0, 500),
+    };
+
+    for (let attempt = 0; attempt < 10; attempt += 1) {
+      const { data, error } = await admin.rpc('prepare_line_account_registration', { ...parameters, retry_username_input: attempt > 0 });
+      if (error) {
+        if (error.message?.includes('LINE_ACCOUNT_ALREADY_LINKED')) {
+          return c.json(fail(reqId, 'LINE_ACCOUNT_ALREADY_LINKED', 'LINE นี้เชื่อมกับบัญชีระบบอยู่แล้ว กรุณาเข้าสู่ระบบด้วยบัญชีเดิมหรือติดต่อส่วนงาน IT'), 409);
+        }
+        return dbFailJson(c, 'LINE_REGISTRATION_PREPARE_FAILED', error, 'เตรียมบัญชีผู้ใช้ไม่สำเร็จ กรุณาลองใหม่อีกครั้ง');
+      }
+      const reservation = data as { status?: string; id?: string; userId?: string | null; username?: string } | null;
+      if (!reservation?.username) return c.json(fail(reqId, 'LINE_REGISTRATION_FAILED', 'สร้างบัญชีผู้ใช้ไม่สำเร็จ'), 503);
+      if (reservation.status === 'completed') {
+        if (!reservation.userId || reservation.userId !== user.linked_user_id || reservation.userId !== user.line_sso_user_id) {
+          return c.json(fail(reqId, 'LINE_REGISTRATION_NOT_ALLOWED', 'บัญชีนี้ไม่สามารถสมัครซ้ำได้ กรุณาติดต่อส่วนงาน IT'), 403);
+        }
+        return c.json(ok(reqId, { username: reservation.username }));
+      }
+      if (!reservation.id) return c.json(fail(reqId, 'LINE_REGISTRATION_FAILED', 'สร้างบัญชีผู้ใช้ไม่สำเร็จ'), 503);
+
+      const { data: created, error: createError } = await admin.auth.admin.createUser({
+        email: `${reservation.username}@no-email.invalid`,
+        password: body.password,
+        email_confirm: true,
+        user_metadata: { username: reservation.username, full_name: body.fullName, line_registration_id: reservation.id },
+      });
+      if (!createError && created.user) {
+        await writeAuditLog(c.env, {
+          actorId: created.user.id, actorEmail: `LINE:${maskLineUserId(user.line_user_id)}`,
+          action: 'LINE_REGISTER_USER', module: 'user', targetTable: 'profiles', targetId: created.user.id,
+          detail: { username: reservation.username, role: 'user', consentVersion: 'line-system-login-v1' }, requestId: reqId,
+        });
+        c.header('Cache-Control', 'no-store');
+        return c.json(ok(reqId, { username: reservation.username }), 201);
+      }
+
+      // The request may have committed despite a timeout, or another request may
+      // have completed it. Otherwise retry only when this username really collided.
+      const [{ data: current }, { data: occupied }] = await Promise.all([
+        admin.from('line_account_registrations').select('status, user_id, username').eq('line_user_id', user.id).maybeSingle(),
+        admin.from('profiles').select('id').eq('username', reservation.username).maybeSingle(),
+      ]);
+      if (current?.status === 'completed' && current.user_id) {
+        const { data: linked } = await admin.from('line_users').select('linked_user_id, line_sso_user_id').eq('id', user.id).maybeSingle();
+        if (linked?.linked_user_id === current.user_id && linked?.line_sso_user_id === current.user_id) {
+          return c.json(ok(reqId, { username: current.username }));
+        }
+      }
+      if (!occupied) return dbFailJson(c, 'LINE_REGISTRATION_CREATE_FAILED', createError, 'สร้างบัญชีผู้ใช้ไม่สำเร็จ กรุณาลองใหม่อีกครั้ง');
+    }
+    return c.json(fail(reqId, 'LINE_USERNAME_UNAVAILABLE', 'ไม่สามารถจัดสรรชื่อผู้ใช้ได้ กรุณาติดต่อส่วนงาน IT'), 409);
+  },
+);
+
+/** Exchange only a LINE identity explicitly registered for system sign-in.
+ * A link created for notifications alone never grants access to that account. */
+lineRoute.post(
+  '/system-session', requireUsableLineSession, requireLineBrowserSession,
+  rateLimit({ windowMs: 60_000, max: 20, keyFn: (c) => `line_system_session:${c.get('lineSession')!.user.id}` }),
+  async (c) => {
+    const reqId = c.get('requestId');
+    const { user } = c.get('lineSession')!;
+    const admin = createAdminClient(c.env);
+    if (user.unlinked_reason === 'profile_inactive' || user.unlinked_reason === 'employee_terminated') {
+      return c.json(fail(reqId, 'LINE_SYSTEM_ACCOUNT_INACTIVE', 'บัญชีนี้ถูกระงับ กรุณาติดต่อส่วนงาน IT'), 403);
+    }
+    const { data: registration, error: registrationError } = await admin.from('line_account_registrations')
+      .select('status, user_id, username').eq('line_user_id', user.id).maybeSingle();
+    if (registrationError) return dbFailJson(c, 'LINE_SYSTEM_SESSION_FAILED', registrationError, 'ตรวจสอบบัญชีไม่สำเร็จ กรุณาลองใหม่');
+    const userId = user.line_sso_user_id;
+    if (!userId || user.linked_user_id !== userId) {
+      if (registration?.status === 'completed') {
+        return c.json(fail(reqId, 'LINE_SYSTEM_ACCOUNT_UNLINKED', 'บัญชี LINE ไม่ได้เปิดให้เข้าสู่ระบบหลัก กรุณาติดต่อส่วนงาน IT'), 403);
+      }
+      return c.json(ok(reqId, { status: user.linked_user_id ? 'existing_link' : 'registration_required' }));
+    }
+    if (registration?.status === 'completed' && registration.user_id !== userId) {
+      return c.json(fail(reqId, 'LINE_SYSTEM_ACCOUNT_UNLINKED', 'บัญชี LINE ไม่ได้เปิดให้เข้าสู่ระบบหลัก กรุณาติดต่อส่วนงาน IT'), 403);
+    }
+    const { data: profile, error: profileError } = await admin.from('profiles')
+      .select('id, email, username, status, employment_status, account_deleted_at').eq('id', userId).maybeSingle();
+    if (profileError) return dbFailJson(c, 'LINE_SYSTEM_SESSION_FAILED', profileError, 'ตรวจสอบบัญชีไม่สำเร็จ กรุณาลองใหม่');
+    if (!profile || !profile.email || profile.status !== 'active' || profile.account_deleted_at || ['terminated', 'retired'].includes(profile.employment_status)) {
+      return c.json(fail(reqId, 'LINE_SYSTEM_ACCOUNT_INACTIVE', 'บัญชีนี้ถูกระงับ กรุณาติดต่อส่วนงาน IT'), 403);
+    }
+    const { data: link, error: linkError } = await admin.auth.admin.generateLink({ type: 'magiclink', email: profile.email });
+    if (linkError || !link.properties?.hashed_token || link.user?.id !== userId) {
+      return c.json(fail(reqId, 'LINE_SYSTEM_SESSION_FAILED', 'เข้าสู่ระบบหลักไม่สำเร็จ กรุณาลองใหม่อีกครั้ง'), 503);
+    }
+    const { data: verified, error: verifyError } = await createPublicAuthClient(c.env).auth.verifyOtp({
+      token_hash: link.properties.hashed_token, type: 'magiclink',
+    });
+    if (verifyError || !verified.session || verified.user?.id !== userId) {
+      return c.json(fail(reqId, 'LINE_SYSTEM_SESSION_FAILED', 'เข้าสู่ระบบหลักไม่สำเร็จ กรุณาลองใหม่อีกครั้ง'), 503);
+    }
+    const { data: current, error: currentError } = await admin.from('line_users')
+      .select('linked_user_id, line_sso_user_id, link_status').eq('id', user.id).maybeSingle();
+    if (currentError || current?.linked_user_id !== userId || current?.line_sso_user_id !== userId || current?.link_status === 'Suspended') {
+      return c.json(fail(reqId, 'LINE_SYSTEM_ACCOUNT_UNLINKED', 'สถานะบัญชีเปลี่ยนไป กรุณาเข้าสู่ระบบอีกครั้ง'), 403);
+    }
+    c.header('Cache-Control', 'no-store');
+    return c.json(ok(reqId, {
+      status: 'ready', username: profile.username,
+      session: { access_token: verified.session.access_token, refresh_token: verified.session.refresh_token },
+    }));
+  },
+);
 
 lineRoute.patch(
   '/profile',
@@ -953,7 +1129,7 @@ lineRoute.get('/my-link', requireAuth, async (c) => {
   const admin = createAdminClient(c.env);
   const { data, error } = await admin
     .from('line_users')
-    .select('id, display_name, picture_url, full_name, link_status, friend_status, linked_at, last_used_at')
+    .select('id, display_name, picture_url, full_name, link_status, friend_status, linked_at, last_used_at, linked_user_id, line_sso_user_id')
     .eq('linked_user_id', c.get('userId')!)
     .maybeSingle();
   if (error) return dbFailJson(c, 'LINE_MY_LINK_LOAD_FAILED', error, 'ตรวจสอบการเชื่อมบัญชี LINE ไม่สำเร็จ');
@@ -963,6 +1139,7 @@ lineRoute.get('/my-link', requireAuth, async (c) => {
   if (preferences.error) return dbFailJson(c, 'LINE_NOTIFICATION_PREFERENCES_LOAD_FAILED', preferences.error);
   return c.json(ok(reqId, {
     available: status.configured && c.env.NOTIFY_LINE_ENABLED === 'true',
+    loginAvailable: status.configured,
     unavailableReason: status.configured
       ? (c.env.NOTIFY_LINE_ENABLED === 'true' ? '' : 'ระบบยังไม่เปิดการแจ้งเตือนผ่าน LINE')
       : status.message,
@@ -971,8 +1148,55 @@ lineRoute.get('/my-link', requireAuth, async (c) => {
   }));
 });
 
+/** A notification-only link becomes a login method only with both fresh LINE
+ * proof and an authenticated application session (including its MFA policy). */
 lineRoute.post(
-  '/my-link', requireAuth, requireUsableLineSession,
+  '/my-link/login', requireAuth, requireUsableLineSession, requireLineBrowserSession,
+  zValidator('json', lineLinkConsentSchema, zodValidationHook),
+  rateLimit({ windowMs: 3600_000, max: 10, keyFn: (c) => `line_login_enable:${c.get('userId')}` }),
+  async (c) => {
+    const userId = c.get('userId');
+    const { user: lineUser } = c.get('lineSession')!;
+    const reqId = c.get('requestId');
+    const admin = createAdminClient(c.env);
+    const [{ data: profile, error: profileError }, { data: other, error: otherError }, { data: registration, error: registrationError }] = await Promise.all([
+      admin.from('profiles').select('id, full_name, employee_code, status').eq('id', userId).maybeSingle(),
+      admin.from('line_users').select('id').eq('linked_user_id', userId).neq('id', lineUser.id).maybeSingle(),
+      admin.from('line_account_registrations').select('status, user_id').eq('line_user_id', lineUser.id).maybeSingle(),
+    ]);
+    if (profileError || otherError || registrationError) return c.json(fail(reqId, 'LINE_LOGIN_ENABLE_FAILED', 'ตรวจสอบบัญชี LINE ไม่สำเร็จ'), 503);
+    const decision = decideSelfLink({ userId, profileStatus: profile?.status ?? 'inactive', lineLinkStatus: lineUser.link_status,
+      lineLinkedUserId: lineUser.linked_user_id, otherLineAccountLinked: Boolean(other) });
+    if (decision.outcome === 'reject') return c.json(fail(reqId, decision.code, decision.message), 409);
+    if (registration?.status === 'completed' && registration.user_id !== userId) {
+      return c.json(fail(reqId, 'LINE_ACCOUNT_MISMATCH', 'LINE นี้เคยใช้กับบัญชีอื่น กรุณาติดต่อส่วนงาน IT'), 409);
+    }
+    const now = new Date().toISOString();
+    const { data, error } = await admin.from('line_users').update({
+      linked_user_id: userId, line_sso_user_id: userId, linked_at: lineUser.linked_at ?? now,
+      unlinked_at: null, unlinked_reason: null,
+      full_name: profile?.full_name ?? lineUser.full_name, employee_code: profile?.employee_code ?? null,
+      link_consent_version: 'line-system-login-v1', link_consent_at: now,
+      link_consent_ip: clientIp(c), link_consent_user_agent: (c.req.header('user-agent') ?? '').slice(0, 500) || null,
+      line_sso_enabled_at: now,
+      line_sso_consent_ip: clientIp(c), line_sso_consent_user_agent: (c.req.header('user-agent') ?? '').slice(0, 500) || null,
+      updated_by: userId,
+    }).eq('id', lineUser.id).or(`linked_user_id.is.null,linked_user_id.eq.${userId}`)
+      .or('link_status.is.null,link_status.neq.Suspended')
+      .select('id').maybeSingle();
+    if (error) return dbFailJson(c, 'LINE_LOGIN_ENABLE_FAILED', error, 'เปิดใช้ LINE เข้าสู่ระบบไม่สำเร็จ');
+    if (!data) return c.json(fail(reqId, 'LINE_LINK_CHANGED', 'สถานะบัญชีเปลี่ยนไป กรุณาลองใหม่อีกครั้ง'), 409);
+    await writeAuditLog(c.env, {
+      actorId: userId, actorEmail: c.get('userEmail'), action: 'LINE_ENABLE_SYSTEM_LOGIN', module: 'line',
+      targetTable: 'line_users', targetId: lineUser.id,
+      detail: { consentVersion: 'line-system-login-v1' }, requestId: reqId,
+    });
+    return c.json(ok(reqId, { enabled: true }));
+  },
+);
+
+lineRoute.post(
+  '/my-link', requireAuth, requireUsableLineSession, requireLineBrowserSession,
   zValidator('json', lineLinkConsentSchema, zodValidationHook),
   rateLimit({ windowMs: 3600_000, max: 10, keyFn: (c) => `line_self_link:${c.get('userId')}` }),
   async (c) => {

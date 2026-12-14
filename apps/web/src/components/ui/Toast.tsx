@@ -39,7 +39,7 @@ export function Toast({ toast, onClose }: { toast: ToastMessage | null; onClose:
       data-ui="toast"
       data-tone={toast.tone === 'success' ? 'success' : 'danger'}
       className={cn(
-        'fixed left-1/2 top-4 z-toast flex w-[calc(100vw-2rem)] max-w-sm -translate-x-1/2 items-center gap-3 rounded-xl border bg-white px-4 py-3 text-sm shadow-elevated sm:left-auto sm:right-4 sm:translate-x-0 dark:bg-slate-800',
+        'fixed left-1/2 top-4 z-toast flex w-[calc(100vw-2rem)] max-w-sm -translate-x-1/2 items-center gap-3 rounded-xl border bg-surface px-4 py-3 text-sm shadow-elevated sm:left-auto sm:right-4 sm:translate-x-0 dark:bg-surface',
         toast.tone === 'success'
           ? 'border-emerald-200 text-emerald-800 dark:border-emerald-800 dark:text-emerald-200'
           : 'border-red-200 text-red-700 dark:border-red-800 dark:text-red-200',

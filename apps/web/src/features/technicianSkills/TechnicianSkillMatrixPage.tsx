@@ -82,7 +82,7 @@ export function TechnicianSkillMatrixPage() {
                 icon={<Layers className="h-7 w-7" aria-hidden="true" />}
                 title="ยังไม่มีหมวดหมู่งานให้ประเมิน"
                 description="ตารางทักษะอ้างอิงหมวดหมู่ Ticket ที่เปิดใช้งานอยู่ กรุณาเพิ่มหมวดหมู่ใน Master Data ก่อน"
-                action={<a href="/admin/master-data" className="inline-flex min-h-9 items-center rounded-[7px] border border-hairline-control bg-white px-3 text-xs font-semibold text-primary-700 dark:border-white/[.12] dark:bg-white/[.04] dark:text-primary-300">ไปที่ Master Data</a>}
+                action={<a href="/admin/master-data" className="inline-flex min-h-9 items-center rounded-[7px] border border-hairline-control bg-surface px-3 text-xs font-semibold text-primary-700 dark:border-white/[.12] dark:bg-white/[.04] dark:text-primary-300">ไปที่ Master Data</a>}
               />
             </Card>
           ) : (
@@ -127,7 +127,7 @@ function CoveragePanel({ data }: { data: SkillMatrixResponse }) {
     <Card>
       <CardHeader className="flex flex-wrap items-center justify-between gap-2">
         <span className="flex items-center gap-2"><ShieldCheck className="h-4 w-4 text-primary-600" aria-hidden="true" />ความครอบคลุมรายหมวดหมู่</span>
-        <span className="text-[11px] font-normal text-slate-500 dark:text-slate-400">นับเฉพาะผู้ที่ประเมินแล้วว่าทำงานได้ด้วยตนเอง (ระดับ 2 ขึ้นไป)</span>
+        <span className="text-[11px] font-normal text-ink-secondary dark:text-ink-muted">นับเฉพาะผู้ที่ประเมินแล้วว่าทำงานได้ด้วยตนเอง (ระดับ 2 ขึ้นไป)</span>
       </CardHeader>
       <CardBody>
         {atRisk.length === 0 ? (
@@ -139,11 +139,11 @@ function CoveragePanel({ data }: { data: SkillMatrixResponse }) {
               return (
                 <li key={item.categoryId} className="rounded-[8px] border border-hairline px-3 py-2.5 dark:border-white/[.08]">
                   <div className="flex items-start justify-between gap-2">
-                    <span className="min-w-0 truncate text-[12.5px] font-semibold text-ink-heading dark:text-slate-100">{item.name}</span>
+                    <span className="min-w-0 truncate text-[12.5px] font-semibold text-ink-heading dark:text-ink">{item.name}</span>
                     <Badge variant={display.badge}>{display.label}</Badge>
                   </div>
-                  <p className="mt-1 text-[11px] leading-4 text-slate-500 dark:text-slate-400">{display.hint}</p>
-                  <p className="mt-1.5 font-mono text-[10.5px] text-slate-400 dark:text-slate-500">
+                  <p className="mt-1 text-[11px] leading-4 text-ink-secondary dark:text-ink-muted">{display.hint}</p>
+                  <p className="mt-1.5 font-mono text-[10.5px] text-ink-muted dark:text-ink-secondary">
                     ประเมินแล้ว {item.assessed} คน · ทำเองได้ {item.independent} คน
                     {data.workloadAvailable && ` · งานค้าง ${item.openTickets}`}
                   </p>
@@ -165,7 +165,7 @@ function MatrixTable({ data, onEdit }: { data: SkillMatrixResponse; onEdit?: (te
     <Card className="overflow-hidden">
       <CardHeader className="flex flex-wrap items-center justify-between gap-2">
         <span className="flex items-center gap-2"><Layers className="h-4 w-4 text-primary-600" aria-hidden="true" />ตารางทักษะ</span>
-        <span className="flex flex-wrap items-center gap-2 text-[10.5px] font-normal text-slate-500 dark:text-slate-400">
+        <span className="flex flex-wrap items-center gap-2 text-[10.5px] font-normal text-ink-secondary dark:text-ink-muted">
           {data.levels.map((level) => (
             <span key={level.level} className="inline-flex items-center gap-1">
               <span className={`grid h-4 w-5 place-items-center rounded-[4px] font-mono text-[9px] font-bold ${skillChipClass(level.level)}`}>{level.level}</span>
@@ -184,17 +184,17 @@ function MatrixTable({ data, onEdit }: { data: SkillMatrixResponse; onEdit?: (te
           icon={<Users2 className="h-7 w-7" aria-hidden="true" />}
           title="ยังไม่มีเจ้าหน้าที่ในตาราง"
           description="ตารางนี้แสดงบัญชีที่บทบาทอนุญาตให้แก้ไข Ticket กรุณากำหนดบทบาทให้ผู้ใช้ก่อน"
-          action={<a href="/admin/users" className="inline-flex min-h-9 items-center rounded-[7px] border border-hairline-control bg-white px-3 text-xs font-semibold text-primary-700 dark:border-white/[.12] dark:bg-white/[.04] dark:text-primary-300">จัดการผู้ใช้งาน</a>}
+          action={<a href="/admin/users" className="inline-flex min-h-9 items-center rounded-[7px] border border-hairline-control bg-surface px-3 text-xs font-semibold text-primary-700 dark:border-white/[.12] dark:bg-white/[.04] dark:text-primary-300">จัดการผู้ใช้งาน</a>}
         />
       ) : (
         <div className="overflow-x-auto">
           <div className="min-w-[720px]">
-            <div className="grid items-end gap-px border-b border-hairline bg-slate-50/60 px-3 py-2 dark:border-white/[.08] dark:bg-white/[.03]" style={{ gridTemplateColumns: columns }}>
-              <span className="text-[10.5px] font-bold uppercase tracking-wide text-slate-500 dark:text-slate-400">เจ้าหน้าที่</span>
+            <div className="grid items-end gap-px border-b border-hairline bg-surface-header/60 px-3 py-2 dark:border-white/[.08] dark:bg-white/[.03]" style={{ gridTemplateColumns: columns }}>
+              <span className="text-[10.5px] font-bold uppercase tracking-wide text-ink-secondary dark:text-ink-muted">เจ้าหน้าที่</span>
               {data.categories.map((category) => (
-                <span key={category.id} className="truncate text-center text-[10.5px] font-semibold text-slate-500 dark:text-slate-400" title={category.name}>{category.name}</span>
+                <span key={category.id} className="truncate text-center text-[10.5px] font-semibold text-ink-secondary dark:text-ink-muted" title={category.name}>{category.name}</span>
               ))}
-              {onEdit && <span className="text-right text-[10.5px] font-semibold text-slate-500 dark:text-slate-400">ประเมิน</span>}
+              {onEdit && <span className="text-right text-[10.5px] font-semibold text-ink-secondary dark:text-ink-muted">ประเมิน</span>}
             </div>
 
             {data.technicians.map((technician) => (
@@ -204,8 +204,8 @@ function MatrixTable({ data, onEdit }: { data: SkillMatrixResponse; onEdit?: (te
                 style={{ gridTemplateColumns: columns }}
               >
                 <span className="min-w-0 pr-2">
-                  <span className="block truncate text-[12.5px] font-semibold text-ink-heading dark:text-slate-100">{technician.name}</span>
-                  <span className="block truncate font-mono text-[10px] text-slate-400 dark:text-slate-500">
+                  <span className="block truncate text-[12.5px] font-semibold text-ink-heading dark:text-ink">{technician.name}</span>
+                  <span className="block truncate font-mono text-[10px] text-ink-muted dark:text-ink-secondary">
                     {data.workloadAvailable
                       ? `งานค้าง ${technician.openTickets}${technician.overdueTickets ? ` · เกินกำหนด ${technician.overdueTickets}` : ''}`
                       : `ประเมินแล้ว ${technician.assessedCount}/${data.categories.length}`}
@@ -330,7 +330,7 @@ function AssessmentForm({
           return (
             <li key={category.id} className="rounded-[8px] border border-hairline px-3 py-2.5 dark:border-white/[.08]">
               <div className="flex flex-wrap items-center justify-between gap-2">
-                <span className="min-w-0 truncate text-[12.5px] font-semibold text-ink-heading dark:text-slate-100">{category.name}</span>
+                <span className="min-w-0 truncate text-[12.5px] font-semibold text-ink-heading dark:text-ink">{category.name}</span>
                 <div className="flex flex-wrap items-center gap-1" role="group" aria-label={`ระดับทักษะหมวด ${category.name}`}>
                   {[null, ...levels.map((item) => item.level)].map((level) => {
                     const selected = entry.level === level;
@@ -342,7 +342,7 @@ function AssessmentForm({
                         aria-pressed={selected}
                         title={skillLevelLabel(levels, level)}
                         className={`grid h-9 w-10 place-items-center rounded-[6px] border font-mono text-[13px] font-bold transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary-400 ${
-                          selected ? `border-primary-600 ${skillChipClass(level)}` : 'border-hairline-control text-slate-400 hover:border-primary-300 dark:border-white/[.12] dark:text-slate-500'
+                          selected ? `border-primary-600 ${skillChipClass(level)}` : 'border-hairline-control text-ink-muted hover:border-primary-300 dark:border-white/[.12] dark:text-ink-secondary'
                         }`}
                       >
                         {skillChipText(level)}
@@ -353,41 +353,41 @@ function AssessmentForm({
                 </div>
               </div>
               <div data-ui="form-grid" className="mt-3 grid gap-2 sm:grid-cols-2">
-                <label className="text-[10.5px] font-semibold text-slate-600 dark:text-slate-300">
+                <label className="text-[10.5px] font-semibold text-ink-secondary dark:text-ink-muted">
                   Skill
-                  <input type="text" value={entry.skill} maxLength={160} onChange={(event) => setDraft((current) => ({ ...current, [category.id]: { ...entry, skill: event.target.value } }))} placeholder={category.name} aria-label={`Skill ${category.name}`} className="mt-1 w-full rounded-[7px] border border-hairline-control px-2.5 py-1.5 text-[11.5px] font-normal text-slate-700 focus:border-primary-500 focus:outline-none focus:ring-1 focus:ring-primary-500 dark:border-white/[.12] dark:bg-white/[.04] dark:text-slate-200" />
+                  <input type="text" value={entry.skill} maxLength={160} onChange={(event) => setDraft((current) => ({ ...current, [category.id]: { ...entry, skill: event.target.value } }))} placeholder={category.name} aria-label={`Skill ${category.name}`} className="mt-1 w-full rounded-[7px] border border-hairline-control px-2.5 py-1.5 text-[11.5px] font-normal text-ink focus:border-primary-500 focus:outline-none focus:ring-1 focus:ring-primary-500 dark:border-white/[.12] dark:bg-white/[.04] dark:text-ink" />
                 </label>
-                <label className="text-[10.5px] font-semibold text-slate-600 dark:text-slate-300">
+                <label className="text-[10.5px] font-semibold text-ink-secondary dark:text-ink-muted">
                   Certification
-                  <input type="text" value={entry.certification} maxLength={200} onChange={(event) => setDraft((current) => ({ ...current, [category.id]: { ...entry, certification: event.target.value } }))} placeholder="เช่น CCNA, Microsoft Certified" aria-label={`Certification ${category.name}`} className="mt-1 w-full rounded-[7px] border border-hairline-control px-2.5 py-1.5 text-[11.5px] font-normal text-slate-700 focus:border-primary-500 focus:outline-none focus:ring-1 focus:ring-primary-500 dark:border-white/[.12] dark:bg-white/[.04] dark:text-slate-200" />
+                  <input type="text" value={entry.certification} maxLength={200} onChange={(event) => setDraft((current) => ({ ...current, [category.id]: { ...entry, certification: event.target.value } }))} placeholder="เช่น CCNA, Microsoft Certified" aria-label={`Certification ${category.name}`} className="mt-1 w-full rounded-[7px] border border-hairline-control px-2.5 py-1.5 text-[11.5px] font-normal text-ink focus:border-primary-500 focus:outline-none focus:ring-1 focus:ring-primary-500 dark:border-white/[.12] dark:bg-white/[.04] dark:text-ink" />
                 </label>
-                <label className="text-[10.5px] font-semibold text-slate-600 dark:text-slate-300">
+                <label className="text-[10.5px] font-semibold text-ink-secondary dark:text-ink-muted">
                   Certification Expiry
-                  <input type="date" value={entry.certificationExpiry} onChange={(event) => setDraft((current) => ({ ...current, [category.id]: { ...entry, certificationExpiry: event.target.value } }))} aria-label={`Certification Expiry ${category.name}`} className="mt-1 w-full rounded-[7px] border border-hairline-control px-2.5 py-1.5 text-[11.5px] font-normal text-slate-700 focus:border-primary-500 focus:outline-none focus:ring-1 focus:ring-primary-500 dark:border-white/[.12] dark:bg-white/[.04] dark:text-slate-200" />
+                  <input type="date" value={entry.certificationExpiry} onChange={(event) => setDraft((current) => ({ ...current, [category.id]: { ...entry, certificationExpiry: event.target.value } }))} aria-label={`Certification Expiry ${category.name}`} className="mt-1 w-full rounded-[7px] border border-hairline-control px-2.5 py-1.5 text-[11.5px] font-normal text-ink focus:border-primary-500 focus:outline-none focus:ring-1 focus:ring-primary-500 dark:border-white/[.12] dark:bg-white/[.04] dark:text-ink" />
                 </label>
-                <label className="text-[10.5px] font-semibold text-slate-600 dark:text-slate-300">
+                <label className="text-[10.5px] font-semibold text-ink-secondary dark:text-ink-muted">
                   Product/Technology
-                  <input type="text" value={entry.productTechnology} maxLength={200} onChange={(event) => setDraft((current) => ({ ...current, [category.id]: { ...entry, productTechnology: event.target.value } }))} placeholder="เช่น Cisco, SAP, Windows" aria-label={`Product/Technology ${category.name}`} className="mt-1 w-full rounded-[7px] border border-hairline-control px-2.5 py-1.5 text-[11.5px] font-normal text-slate-700 focus:border-primary-500 focus:outline-none focus:ring-1 focus:ring-primary-500 dark:border-white/[.12] dark:bg-white/[.04] dark:text-slate-200" />
+                  <input type="text" value={entry.productTechnology} maxLength={200} onChange={(event) => setDraft((current) => ({ ...current, [category.id]: { ...entry, productTechnology: event.target.value } }))} placeholder="เช่น Cisco, SAP, Windows" aria-label={`Product/Technology ${category.name}`} className="mt-1 w-full rounded-[7px] border border-hairline-control px-2.5 py-1.5 text-[11.5px] font-normal text-ink focus:border-primary-500 focus:outline-none focus:ring-1 focus:ring-primary-500 dark:border-white/[.12] dark:bg-white/[.04] dark:text-ink" />
                 </label>
-                <label className="text-[10.5px] font-semibold text-slate-600 dark:text-slate-300">
+                <label className="text-[10.5px] font-semibold text-ink-secondary dark:text-ink-muted">
                   Location
-                  <input type="text" value={entry.location} maxLength={200} onChange={(event) => setDraft((current) => ({ ...current, [category.id]: { ...entry, location: event.target.value } }))} placeholder="เช่น สำนักงานใหญ่, โรงงาน A" aria-label={`Location ${category.name}`} className="mt-1 w-full rounded-[7px] border border-hairline-control px-2.5 py-1.5 text-[11.5px] font-normal text-slate-700 focus:border-primary-500 focus:outline-none focus:ring-1 focus:ring-primary-500 dark:border-white/[.12] dark:bg-white/[.04] dark:text-slate-200" />
+                  <input type="text" value={entry.location} maxLength={200} onChange={(event) => setDraft((current) => ({ ...current, [category.id]: { ...entry, location: event.target.value } }))} placeholder="เช่น สำนักงานใหญ่, โรงงาน A" aria-label={`Location ${category.name}`} className="mt-1 w-full rounded-[7px] border border-hairline-control px-2.5 py-1.5 text-[11.5px] font-normal text-ink focus:border-primary-500 focus:outline-none focus:ring-1 focus:ring-primary-500 dark:border-white/[.12] dark:bg-white/[.04] dark:text-ink" />
                 </label>
-                <label className="text-[10.5px] font-semibold text-slate-600 dark:text-slate-300">
+                <label className="text-[10.5px] font-semibold text-ink-secondary dark:text-ink-muted">
                   Availability
-                  <select value={entry.availability} onChange={(event) => setDraft((current) => ({ ...current, [category.id]: { ...entry, availability: event.target.value as TechnicianAvailability } }))} aria-label={`Availability ${category.name}`} className="mt-1 w-full rounded-[7px] border border-hairline-control px-2.5 py-1.5 text-[11.5px] font-normal text-slate-700 focus:border-primary-500 focus:outline-none focus:ring-1 focus:ring-primary-500 dark:border-white/[.12] dark:bg-white/[.04] dark:text-slate-200">
+                  <select value={entry.availability} onChange={(event) => setDraft((current) => ({ ...current, [category.id]: { ...entry, availability: event.target.value as TechnicianAvailability } }))} aria-label={`Availability ${category.name}`} className="mt-1 w-full rounded-[7px] border border-hairline-control px-2.5 py-1.5 text-[11.5px] font-normal text-ink focus:border-primary-500 focus:outline-none focus:ring-1 focus:ring-primary-500 dark:border-white/[.12] dark:bg-white/[.04] dark:text-ink">
                     <option value="available">พร้อมรับงาน</option>
                     <option value="limited">พร้อมแบบจำกัด</option>
                     <option value="unavailable">ไม่พร้อม</option>
                   </select>
                 </label>
-                <div className="rounded-[7px] border border-dashed border-hairline-control px-2.5 py-1.5 text-[10.5px] text-slate-500 dark:border-white/[.12] dark:text-slate-400">
+                <div className="rounded-[7px] border border-dashed border-hairline-control px-2.5 py-1.5 text-[10.5px] text-ink-secondary dark:border-white/[.12] dark:text-ink-muted">
                   <span className="block font-semibold">Current workload</span>
                   <span className="mt-0.5 block font-mono">งานค้าง {technician.cells.find((cell) => cell.categoryId === category.id)?.openTickets ?? 0} งาน · ระบบคำนวณจาก Ticket จริง</span>
                 </div>
-                <label className="text-[10.5px] font-semibold text-slate-600 dark:text-slate-300 sm:col-span-2">
+                <label className="text-[10.5px] font-semibold text-ink-secondary dark:text-ink-muted sm:col-span-2">
                   บันทึกการประเมิน
-                  <input type="text" value={entry.note} maxLength={300} onChange={(event) => setDraft((current) => ({ ...current, [category.id]: { ...entry, note: event.target.value } }))} placeholder="ไม่บังคับ เช่น อุปกรณ์หรืองานที่เคยรับผิดชอบ" aria-label={`บันทึกการประเมินหมวด ${category.name}`} className="mt-1 w-full rounded-[7px] border border-hairline-control px-2.5 py-1.5 text-[11.5px] font-normal text-slate-700 focus:border-primary-500 focus:outline-none focus:ring-1 focus:ring-primary-500 dark:border-white/[.12] dark:bg-white/[.04] dark:text-slate-200" />
+                  <input type="text" value={entry.note} maxLength={300} onChange={(event) => setDraft((current) => ({ ...current, [category.id]: { ...entry, note: event.target.value } }))} placeholder="ไม่บังคับ เช่น อุปกรณ์หรืองานที่เคยรับผิดชอบ" aria-label={`บันทึกการประเมินหมวด ${category.name}`} className="mt-1 w-full rounded-[7px] border border-hairline-control px-2.5 py-1.5 text-[11.5px] font-normal text-ink focus:border-primary-500 focus:outline-none focus:ring-1 focus:ring-primary-500 dark:border-white/[.12] dark:bg-white/[.04] dark:text-ink" />
                 </label>
               </div>
             </li>
@@ -395,7 +395,7 @@ function AssessmentForm({
         })}
       </ul>
 
-      <p className="mt-3 text-[11px] leading-5 text-slate-500 dark:text-slate-400">
+      <p className="mt-3 text-[11px] leading-5 text-ink-secondary dark:text-ink-muted">
         เลือก “—” เพื่อถอนผลประเมินของหมวดนั้นกลับไปเป็นยังไม่ประเมิน ระบบบันทึกผู้ประเมินและเวลาไว้ใน Audit Log ทุกครั้ง
       </p>
 

@@ -1,14 +1,38 @@
 import { ticketRatingDetailsSchema } from '@itlife/shared';
 import { z } from 'zod';
 import { LINE_NOTIFICATION_TYPES } from '../services/lineNotificationPreferences';
+import { passwordSchema } from './users';
 
-export const lineLoginUrlQuerySchema = z.object({
-  returnMode: z.enum(['report', 'status', 'kb', 'link']).optional(),
+export const lineLoginRequestSchema = z.object({
+  returnMode: z.enum(['report', 'status', 'kb', 'link', 'link_login']).optional(),
+  turnstileToken: z.string().trim().min(1).max(2048),
+  browserProofHash: z.string().regex(/^[a-f0-9]{64}$/),
+});
+
+export const lineLoginStartQuerySchema = z.object({
+  returnMode: z.enum(['report', 'status', 'kb', 'link', 'link_login']).optional(),
+  challenge: z.string().regex(/^[a-f0-9]{64}$/i),
+  browser: z.string().regex(/^[a-f0-9]{64}$/),
 });
 
 export const lineProfileSchema = z.object({
   fullName: z.string().trim().min(2, 'กรุณากรอกชื่อ–นามสกุล').max(160)
     .refine((value) => value.split(/\s+/).length >= 2, 'กรุณากรอกทั้งชื่อและนามสกุล'),
+});
+
+const englishName = z.string().trim().min(1).max(80)
+  .regex(/^[A-Za-z]+(?:[ '-][A-Za-z]+)*$/, 'กรุณากรอกชื่อภาษาอังกฤษ');
+
+export const lineRegistrationSchema = z.object({
+  fullName: z.string().trim().min(2).max(160)
+    .refine((value) => value.split(/\s+/).length >= 2, 'กรุณากรอกทั้งชื่อและนามสกุล'),
+  firstNameEn: englishName,
+  lastNameEn: englishName,
+  department: z.string().trim().max(160).optional().default(''),
+  employeeCode: z.string().trim().max(50).optional().default(''),
+  phone: z.string().trim().max(30).regex(/^[0-9+\-() ]*$/, 'รูปแบบเบอร์โทรศัพท์ไม่ถูกต้อง').optional().default(''),
+  password: passwordSchema,
+  consent: z.literal(true, { error: 'กรุณายืนยันการใช้ LINE เข้าสู่ระบบ' }),
 });
 
 const ticketPriorityEnum = z.enum(['ต่ำ', 'ปานกลาง', 'สูง', 'วิกฤต']);

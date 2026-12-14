@@ -28,7 +28,7 @@ export function LoadingState({
 
   return (
     <div className="space-y-3 px-4 py-5" role="status" aria-label={label}>
-      <div className="flex items-center gap-2 text-sm text-slate-500 dark:text-slate-400">
+      <div className="flex items-center gap-2 text-sm text-ink-secondary dark:text-ink-muted">
         <Loader2 className="h-4 w-4 animate-spin" aria-hidden="true" />
         {label}
       </div>
@@ -63,13 +63,13 @@ export function ErrorState({
   draftNotice?: ReactNode;
 }) {
   return (
-    <div className="flex flex-col items-center gap-2 border border-danger-100 bg-danger-50 px-6 py-10 text-center dark:border-danger-700 dark:bg-danger-700/20" role="alert">
+    <div className="flex flex-col items-center gap-2 rounded-card border border-danger-100 bg-danger-50 px-6 py-10 text-center dark:border-danger-700 dark:bg-danger-700/20" role="alert">
       <AlertTriangle className="h-8 w-8 text-danger-700 dark:text-danger-100" aria-hidden="true" />
       <p className="font-bold text-danger-700 dark:text-danger-100">{title}</p>
-      <p className="max-w-md text-sm text-slate-600 dark:text-slate-300">{message}</p>
-      {draftNotice && <p className="max-w-md text-[12px] text-slate-600 dark:text-slate-300">{draftNotice}</p>}
+      <p className="max-w-md text-sm text-ink-secondary dark:text-ink-muted">{message}</p>
+      {draftNotice && <p className="max-w-md text-[12px] text-ink-secondary dark:text-ink-muted">{draftNotice}</p>}
       {(code || requestId) && (
-        <p className="max-w-md font-mono text-[10.5px] text-slate-500 dark:text-slate-400">
+        <p className="max-w-md font-mono text-[10.5px] text-ink-secondary dark:text-ink-muted">
           {code && <span>รหัส {code}</span>}
           {code && requestId && <span aria-hidden="true"> · </span>}
           {requestId && <span>REQ {requestId}</span>}
@@ -83,7 +83,7 @@ export function ErrorState({
             </Button>
           )}
           {action ?? (!onRetry && (
-            <a href="/" className="inline-flex min-h-10 items-center rounded-[7px] border border-danger-100 bg-white px-4 text-sm font-semibold text-danger-700 hover:bg-danger-50 dark:border-white/[.12] dark:bg-white/[.04] dark:text-red-300">
+            <a href="/" className="inline-flex min-h-10 items-center rounded-[7px] border border-danger-100 bg-surface px-4 text-sm font-semibold text-danger-700 hover:bg-danger-50 dark:border-white/[.12] dark:bg-white/[.04] dark:text-red-300">
               กลับไปหน้าหลัก
             </a>
           ))}

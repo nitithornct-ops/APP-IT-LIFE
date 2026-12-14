@@ -2,7 +2,9 @@ import type { Session } from '@supabase/supabase-js';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { createContext, useContext, useEffect, useRef, useState, type ReactNode } from 'react';
 import { supabase } from '../lib/supabase';
-import { ApiError, apiFetch } from '../services/apiClient';
+import { ApiError, apiFetch, showToast } from '../services/apiClient';
+import { clearLineSessionToken, getLineSessionToken, lineApiFetch } from '../services/lineApiClient';
+import { prepareFieldScanSignOut, setFieldScanOwner } from '../features/fieldWork/fieldScanOffline';
 
 export interface MeProfile {
   id: string;
@@ -147,6 +149,8 @@ export function AuthProvider({ children }: { children: ReactNode }) {
 
     const nextUserId = nextSession?.user.id ?? null;
     if (nextUserId === evaluatedUserIdRef.current) return;
+    if (evaluatedUserIdRef.current !== undefined) queryClient.clear();
+    setFieldScanOwner(nextUserId);
     evaluatedUserIdRef.current = nextUserId;
     hasMfaAnswerRef.current = false;
     void evaluateMfa(nextSession);
@@ -178,6 +182,15 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   });
 
   async function signOut() {
+    if (!(await prepareFieldScanSignOut())) {
+      showToast('error', 'ยังมีคิวสแกนที่เก็บถาวรไม่สำเร็จ กรุณาซิงก์ให้เสร็จก่อนออกจากระบบ');
+      return;
+    }
+    if (getLineSessionToken()) {
+      // Clear locally immediately; server revocation is best effort and must not block logout.
+      void lineApiFetch('/api/v1/line/logout', { method: 'POST', signal: AbortSignal.timeout(3000) }).catch(() => undefined);
+    }
+    clearLineSessionToken();
     await supabase.auth.signOut();
     queryClient.clear();
   }

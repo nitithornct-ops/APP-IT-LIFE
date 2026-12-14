@@ -80,9 +80,11 @@ test('live API returns every standard report, enforces RBAC and records exports'
     'service-desk', 'requests-workflows', 'assets-operations', 'asset-custody', 'asset-verification', 'security-resilience', 'governance-compliance',
   ]);
   for (const definition of overview.definitions) {
-    const report = await api<{ definition: { key: string }; rows: unknown[] }>(adminToken, `/reports/${definition.key}?rangeDays=30`);
+    const report = await api<{ definition: { key: string }; rows: unknown[]; pagination: { page: number; pageSize: number; total: number } }>(adminToken, `/reports/${definition.key}/page?rangeDays=30&page=1`);
     expect(report.definition.key).toBe(definition.key);
     expect(Array.isArray(report.rows)).toBe(true);
+    expect(report.rows.length).toBeLessThanOrEqual(25);
+    expect(report.pagination).toMatchObject({ page: 1, pageSize: 25 });
   }
   const csv = await api<{ filename: string; csv: string }>(adminToken, '/reports/service-desk/exports/csv', { method: 'POST', body: JSON.stringify({ rangeDays: 30 }) });
   expect(csv.filename).toMatch(/^service-desk-\d{4}-\d{2}-\d{2}\.csv$/);

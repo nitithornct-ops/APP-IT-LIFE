@@ -69,10 +69,10 @@ export function LineHomeTab({ profile, tickets, unreadCount, onNewTicket, onScan
             type="button"
             onClick={() => onSeeAll(card.key)}
             aria-label={`${card.label} ${counts[card.key]} รายการ`}
-            className="rounded-card border border-hairline bg-white px-2 py-3 text-center shadow-card transition hover:border-primary-300 dark:border-slate-700 dark:bg-slate-900"
+            className="rounded-card border border-hairline bg-surface px-2 py-3 text-center shadow-card transition hover:border-primary-300 dark:border-hairline dark:bg-surface-page"
           >
             <p className={cn('text-2xl font-extrabold leading-none', card.valueClass)}>{counts[card.key]}</p>
-            <p className="mt-1.5 text-[11px] font-semibold text-slate-600 dark:text-slate-300">{card.label}</p>
+            <p className="mt-1.5 text-[11px] font-semibold text-ink-secondary dark:text-ink-muted">{card.label}</p>
             <span className={cn('mx-auto mt-2 block h-0.5 w-8 rounded-full', card.barClass)} aria-hidden="true" />
           </button>
         ))}

@@ -195,9 +195,9 @@ export function CommandPalette({ open, onClose }: { open: boolean; onClose: () =
         aria-modal="true"
         aria-label="ค้นหาด่วน"
         onClick={(e) => e.stopPropagation()}
-        className="relative z-modal w-full max-w-xl overflow-hidden rounded-modal border border-slate-200 bg-white shadow-elevated dark:border-slate-700 dark:bg-slate-800"
+        className="relative z-modal w-full max-w-xl overflow-hidden rounded-modal border border-hairline bg-surface shadow-elevated dark:border-hairline dark:bg-surface"
       >
-        <div className="flex items-center gap-3 border-b border-slate-100 px-4 py-3 dark:border-slate-700">
+        <div className="flex items-center gap-3 border-b border-hairline-row px-4 py-3 dark:border-hairline">
           <Search className="h-5 w-5 text-primary-600" aria-hidden="true" />
           <input
             ref={inputRef}
@@ -207,16 +207,16 @@ export function CommandPalette({ open, onClose }: { open: boolean; onClose: () =
             placeholder="ค้นหาเมนู เลขที่ใบงาน รหัสทรัพย์สิน..."
             aria-label="คำค้นหา"
             aria-describedby="command-palette-help"
-            className="min-h-[44px] min-w-0 flex-1 border-none bg-transparent text-base text-slate-800 outline-none placeholder:text-slate-500 dark:text-slate-100 sm:text-sm"
+            className="min-h-[44px] min-w-0 flex-1 border-none bg-transparent text-base text-ink outline-none placeholder:text-ink-secondary dark:text-ink sm:text-sm"
           />
-          {(recordsQuery.isFetching || cmdbQuery.isFetching) && <Loader2 className="h-4 w-4 animate-spin text-slate-400" aria-hidden="true" />}
-          <button type="button" onClick={onClose} aria-label="ปิดการค้นหา" className="flex h-11 min-h-[44px] w-11 min-w-[44px] shrink-0 items-center justify-center rounded-xl text-slate-500 hover:bg-slate-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary-500 dark:text-slate-300 dark:hover:bg-slate-700"><X className="h-5 w-5" aria-hidden="true" /></button>
+          {(recordsQuery.isFetching || cmdbQuery.isFetching) && <Loader2 className="h-4 w-4 animate-spin text-ink-muted" aria-hidden="true" />}
+          <button type="button" onClick={onClose} aria-label="ปิดการค้นหา" className="flex h-11 min-h-[44px] w-11 min-w-[44px] shrink-0 items-center justify-center rounded-xl text-ink-secondary hover:bg-surface-header focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary-500 dark:text-ink-muted dark:hover:bg-slate-700"><X className="h-5 w-5" aria-hidden="true" /></button>
         </div>
 
         <div ref={resultsRef} className="max-h-[58dvh] overflow-y-auto p-2">
           {(recordsQuery.isError || cmdbQuery.isError) && <p role="status" className="px-3 py-2 text-sm text-red-700 dark:text-red-300">ค้นหาข้อมูลไม่สำเร็จ ลองพิมพ์คำค้นใหม่ หรือเลือกเมนูด้านล่าง</p>}
           {rows.length === 0 && !recordsQuery.isFetching && !cmdbQuery.isFetching && (
-            <p className="px-4 py-8 text-center text-sm text-slate-400">
+            <p className="px-4 py-8 text-center text-sm text-ink-muted">
               {trimmed.length > 0 && trimmed.length < MIN_QUERY_LENGTH
                 ? `พิมพ์อย่างน้อย ${MIN_QUERY_LENGTH} ตัวอักษรเพื่อค้นหาข้อมูล`
                 : 'ไม่พบสิ่งที่ตรงกับคำค้นหา'}
@@ -224,7 +224,7 @@ export function CommandPalette({ open, onClose }: { open: boolean; onClose: () =
           )}
 
           {menuSections.length > 0 && (
-            <p className="px-3 pb-1 pt-0.5 text-xs font-semibold text-slate-500 dark:text-slate-400">เมนู</p>
+            <p className="px-3 pb-1 pt-0.5 text-xs font-semibold text-ink-secondary dark:text-ink-muted">เมนู</p>
           )}
 
           {sections.map((section) => {
@@ -244,13 +244,13 @@ export function CommandPalette({ open, onClose }: { open: boolean; onClose: () =
                       onMouseEnter={() => setActiveIndex(position)}
                       className={cn(
                         'flex min-h-[44px] w-full items-center gap-2.5 rounded-xl px-3 py-2 text-left text-sm leading-6 transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary-500',
-                        position === activeIndex ? 'bg-primary-50 text-primary-800 dark:bg-slate-700 dark:text-white' : 'text-slate-700 dark:text-slate-200',
+                        position === activeIndex ? 'bg-primary-50 text-primary-800 dark:bg-surface dark:text-white' : 'text-ink dark:text-ink',
                       )}
                     >
                       {row.icon && <row.icon className="h-[18px] w-[18px] shrink-0 text-primary-600 dark:text-primary-300" aria-hidden="true" />}
                       <span className="min-w-0 flex-1">
                         <span className="block truncate">{row.label}</span>
-                        {row.hint && <span className="block truncate text-xs text-slate-500 dark:text-slate-400">{row.hint}</span>}
+                        {row.hint && <span className="block truncate text-xs text-ink-secondary dark:text-ink-muted">{row.hint}</span>}
                       </span>
                     </button>
                   );
@@ -260,15 +260,15 @@ export function CommandPalette({ open, onClose }: { open: boolean; onClose: () =
           })}
         </div>
 
-        <div id="command-palette-help" className="flex flex-wrap gap-x-4 gap-y-2 border-t border-slate-100 px-4 py-3 text-xs text-slate-500 dark:border-slate-700 dark:text-slate-400">
+        <div id="command-palette-help" className="flex flex-wrap gap-x-4 gap-y-2 border-t border-hairline-row px-4 py-3 text-xs text-ink-secondary dark:border-hairline dark:text-ink-muted">
           <span>
-            <kbd className="rounded border border-slate-300 px-1.5 py-0.5 dark:border-slate-600">↑↓</kbd> เลือก
+            <kbd className="rounded border border-hairline-control px-1.5 py-0.5 dark:border-hairline-control">↑↓</kbd> เลือก
           </span>
           <span>
-            <kbd className="rounded border border-slate-300 px-1.5 py-0.5 dark:border-slate-600">Enter</kbd> ไป
+            <kbd className="rounded border border-hairline-control px-1.5 py-0.5 dark:border-hairline-control">Enter</kbd> ไป
           </span>
           <span>
-            <kbd className="rounded border border-slate-300 px-1.5 py-0.5 dark:border-slate-600">Esc</kbd> ปิด
+            <kbd className="rounded border border-hairline-control px-1.5 py-0.5 dark:border-hairline-control">Esc</kbd> ปิด
           </span>
         </div>
       </div>

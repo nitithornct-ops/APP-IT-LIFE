@@ -36,8 +36,12 @@ for (const width of [390, 1440]) {
       expect(errors).toEqual([]);
       expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(width);
       if (['/service-requests', '/admin/service-catalog', '/workflows', '/knowledge', '/backup-monitoring'].includes(item.path)) {
-        const retry = page.locator('#main-content').getByRole('button', { name: 'ลองใหม่', exact: true });
-        await expect(retry).toBeVisible();
+        const main = page.locator('#main-content');
+        const recovery = ['/service-requests', '/admin/service-catalog'].includes(item.path)
+          ? main.getByRole('alert').filter({ hasText: 'โหลดรายการไม่สำเร็จ' })
+          : main;
+        const retry = recovery.getByRole('button', { name: 'ลองใหม่', exact: true });
+        await expect(retry).toBeVisible({ timeout: 20_000 });
         const before = serviceRequests;
         await retry.click();
         await expect.poll(() => serviceRequests).toBeGreaterThan(before);

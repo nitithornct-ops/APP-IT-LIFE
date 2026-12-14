@@ -22,7 +22,11 @@ vi.mock('../stores/authContext', () => ({
 const timestamp = '2026-10-01T08:00:00Z';
 const change = { id: 'change-1', title: 'เปลี่ยนเครื่องแม่ข่าย', change_number: 'CHG-001', status: 'ยื่นคำขอ', risk_level: 'ต่ำ', requester_id: 'requester', system_affected: 'ERP', request_date: timestamp, created_at: timestamp };
 const problem = { id: 'problem-1', title: 'วิเคราะห์ระบบเครือข่าย', problem_number: 'PRB-001', status: 'เปิด', priority: 'สูง', created_at: timestamp, recurrence_count: 0, problem_incidents: [], problem_tickets: [], problem_configuration_items: [], problem_changes: [], corrective_actions: [] };
-const request = { id: 'request-1', service_name: 'ขอเครื่องคอมพิวเตอร์', service_code: 'SR-001', status: 'กำลังดำเนินการ', priority: 'วิกฤต', requester_id: 'requester', due_at: timestamp, created_at: timestamp, summary: 'รายละเอียดคำขอ', tasks: [], history: [], attachments: [], cycle_time: { approvalMinutes: 5, fulfillmentMinutes: null } };
+const request = {
+  id: 'request-1', service_name: 'ขอเครื่องคอมพิวเตอร์', service_code: 'SR-001', status: 'กำลังดำเนินการ', priority: 'วิกฤต', requester_id: 'requester', due_at: timestamp, created_at: timestamp, summary: 'รายละเอียดคำขอ', tasks: [], history: [], attachments: [], cycle_time: { approvalMinutes: 5, fulfillmentMinutes: null },
+  close_mode: 'requester_confirms',
+  permissions: { canApprove: false, canUpdate: false, canAssign: false, canClose: false, canUpdateTasks: false, canConfirm: false, canCancel: false, canUpload: false },
+};
 const paginated = (item?: object) => ({ items: item ? [item] : [], pagination: { page: 1, pageSize: 100, totalItems: item ? 1 : 0, totalPages: 1 } });
 const clients: QueryClient[] = [];
 
@@ -75,17 +79,17 @@ describe('module list navigation', () => {
   });
 
   it('restores the Service Request tab with back navigation and uses the same priority color in list and detail', async () => {
-    mocks.apiFetch.mockImplementation(async (path: string) => path.startsWith('/api/v1/service-catalog') ? paginated() : path === '/api/v1/service-requests/request-1' ? request : paginated(request));
+    mocks.apiFetch.mockImplementation(async (path: string) => path.startsWith('/api/v1/service-catalog') ? paginated() : path === '/api/v1/service-requests/summary' ? { availableCatalog: 0, mineTotal: 1, actionTotal: 1, visibleTotal: 1, openMine: 1, pendingApproval: 0, overdue: 0 } : path === '/api/v1/service-requests/request-1' ? request : paginated(request));
     mount('/service-requests?tab=all');
     await screen.findByRole('link', { name: request.service_name });
-    expect(screen.getByText('วิกฤต').closest('[data-ui="badge"]')).toHaveAttribute('data-tone', 'danger');
+    expect(screen.getByText('วิกฤต', { selector: '[data-ui="badge"]' })).toHaveAttribute('data-tone', 'danger');
     fireEvent.click(screen.getByRole('button', { name: 'คำขอของฉัน (1)' }));
     expect(screen.getByTestId('current-location')).toHaveTextContent('tab=mine');
     fireEvent.click(screen.getByRole('button', { name: 'ย้อนประวัติ' }));
     await waitFor(() => expect(screen.getByRole('button', { name: 'คำขอทั้งหมด (1)' })).toHaveAttribute('aria-current', 'page'));
     fireEvent.click(screen.getByRole('link', { name: request.service_name }));
     await screen.findByRole('heading', { name: request.service_name });
-    expect(screen.getByText('วิกฤต').closest('[data-ui="badge"]')).toHaveAttribute('data-tone', 'danger');
+    expect(screen.getByText('วิกฤต', { selector: '[data-ui="badge"]' })).toHaveAttribute('data-tone', 'danger');
     fireEvent.click(screen.getByRole('link', { name: 'กลับไปรายการคำขอบริการ' }));
     await waitFor(() => expect(screen.getByRole('button', { name: 'คำขอทั้งหมด (1)' })).toHaveAttribute('aria-current', 'page'));
     expect(screen.getByTestId('current-location')).toHaveTextContent('/service-requests?tab=all');

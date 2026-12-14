@@ -24,7 +24,7 @@ import type { TicketCategory } from '../../types/admin';
  */
 
 const fieldClass =
-  'mt-1 h-10 w-full rounded-[7px] border border-hairline-control px-3 text-[13px] outline-none focus:border-primary-500 focus:ring-1 focus:ring-primary-100 dark:border-slate-600 dark:bg-slate-900 dark:text-slate-100';
+  'mt-1 h-10 w-full rounded-[7px] border border-hairline-control px-3 text-[13px] outline-none focus:border-primary-500 focus:ring-1 focus:ring-primary-100 dark:border-hairline-control dark:bg-surface-page dark:text-ink';
 
 function CreateCauseCodeForm({ cause, categories, onClose }: { cause?: CauseCode; categories: TicketCategory[]; onClose: () => void }) {
   const queryClient = useQueryClient();
@@ -69,7 +69,7 @@ function CreateCauseCodeForm({ cause, categories, onClose }: { cause?: CauseCode
         mutation.mutate();
       }}
     >
-      <label className="block text-xs font-semibold text-slate-600 dark:text-slate-300">
+      <label className="block text-xs font-semibold text-ink-secondary dark:text-ink-muted">
         รหัส
         <input
           required
@@ -80,22 +80,22 @@ function CreateCauseCodeForm({ cause, categories, onClose }: { cause?: CauseCode
           maxLength={32}
           className={`${fieldClass} font-mono`}
         />
-        <span className="mt-1 block text-[10.5px] font-normal text-slate-400">
+        <span className="mt-1 block text-[10.5px] font-normal text-ink-muted">
           ตัวพิมพ์ใหญ่ ตัวเลข ขีดกลางหรือขีดล่าง — แก้รหัสไม่ได้หลังสร้าง
         </span>
       </label>
 
-      <label className="block text-xs font-semibold text-slate-600 dark:text-slate-300">
+      <label className="block text-xs font-semibold text-ink-secondary dark:text-ink-muted">
         ชื่อที่ช่างเห็น
         <input required value={name} onChange={(event) => setName(event.target.value)} maxLength={120} className={fieldClass} />
       </label>
 
-      <label className="block text-xs font-semibold text-slate-600 dark:text-slate-300">
+      <label className="block text-xs font-semibold text-ink-secondary dark:text-ink-muted">
         คำอธิบาย (ไม่บังคับ)
         <input value={description} onChange={(event) => setDescription(event.target.value)} maxLength={500} className={fieldClass} />
       </label>
 
-      <label className="block text-xs font-semibold text-slate-600 dark:text-slate-300">
+      <label className="block text-xs font-semibold text-ink-secondary dark:text-ink-muted">
         ใช้กับหมวดหมู่
         <select value={categoryId} onChange={(event) => setCategoryId(event.target.value)} className={fieldClass}>
           <option value="">ทุกหมวดหมู่</option>
@@ -106,11 +106,11 @@ function CreateCauseCodeForm({ cause, categories, onClose }: { cause?: CauseCode
       </label>
 
       <div data-ui="form-grid" className="grid gap-3 sm:grid-cols-2">
-        <label className="block text-xs font-semibold text-slate-600 dark:text-slate-300">
+        <label className="block text-xs font-semibold text-ink-secondary dark:text-ink-muted">
           Effective Date
           <input type="date" value={effectiveDate} onChange={(event) => setEffectiveDate(event.target.value)} className={fieldClass} />
         </label>
-        <label className="block text-xs font-semibold text-slate-600 dark:text-slate-300">
+        <label className="block text-xs font-semibold text-ink-secondary dark:text-ink-muted">
           Sort Order
           <input type="number" min={0} step={1} value={sortOrder} onChange={(event) => setSortOrder(event.target.value)} className={fieldClass} />
         </label>
@@ -181,7 +181,7 @@ export function CauseCodesSection() {
 
         {query.isLoading && (
           <div className="flex justify-center py-8" role="status">
-            <Loader2 className="h-5 w-5 animate-spin text-slate-400" aria-hidden="true" />
+            <Loader2 className="h-5 w-5 animate-spin text-ink-muted" aria-hidden="true" />
           </div>
         )}
 
@@ -200,7 +200,7 @@ export function CauseCodesSection() {
         {query.data && query.data.length > 0 && (
           <div className="overflow-x-auto">
             <DataTable className="w-full text-left text-sm">
-              <thead className="text-xs uppercase text-slate-500 dark:text-slate-400">
+              <thead className="text-xs uppercase text-ink-secondary dark:text-ink-muted">
                 <tr>
                   <th className="px-2 py-2">รหัส</th>
                   <th className="px-2 py-2">ชื่อ</th>
@@ -212,19 +212,19 @@ export function CauseCodesSection() {
               </thead>
               <tbody>
                 {sortNewestFirst(query.data).map((cause) => (
-                  <tr key={cause.id} className="border-t border-slate-100 dark:border-slate-700">
-                    <td className="px-2 py-2 font-mono text-[12px] text-slate-600 dark:text-slate-300">{cause.code}</td>
+                  <tr key={cause.id} className="border-t border-hairline-row dark:border-hairline">
+                    <td className="px-2 py-2 font-mono text-[12px] text-ink-secondary dark:text-ink-muted">{cause.code}</td>
                     <td className="px-2 py-2">
-                      <span className="font-medium text-slate-800 dark:text-slate-200">{cause.name}</span>
+                      <span className="font-medium text-ink dark:text-ink">{cause.name}</span>
                       {cause.description && (
-                        <span className="mt-0.5 block text-[11px] text-slate-400">{cause.description}</span>
+                        <span className="mt-0.5 block text-[11px] text-ink-muted">{cause.description}</span>
                       )}
                     </td>
-                    <td className="px-2 py-2 text-slate-500 dark:text-slate-400">{cause.category?.name ?? 'ทุกหมวดหมู่'}</td>
+                    <td className="px-2 py-2 text-ink-secondary dark:text-ink-muted">{cause.category?.name ?? 'ทุกหมวดหมู่'}</td>
                     <td className="px-2 py-2">
                       <Badge variant={cause.is_active ? 'success' : 'secondary'}>{cause.is_active ? 'ใช้งาน' : 'ปิดใช้'}</Badge>
                     </td>
-                    <td className="px-2 py-2 text-xs text-slate-500 dark:text-slate-400"><div>{cause.effective_date}</div><div>#{cause.sort_order}</div></td>
+                    <td className="px-2 py-2 text-xs text-ink-secondary dark:text-ink-muted"><div>{cause.effective_date}</div><div>#{cause.sort_order}</div></td>
                     <td className="px-2 py-2 text-right">
                       <RowActions recordLabel={cause.code} actions={[
                         { kind: 'edit', permission: 'cause_code.manage', onClick: () => setEditingCause(cause) },

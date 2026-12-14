@@ -1,3 +1,4 @@
+import { PageSections } from '../../components/ui/PageSections';
 import { DataTable } from '../../components/table/DataTable';
 import { ExportCsvButton } from '../../components/table/ExportCsvButton';
 import { FormModal } from '../../components/ui/Modal';
@@ -105,55 +106,55 @@ function CreateTicketCategoryForm({ category, onClose }: { category?: TicketCate
   return (
     <form data-ui="form-grid"
       onSubmit={handleSubmit((values) => mutation.mutate(values))}
-      className="mb-4 grid grid-cols-1 gap-3 rounded-xl border border-slate-200 bg-slate-50 p-4 sm:grid-cols-2 dark:border-slate-700 dark:bg-slate-900/40"
+      className="mb-4 grid grid-cols-1 gap-3 rounded-xl border border-hairline bg-surface-header p-4 sm:grid-cols-2 dark:border-hairline dark:bg-surface-page/40"
       noValidate
     >
       <div className="flex items-center justify-between sm:col-span-2">
-        <h3 className="text-sm font-bold text-slate-800 dark:text-slate-100">{category ? 'แก้ไขหมวดหมู่ Ticket' : 'เพิ่มหมวดหมู่ Ticket'}</h3>
-        <button type="button" onClick={onClose} className="text-slate-400 hover:text-slate-600">
+        <h3 className="text-sm font-bold text-ink dark:text-ink">{category ? 'แก้ไขหมวดหมู่ Ticket' : 'เพิ่มหมวดหมู่ Ticket'}</h3>
+        <button type="button" onClick={onClose} className="text-ink-muted hover:text-ink-secondary">
           <X className="h-4 w-4" aria-hidden="true" />
         </button>
       </div>
 
       <div>
-        <label htmlFor="tc-code" className="mb-1 block text-xs font-semibold text-slate-600 dark:text-slate-300">
+        <label htmlFor="tc-code" className="mb-1 block text-xs font-semibold text-ink-secondary dark:text-ink-muted">
           Code
         </label>
-        <input id="tc-code" disabled={Boolean(category)} className="w-full rounded-lg border border-slate-300 px-3 py-1.5 font-mono text-sm uppercase dark:border-slate-600 dark:bg-slate-900" {...register('code')} />
-        {category && <p className="mt-1 text-[10px] text-slate-400">Code แก้ไม่ได้เพื่อคงความหมายของข้อมูลย้อนหลัง</p>}
+        <input id="tc-code" disabled={Boolean(category)} className="w-full rounded-lg border border-hairline-control px-3 py-1.5 font-mono text-sm uppercase dark:border-hairline-control dark:bg-surface-page" {...register('code')} />
+        {category && <p className="mt-1 text-[10px] text-ink-muted">Code แก้ไม่ได้เพื่อคงความหมายของข้อมูลย้อนหลัง</p>}
         {errors.code && <p className="mt-1 text-xs text-red-600">{errors.code.message}</p>}
       </div>
 
       <div>
-        <label htmlFor="tc-name" className="mb-1 block text-xs font-semibold text-slate-600 dark:text-slate-300">
+        <label htmlFor="tc-name" className="mb-1 block text-xs font-semibold text-ink-secondary dark:text-ink-muted">
           ชื่อหมวดหมู่
         </label>
         <input
           id="tc-name"
-          className="w-full rounded-lg border border-slate-300 px-3 py-1.5 text-sm dark:border-slate-600 dark:bg-slate-900"
+          className="w-full rounded-lg border border-hairline-control px-3 py-1.5 text-sm dark:border-hairline-control dark:bg-surface-page"
           {...register('name')}
         />
         {errors.name && <p className="mt-1 text-xs text-red-600">{errors.name.message}</p>}
       </div>
 
       <div>
-        <label htmlFor="tc-effective-date" className="mb-1 block text-xs font-semibold text-slate-600 dark:text-slate-300">Effective Date</label>
-        <input id="tc-effective-date" type="date" className="w-full rounded-lg border border-slate-300 px-3 py-1.5 text-sm dark:border-slate-600 dark:bg-slate-900" {...register('effectiveDate')} />
+        <label htmlFor="tc-effective-date" className="mb-1 block text-xs font-semibold text-ink-secondary dark:text-ink-muted">Effective Date</label>
+        <input id="tc-effective-date" type="date" className="w-full rounded-lg border border-hairline-control px-3 py-1.5 text-sm dark:border-hairline-control dark:bg-surface-page" {...register('effectiveDate')} />
         {errors.effectiveDate && <p className="mt-1 text-xs text-red-600">{errors.effectiveDate.message}</p>}
       </div>
 
       <div>
-        <label htmlFor="tc-sort-order" className="mb-1 block text-xs font-semibold text-slate-600 dark:text-slate-300">Sort Order</label>
-        <input id="tc-sort-order" type="number" min={0} step={1} className="w-full rounded-lg border border-slate-300 px-3 py-1.5 text-sm dark:border-slate-600 dark:bg-slate-900" {...register('sortOrder')} />
+        <label htmlFor="tc-sort-order" className="mb-1 block text-xs font-semibold text-ink-secondary dark:text-ink-muted">Sort Order</label>
+        <input id="tc-sort-order" type="number" min={0} step={1} className="w-full rounded-lg border border-hairline-control px-3 py-1.5 text-sm dark:border-hairline-control dark:bg-surface-page" {...register('sortOrder')} />
       </div>
 
       <div>
-        <label htmlFor="tc-priority" className="mb-1 block text-xs font-semibold text-slate-600 dark:text-slate-300">
+        <label htmlFor="tc-priority" className="mb-1 block text-xs font-semibold text-ink-secondary dark:text-ink-muted">
           ความสำคัญเริ่มต้น
         </label>
         <select
           id="tc-priority"
-          className="w-full rounded-lg border border-slate-300 px-3 py-1.5 text-sm dark:border-slate-600 dark:bg-slate-900"
+          className="w-full rounded-lg border border-hairline-control px-3 py-1.5 text-sm dark:border-hairline-control dark:bg-surface-page"
           {...register('defaultPriority')}
         >
           {TICKET_PRIORITIES.map((p) => (
@@ -165,7 +166,7 @@ function CreateTicketCategoryForm({ category, onClose }: { category?: TicketCate
       </div>
 
       <div>
-        <label htmlFor="tc-response" className="mb-1 block text-xs font-semibold text-slate-600 dark:text-slate-300">
+        <label htmlFor="tc-response" className="mb-1 block text-xs font-semibold text-ink-secondary dark:text-ink-muted">
           Response SLA (ชั่วโมง)
         </label>
         <input
@@ -173,13 +174,13 @@ function CreateTicketCategoryForm({ category, onClose }: { category?: TicketCate
           type="number"
           min={0}
           step="0.5"
-          className="w-full rounded-lg border border-slate-300 px-3 py-1.5 text-sm dark:border-slate-600 dark:bg-slate-900"
+          className="w-full rounded-lg border border-hairline-control px-3 py-1.5 text-sm dark:border-hairline-control dark:bg-surface-page"
           {...register('responseSlaHours')}
         />
       </div>
 
       <div>
-        <label htmlFor="tc-resolution" className="mb-1 block text-xs font-semibold text-slate-600 dark:text-slate-300">
+        <label htmlFor="tc-resolution" className="mb-1 block text-xs font-semibold text-ink-secondary dark:text-ink-muted">
           Resolution SLA (ชั่วโมง)
         </label>
         <input
@@ -187,7 +188,7 @@ function CreateTicketCategoryForm({ category, onClose }: { category?: TicketCate
           type="number"
           min={0}
           step="0.5"
-          className="w-full rounded-lg border border-slate-300 px-3 py-1.5 text-sm dark:border-slate-600 dark:bg-slate-900"
+          className="w-full rounded-lg border border-hairline-control px-3 py-1.5 text-sm dark:border-hairline-control dark:bg-surface-page"
           {...register('resolutionSlaHours')}
         />
       </div>
@@ -229,7 +230,7 @@ function TicketCategoriesSection() {
 
         {query.isLoading && (
           <div className="flex justify-center py-8" role="status">
-            <Loader2 className="h-5 w-5 animate-spin text-slate-400" aria-hidden="true" />
+            <Loader2 className="h-5 w-5 animate-spin text-ink-muted" aria-hidden="true" />
           </div>
         )}
 
@@ -240,7 +241,7 @@ function TicketCategoriesSection() {
         {query.data && query.data.length > 0 && (
           <div className="overflow-x-auto">
             <DataTable className="w-full text-left text-sm">
-              <thead className="text-xs uppercase text-slate-500 dark:text-slate-400">
+              <thead className="text-xs uppercase text-ink-secondary dark:text-ink-muted">
                 <tr>
                   <th className="px-2 py-2">Code</th>
                   <th className="px-2 py-2">ชื่อหมวดหมู่</th>
@@ -254,22 +255,22 @@ function TicketCategoriesSection() {
               </thead>
               <tbody>
                 {sortNewestFirst(query.data).map((cat) => (
-                  <tr key={cat.id} className="border-t border-slate-100 dark:border-slate-700">
-                    <td className="px-2 py-2 font-mono text-xs text-slate-500 dark:text-slate-400">{cat.code}</td>
-                    <td className="px-2 py-2 font-medium text-slate-800 dark:text-slate-200">{cat.name}</td>
+                  <tr key={cat.id} className="border-t border-hairline-row dark:border-hairline">
+                    <td className="px-2 py-2 font-mono text-xs text-ink-secondary dark:text-ink-muted">{cat.code}</td>
+                    <td className="px-2 py-2 font-medium text-ink dark:text-ink">{cat.name}</td>
                     <td className="px-2 py-2">
                       <Badge variant={priorityTone[cat.default_priority]}>{cat.default_priority}</Badge>
                     </td>
-                    <td className="px-2 py-2 text-slate-500 dark:text-slate-400">
+                    <td className="px-2 py-2 text-ink-secondary dark:text-ink-muted">
                       {cat.response_sla_hours ? `${cat.response_sla_hours} ชม.` : '—'}
                     </td>
-                    <td className="px-2 py-2 text-slate-500 dark:text-slate-400">
+                    <td className="px-2 py-2 text-ink-secondary dark:text-ink-muted">
                       {cat.resolution_sla_hours ? `${cat.resolution_sla_hours} ชม.` : '—'}
                     </td>
                     <td className="px-2 py-2">
                       <StatusBadge status={cat.status} />
                     </td>
-                    <td className="px-2 py-2 text-xs text-slate-500 dark:text-slate-400"><div>{cat.effective_date}</div><div>#{cat.sort_order}</div></td>
+                    <td className="px-2 py-2 text-xs text-ink-secondary dark:text-ink-muted"><div>{cat.effective_date}</div><div>#{cat.sort_order}</div></td>
                     <td className="px-2 py-2 text-right">
                       <RowActions recordLabel={cat.name} actions={[
                         { kind: 'edit', permission: 'ticket_category.manage', onClick: () => setEditingCategory(cat) },
@@ -336,54 +337,54 @@ function CreateAssetCategoryForm({ category, onClose }: { category?: AssetCatego
   return (
     <form data-ui="form-grid"
       onSubmit={handleSubmit((values) => mutation.mutate(values))}
-      className="mb-4 grid grid-cols-1 gap-3 rounded-xl border border-slate-200 bg-slate-50 p-4 sm:grid-cols-2 dark:border-slate-700 dark:bg-slate-900/40"
+      className="mb-4 grid grid-cols-1 gap-3 rounded-xl border border-hairline bg-surface-header p-4 sm:grid-cols-2 dark:border-hairline dark:bg-surface-page/40"
       noValidate
     >
       <div className="flex items-center justify-between sm:col-span-2">
-        <h3 className="text-sm font-bold text-slate-800 dark:text-slate-100">{category ? 'แก้ไขหมวดหมู่ทรัพย์สิน' : 'เพิ่มหมวดหมู่ทรัพย์สิน'}</h3>
-        <button type="button" onClick={onClose} className="text-slate-400 hover:text-slate-600">
+        <h3 className="text-sm font-bold text-ink dark:text-ink">{category ? 'แก้ไขหมวดหมู่ทรัพย์สิน' : 'เพิ่มหมวดหมู่ทรัพย์สิน'}</h3>
+        <button type="button" onClick={onClose} className="text-ink-muted hover:text-ink-secondary">
           <X className="h-4 w-4" aria-hidden="true" />
         </button>
       </div>
 
       <div>
-        <label htmlFor="ac-code" className="mb-1 block text-xs font-semibold text-slate-600 dark:text-slate-300">Code</label>
-        <input id="ac-code" disabled={Boolean(category)} className="w-full rounded-lg border border-slate-300 px-3 py-1.5 font-mono text-sm uppercase dark:border-slate-600 dark:bg-slate-900" {...register('code')} />
-        {category && <p className="mt-1 text-[10px] text-slate-400">Code แก้ไม่ได้เพื่อคงความหมายของข้อมูลย้อนหลัง</p>}
+        <label htmlFor="ac-code" className="mb-1 block text-xs font-semibold text-ink-secondary dark:text-ink-muted">Code</label>
+        <input id="ac-code" disabled={Boolean(category)} className="w-full rounded-lg border border-hairline-control px-3 py-1.5 font-mono text-sm uppercase dark:border-hairline-control dark:bg-surface-page" {...register('code')} />
+        {category && <p className="mt-1 text-[10px] text-ink-muted">Code แก้ไม่ได้เพื่อคงความหมายของข้อมูลย้อนหลัง</p>}
         {errors.code && <p className="mt-1 text-xs text-red-600">{errors.code.message}</p>}
       </div>
 
       <div>
-        <label htmlFor="ac-name" className="mb-1 block text-xs font-semibold text-slate-600 dark:text-slate-300">
+        <label htmlFor="ac-name" className="mb-1 block text-xs font-semibold text-ink-secondary dark:text-ink-muted">
           ชื่อหมวดหมู่
         </label>
         <input
           id="ac-name"
           placeholder="เช่น โน้ตบุ๊ก"
-          className="w-full rounded-lg border border-slate-300 px-3 py-1.5 text-sm dark:border-slate-600 dark:bg-slate-900"
+          className="w-full rounded-lg border border-hairline-control px-3 py-1.5 text-sm dark:border-hairline-control dark:bg-surface-page"
           {...register('name')}
         />
         {errors.name && <p className="mt-1 text-xs text-red-600">{errors.name.message}</p>}
       </div>
 
       <div>
-        <label htmlFor="ac-effective-date" className="mb-1 block text-xs font-semibold text-slate-600 dark:text-slate-300">Effective Date</label>
-        <input id="ac-effective-date" type="date" className="w-full rounded-lg border border-slate-300 px-3 py-1.5 text-sm dark:border-slate-600 dark:bg-slate-900" {...register('effectiveDate')} />
+        <label htmlFor="ac-effective-date" className="mb-1 block text-xs font-semibold text-ink-secondary dark:text-ink-muted">Effective Date</label>
+        <input id="ac-effective-date" type="date" className="w-full rounded-lg border border-hairline-control px-3 py-1.5 text-sm dark:border-hairline-control dark:bg-surface-page" {...register('effectiveDate')} />
       </div>
 
       <div>
-        <label htmlFor="ac-sort-order" className="mb-1 block text-xs font-semibold text-slate-600 dark:text-slate-300">Sort Order</label>
-        <input id="ac-sort-order" type="number" min={0} step={1} className="w-full rounded-lg border border-slate-300 px-3 py-1.5 text-sm dark:border-slate-600 dark:bg-slate-900" {...register('sortOrder')} />
+        <label htmlFor="ac-sort-order" className="mb-1 block text-xs font-semibold text-ink-secondary dark:text-ink-muted">Sort Order</label>
+        <input id="ac-sort-order" type="number" min={0} step={1} className="w-full rounded-lg border border-hairline-control px-3 py-1.5 text-sm dark:border-hairline-control dark:bg-surface-page" {...register('sortOrder')} />
       </div>
 
       <div>
-        <label htmlFor="ac-prefix" className="mb-1 block text-xs font-semibold text-slate-600 dark:text-slate-300">
+        <label htmlFor="ac-prefix" className="mb-1 block text-xs font-semibold text-ink-secondary dark:text-ink-muted">
           คำนำหน้ารหัสทรัพย์สิน
         </label>
         <input
           id="ac-prefix"
           placeholder="เช่น NB"
-          className="w-full rounded-lg border border-slate-300 px-3 py-1.5 text-sm uppercase dark:border-slate-600 dark:bg-slate-900"
+          className="w-full rounded-lg border border-hairline-control px-3 py-1.5 text-sm uppercase dark:border-hairline-control dark:bg-surface-page"
           {...register('codePrefix')}
         />
         {errors.codePrefix && <p className="mt-1 text-xs text-red-600">{errors.codePrefix.message}</p>}
@@ -426,7 +427,7 @@ function AssetCategoriesSection() {
 
         {query.isLoading && (
           <div className="flex justify-center py-8" role="status">
-            <Loader2 className="h-5 w-5 animate-spin text-slate-400" aria-hidden="true" />
+            <Loader2 className="h-5 w-5 animate-spin text-ink-muted" aria-hidden="true" />
           </div>
         )}
 
@@ -437,7 +438,7 @@ function AssetCategoriesSection() {
         {query.data && query.data.length > 0 && (
           <div className="overflow-x-auto">
             <DataTable className="w-full text-left text-sm">
-              <thead className="text-xs uppercase text-slate-500 dark:text-slate-400">
+              <thead className="text-xs uppercase text-ink-secondary dark:text-ink-muted">
                 <tr>
                   <th className="px-2 py-2">Code</th>
                   <th className="px-2 py-2">ชื่อหมวดหมู่</th>
@@ -449,14 +450,14 @@ function AssetCategoriesSection() {
               </thead>
               <tbody>
                 {sortNewestFirst(query.data).map((cat) => (
-                  <tr key={cat.id} className="border-t border-slate-100 dark:border-slate-700">
-                    <td className="px-2 py-2 font-mono text-xs text-slate-500 dark:text-slate-400">{cat.code}</td>
-                    <td className="px-2 py-2 font-medium text-slate-800 dark:text-slate-200">{cat.name}</td>
-                    <td className="px-2 py-2 font-mono text-xs text-slate-500 dark:text-slate-400">{cat.code_prefix}</td>
+                  <tr key={cat.id} className="border-t border-hairline-row dark:border-hairline">
+                    <td className="px-2 py-2 font-mono text-xs text-ink-secondary dark:text-ink-muted">{cat.code}</td>
+                    <td className="px-2 py-2 font-medium text-ink dark:text-ink">{cat.name}</td>
+                    <td className="px-2 py-2 font-mono text-xs text-ink-secondary dark:text-ink-muted">{cat.code_prefix}</td>
                     <td className="px-2 py-2">
                       <StatusBadge status={cat.status} />
                     </td>
-                    <td className="px-2 py-2 text-xs text-slate-500 dark:text-slate-400"><div>{cat.effective_date}</div><div>#{cat.sort_order}</div></td>
+                    <td className="px-2 py-2 text-xs text-ink-secondary dark:text-ink-muted"><div>{cat.effective_date}</div><div>#{cat.sort_order}</div></td>
                     <td className="px-2 py-2 text-right">
                       <RowActions
                         recordLabel={cat.name}
@@ -520,45 +521,45 @@ function CreateAccessSystemForm({ system, onClose }: { system?: AccessSystem; on
   return (
     <form data-ui="form-grid"
       onSubmit={handleSubmit((values) => mutation.mutate(values))}
-      className="mb-4 grid grid-cols-1 gap-3 rounded-xl border border-slate-200 bg-slate-50 p-4 sm:grid-cols-2 dark:border-slate-700 dark:bg-slate-900/40"
+      className="mb-4 grid grid-cols-1 gap-3 rounded-xl border border-hairline bg-surface-header p-4 sm:grid-cols-2 dark:border-hairline dark:bg-surface-page/40"
       noValidate
     >
       <div className="flex items-center justify-between sm:col-span-2">
-        <h3 className="text-sm font-bold text-slate-800 dark:text-slate-100">{system ? 'แก้ไขระบบงาน' : 'เพิ่มระบบงาน'}</h3>
-        <button type="button" onClick={onClose} className="text-slate-400 hover:text-slate-600">
+        <h3 className="text-sm font-bold text-ink dark:text-ink">{system ? 'แก้ไขระบบงาน' : 'เพิ่มระบบงาน'}</h3>
+        <button type="button" onClick={onClose} className="text-ink-muted hover:text-ink-secondary">
           <X className="h-4 w-4" aria-hidden="true" />
         </button>
       </div>
 
       <div>
-        <label htmlFor="as-code" className="mb-1 block text-xs font-semibold text-slate-600 dark:text-slate-300">Code</label>
-        <input id="as-code" disabled={Boolean(system)} className="w-full rounded-lg border border-slate-300 px-3 py-1.5 font-mono text-sm uppercase dark:border-slate-600 dark:bg-slate-900" {...register('code')} />
-        {system && <p className="mt-1 text-[10px] text-slate-400">Code แก้ไม่ได้เพื่อคงความหมายของข้อมูลย้อนหลัง</p>}
+        <label htmlFor="as-code" className="mb-1 block text-xs font-semibold text-ink-secondary dark:text-ink-muted">Code</label>
+        <input id="as-code" disabled={Boolean(system)} className="w-full rounded-lg border border-hairline-control px-3 py-1.5 font-mono text-sm uppercase dark:border-hairline-control dark:bg-surface-page" {...register('code')} />
+        {system && <p className="mt-1 text-[10px] text-ink-muted">Code แก้ไม่ได้เพื่อคงความหมายของข้อมูลย้อนหลัง</p>}
         {errors.code && <p className="mt-1 text-xs text-red-600">{errors.code.message}</p>}
       </div>
 
       <div className="sm:col-span-2">
-        <label htmlFor="as-name" className="mb-1 block text-xs font-semibold text-slate-600 dark:text-slate-300">
+        <label htmlFor="as-name" className="mb-1 block text-xs font-semibold text-ink-secondary dark:text-ink-muted">
           ชื่อระบบงาน
         </label>
         <input
           id="as-name"
           placeholder="เช่น Google Workspace"
-          className="w-full rounded-lg border border-slate-300 px-3 py-1.5 text-sm dark:border-slate-600 dark:bg-slate-900"
+          className="w-full rounded-lg border border-hairline-control px-3 py-1.5 text-sm dark:border-hairline-control dark:bg-surface-page"
           {...register('name')}
         />
         {errors.name && <p className="mt-1 text-xs text-red-600">{errors.name.message}</p>}
       </div>
 
       <div>
-        <label htmlFor="as-effective-date" className="mb-1 block text-xs font-semibold text-slate-600 dark:text-slate-300">Effective Date</label>
-        <input id="as-effective-date" type="date" className="w-full rounded-lg border border-slate-300 px-3 py-1.5 text-sm dark:border-slate-600 dark:bg-slate-900" {...register('effectiveDate')} />
+        <label htmlFor="as-effective-date" className="mb-1 block text-xs font-semibold text-ink-secondary dark:text-ink-muted">Effective Date</label>
+        <input id="as-effective-date" type="date" className="w-full rounded-lg border border-hairline-control px-3 py-1.5 text-sm dark:border-hairline-control dark:bg-surface-page" {...register('effectiveDate')} />
         {errors.effectiveDate && <p className="mt-1 text-xs text-red-600">{errors.effectiveDate.message}</p>}
       </div>
 
       <div>
-        <label htmlFor="as-sort-order" className="mb-1 block text-xs font-semibold text-slate-600 dark:text-slate-300">Sort Order</label>
-        <input id="as-sort-order" type="number" min={0} step={1} className="w-full rounded-lg border border-slate-300 px-3 py-1.5 text-sm dark:border-slate-600 dark:bg-slate-900" {...register('sortOrder')} />
+        <label htmlFor="as-sort-order" className="mb-1 block text-xs font-semibold text-ink-secondary dark:text-ink-muted">Sort Order</label>
+        <input id="as-sort-order" type="number" min={0} step={1} className="w-full rounded-lg border border-hairline-control px-3 py-1.5 text-sm dark:border-hairline-control dark:bg-surface-page" {...register('sortOrder')} />
       </div>
 
       {serverError && <p className="text-xs text-red-600 sm:col-span-2">{serverError}</p>}
@@ -598,7 +599,7 @@ function AccessSystemsSection() {
 
         {query.isLoading && (
           <div className="flex justify-center py-8" role="status">
-            <Loader2 className="h-5 w-5 animate-spin text-slate-400" aria-hidden="true" />
+            <Loader2 className="h-5 w-5 animate-spin text-ink-muted" aria-hidden="true" />
           </div>
         )}
 
@@ -609,7 +610,7 @@ function AccessSystemsSection() {
         {query.data && query.data.length > 0 && (
           <div className="overflow-x-auto">
             <DataTable className="w-full text-left text-sm">
-              <thead className="text-xs uppercase text-slate-500 dark:text-slate-400">
+              <thead className="text-xs uppercase text-ink-secondary dark:text-ink-muted">
                 <tr>
                   <th className="px-2 py-2">Code</th>
                   <th className="px-2 py-2">ชื่อระบบงาน</th>
@@ -620,13 +621,13 @@ function AccessSystemsSection() {
               </thead>
               <tbody>
                 {sortNewestFirst(query.data).map((system) => (
-                  <tr key={system.id} className="border-t border-slate-100 dark:border-slate-700">
-                    <td className="px-2 py-2 font-mono text-xs text-slate-500 dark:text-slate-400">{system.code}</td>
-                    <td className="px-2 py-2 font-medium text-slate-800 dark:text-slate-200">{system.name}</td>
+                  <tr key={system.id} className="border-t border-hairline-row dark:border-hairline">
+                    <td className="px-2 py-2 font-mono text-xs text-ink-secondary dark:text-ink-muted">{system.code}</td>
+                    <td className="px-2 py-2 font-medium text-ink dark:text-ink">{system.name}</td>
                     <td className="px-2 py-2">
                       <StatusBadge status={system.status} />
                     </td>
-                    <td className="px-2 py-2 text-xs text-slate-500 dark:text-slate-400"><div>{system.effective_date}</div><div>#{system.sort_order}</div></td>
+                    <td className="px-2 py-2 text-xs text-ink-secondary dark:text-ink-muted"><div>{system.effective_date}</div><div>#{system.sort_order}</div></td>
                     <td className="px-2 py-2 text-right">
                       <RowActions recordLabel={system.name} actions={[
                         { kind: 'edit', permission: 'access_system.manage', onClick: () => setEditingSystem(system) },
@@ -710,46 +711,46 @@ function CreateAccessControlItemForm({
   });
 
   return (
-    <form data-ui="form-grid" onSubmit={handleSubmit((values) => mutation.mutate(values))} className="grid grid-cols-1 gap-3 rounded-xl border border-slate-200 bg-slate-50 p-4 sm:grid-cols-2 dark:border-slate-700 dark:bg-slate-900/40" noValidate>
+    <form data-ui="form-grid" onSubmit={handleSubmit((values) => mutation.mutate(values))} className="grid grid-cols-1 gap-3 rounded-xl border border-hairline bg-surface-header p-4 sm:grid-cols-2 dark:border-hairline dark:bg-surface-page/40" noValidate>
       <div className="flex items-center justify-between sm:col-span-2">
-        <h3 className="text-sm font-bold text-slate-800 dark:text-slate-100">{item ? 'แก้ไข RBAC item' : 'เพิ่ม RBAC item'}</h3>
-        <button type="button" onClick={onClose} className="text-slate-400 hover:text-slate-600"><X className="h-4 w-4" aria-hidden="true" /></button>
+        <h3 className="text-sm font-bold text-ink dark:text-ink">{item ? 'แก้ไข RBAC item' : 'เพิ่ม RBAC item'}</h3>
+        <button type="button" onClick={onClose} className="text-ink-muted hover:text-ink-secondary"><X className="h-4 w-4" aria-hidden="true" /></button>
       </div>
       <div>
-        <label htmlFor="aci-system" className="mb-1 block text-xs font-semibold text-slate-600 dark:text-slate-300">ระบบงาน</label>
-        <select id="aci-system" className="w-full rounded-lg border border-slate-300 px-3 py-1.5 text-sm dark:border-slate-600 dark:bg-slate-900" {...register('systemId')}>
+        <label htmlFor="aci-system" className="mb-1 block text-xs font-semibold text-ink-secondary dark:text-ink-muted">ระบบงาน</label>
+        <select id="aci-system" className="w-full rounded-lg border border-hairline-control px-3 py-1.5 text-sm dark:border-hairline-control dark:bg-surface-page" {...register('systemId')}>
           <option value="">— เลือกระบบงาน —</option>
           {systems.map((system) => <option key={system.id} value={system.id}>{system.name}</option>)}
         </select>
         {errors.systemId && <p className="mt-1 text-xs text-red-600">{errors.systemId.message}</p>}
       </div>
       <div>
-        <label htmlFor="aci-kind" className="mb-1 block text-xs font-semibold text-slate-600 dark:text-slate-300">ชนิด</label>
-        <select id="aci-kind" className="w-full rounded-lg border border-slate-300 px-3 py-1.5 text-sm dark:border-slate-600 dark:bg-slate-900" {...register('kind')}>
+        <label htmlFor="aci-kind" className="mb-1 block text-xs font-semibold text-ink-secondary dark:text-ink-muted">ชนิด</label>
+        <select id="aci-kind" className="w-full rounded-lg border border-hairline-control px-3 py-1.5 text-sm dark:border-hairline-control dark:bg-surface-page" {...register('kind')}>
           <option value="role">Role</option><option value="profile">Profile</option><option value="group">Group</option><option value="entitlement">Entitlement</option>
         </select>
       </div>
       <div>
-        <label htmlFor="aci-code" className="mb-1 block text-xs font-semibold text-slate-600 dark:text-slate-300">รหัสสิทธิ์</label>
-        <input id="aci-code" className="w-full rounded-lg border border-slate-300 px-3 py-1.5 text-sm dark:border-slate-600 dark:bg-slate-900" {...register('code')} />
+        <label htmlFor="aci-code" className="mb-1 block text-xs font-semibold text-ink-secondary dark:text-ink-muted">รหัสสิทธิ์</label>
+        <input id="aci-code" className="w-full rounded-lg border border-hairline-control px-3 py-1.5 text-sm dark:border-hairline-control dark:bg-surface-page" {...register('code')} />
         {errors.code && <p className="mt-1 text-xs text-red-600">{errors.code.message}</p>}
       </div>
       <div>
-        <label htmlFor="aci-name" className="mb-1 block text-xs font-semibold text-slate-600 dark:text-slate-300">ชื่อสิทธิ์</label>
-        <input id="aci-name" className="w-full rounded-lg border border-slate-300 px-3 py-1.5 text-sm dark:border-slate-600 dark:bg-slate-900" {...register('name')} />
+        <label htmlFor="aci-name" className="mb-1 block text-xs font-semibold text-ink-secondary dark:text-ink-muted">ชื่อสิทธิ์</label>
+        <input id="aci-name" className="w-full rounded-lg border border-hairline-control px-3 py-1.5 text-sm dark:border-hairline-control dark:bg-surface-page" {...register('name')} />
         {errors.name && <p className="mt-1 text-xs text-red-600">{errors.name.message}</p>}
       </div>
 
       <div className="sm:col-span-2">
-        <span className="mb-1 block text-xs font-semibold text-slate-600 dark:text-slate-300">Actions ที่ item นี้อนุญาต</span>
-        <div data-ui="card" className="flex flex-wrap gap-3 rounded-lg border border-slate-200 bg-white p-2 dark:border-slate-700 dark:bg-slate-900">
+        <span className="mb-1 block text-xs font-semibold text-ink-secondary dark:text-ink-muted">Actions ที่ item นี้อนุญาต</span>
+        <div data-ui="card" className="flex flex-wrap gap-3 rounded-lg border border-hairline bg-surface p-2 dark:border-hairline dark:bg-surface-page">
           {ACCESS_ITEM_ACTIONS.map((action) => <label key={action} className="flex items-center gap-1.5 text-xs"><input type="checkbox" value={action} {...register('permissionActions')} />{action}</label>)}
         </div>
         {errors.permissionActions && <p className="mt-1 text-xs text-red-600">{errors.permissionActions.message}</p>}
       </div>
       <div>
-        <label htmlFor="aci-classification" className="mb-1 block text-xs font-semibold text-slate-600 dark:text-slate-300">Data Classification</label>
-        <select id="aci-classification" className="w-full rounded-lg border border-slate-300 px-3 py-1.5 text-sm dark:border-slate-600 dark:bg-slate-900" {...register('dataClassification')}>
+        <label htmlFor="aci-classification" className="mb-1 block text-xs font-semibold text-ink-secondary dark:text-ink-muted">Data Classification</label>
+        <select id="aci-classification" className="w-full rounded-lg border border-hairline-control px-3 py-1.5 text-sm dark:border-hairline-control dark:bg-surface-page" {...register('dataClassification')}>
           {ACCESS_ITEM_CLASSIFICATIONS.map((classification) => <option key={classification} value={classification}>{classification}</option>)}
         </select>
       </div>
@@ -758,23 +759,23 @@ function CreateAccessControlItemForm({
         <label htmlFor="aci-privileged" className="font-semibold text-amber-700 dark:text-amber-300">Privileged Access</label>
       </div>
       <div>
-        <label htmlFor="aci-owner" className="mb-1 block text-xs font-semibold text-slate-600 dark:text-slate-300">System Owner</label>
-        <select id="aci-owner" className="w-full rounded-lg border border-slate-300 px-3 py-1.5 text-sm dark:border-slate-600 dark:bg-slate-900" {...register('systemOwnerId')}>
+        <label htmlFor="aci-owner" className="mb-1 block text-xs font-semibold text-ink-secondary dark:text-ink-muted">System Owner</label>
+        <select id="aci-owner" className="w-full rounded-lg border border-hairline-control px-3 py-1.5 text-sm dark:border-hairline-control dark:bg-surface-page" {...register('systemOwnerId')}>
           <option value="">— เลือกผู้รับผิดชอบ —</option>
           {people.map((person) => <option key={person.id} value={person.id}>{person.full_name} ({person.email})</option>)}
         </select>
         {errors.systemOwnerId && <p className="mt-1 text-xs text-red-600">{errors.systemOwnerId.message}</p>}
       </div>
       <div>
-        <label htmlFor="aci-approver" className="mb-1 block text-xs font-semibold text-slate-600 dark:text-slate-300">Default Approver (ถ้ามี)</label>
-        <select id="aci-approver" className="w-full rounded-lg border border-slate-300 px-3 py-1.5 text-sm dark:border-slate-600 dark:bg-slate-900" {...register('defaultApproverId')}>
+        <label htmlFor="aci-approver" className="mb-1 block text-xs font-semibold text-ink-secondary dark:text-ink-muted">Default Approver (ถ้ามี)</label>
+        <select id="aci-approver" className="w-full rounded-lg border border-hairline-control px-3 py-1.5 text-sm dark:border-hairline-control dark:bg-surface-page" {...register('defaultApproverId')}>
           <option value="">— ใช้หัวหน้างานผู้รับสิทธิ์ —</option>
           {people.map((person) => <option key={person.id} value={person.id}>{person.full_name} ({person.email})</option>)}
         </select>
       </div>
       <div className="sm:col-span-2">
-        <label htmlFor="aci-description" className="mb-1 block text-xs font-semibold text-slate-600 dark:text-slate-300">คำอธิบาย</label>
-        <textarea id="aci-description" rows={2} className="w-full rounded-lg border border-slate-300 px-3 py-1.5 text-sm dark:border-slate-600 dark:bg-slate-900" {...register('description')} />
+        <label htmlFor="aci-description" className="mb-1 block text-xs font-semibold text-ink-secondary dark:text-ink-muted">คำอธิบาย</label>
+        <textarea id="aci-description" rows={2} className="w-full rounded-lg border border-hairline-control px-3 py-1.5 text-sm dark:border-hairline-control dark:bg-surface-page" {...register('description')} />
       </div>
       {serverError && <p className="text-xs text-red-600 sm:col-span-2">{serverError}</p>}
       <div className="sm:col-span-2"><Button type="submit" size="sm" isLoading={isSubmitting}>บันทึก</Button></div>
@@ -810,9 +811,9 @@ function AccessControlItemsSection() {
       <CardBody>
         {showCreate && <FormModal title="เพิ่ม RBAC item" description="กำหนดสิทธิ์จริงของแต่ละระบบสำหรับให้ผู้ใช้เลือก" size="lg" onClose={() => setShowCreate(false)}><CreateAccessControlItemForm systems={systems} people={peopleQuery.data ?? []} onClose={() => setShowCreate(false)} /></FormModal>}
         {editingItem && <FormModal title="แก้ไข RBAC item" size="lg" onClose={() => setEditingItem(null)}><CreateAccessControlItemForm item={editingItem} systems={systems} people={peopleQuery.data ?? []} onClose={() => setEditingItem(null)} /></FormModal>}
-        {itemsQuery.isLoading && <div className="flex justify-center py-8" role="status"><Loader2 className="h-5 w-5 animate-spin text-slate-400" aria-hidden="true" /></div>}
+        {itemsQuery.isLoading && <div className="flex justify-center py-8" role="status"><Loader2 className="h-5 w-5 animate-spin text-ink-muted" aria-hidden="true" /></div>}
         {items.length === 0 && !itemsQuery.isLoading && <EmptyState icon={<KeyRound className="h-10 w-10" aria-hidden="true" />} title="ยังไม่มี RBAC item" />}
-        {items.length > 0 && <div className="overflow-x-auto"><DataTable className="w-full text-left text-sm"><thead className="text-xs uppercase text-slate-500 dark:text-slate-400"><tr><th className="px-2 py-2">ระบบ / ชนิด</th><th className="px-2 py-2">ชื่อสิทธิ์</th><th className="px-2 py-2">Actions</th><th className="px-2 py-2">Classification</th><th className="px-2 py-2">Owner / Approver</th><th className="px-2 py-2">สถานะ</th><th className="px-2 py-2" /></tr></thead><tbody>{sortNewestFirst(items).map((item) => <tr key={item.id} className="border-t border-slate-100 dark:border-slate-700"><td className="px-2 py-2"><div className="font-medium">{item.access_systems?.name ?? systems.find((system) => system.id === item.system_id)?.name ?? '—'}</div><div className="text-xs uppercase text-slate-500">{item.kind} · {item.code}</div></td><td className="px-2 py-2 font-medium">{item.name}</td><td className="px-2 py-2 text-xs">{item.permission_actions.join(', ')}</td><td className="px-2 py-2 text-xs">{item.data_classification}{item.privileged_access && <div className="font-semibold text-red-600">Privileged</div>}</td><td className="px-2 py-2 text-xs text-slate-500"><div>{item.system_owner?.full_name ?? '—'}</div><div>→ {item.default_approver?.full_name ?? 'หัวหน้างาน'}</div></td><td className="px-2 py-2"><StatusBadge status={item.status} /></td><td className="px-2 py-2 text-right"><RowActions recordLabel={item.name} actions={[{ kind: 'edit', permission: 'access_system.manage', onClick: () => setEditingItem(item) }, { kind: 'custom', icon: item.status === 'active' ? Ban : CheckCircle2, label: item.status === 'active' ? 'ระงับ' : 'เปิดใช้งาน', permission: 'access_system.manage', onClick: () => toggleStatus.mutate({ id: item.id, status: item.status === 'active' ? 'inactive' : 'active' }) }]} /></td></tr>)}</tbody></DataTable></div>}
+        {items.length > 0 && <div className="overflow-x-auto"><DataTable className="w-full text-left text-sm"><thead className="text-xs uppercase text-ink-secondary dark:text-ink-muted"><tr><th className="px-2 py-2">ระบบ / ชนิด</th><th className="px-2 py-2">ชื่อสิทธิ์</th><th className="px-2 py-2">Actions</th><th className="px-2 py-2">Classification</th><th className="px-2 py-2">Owner / Approver</th><th className="px-2 py-2">สถานะ</th><th className="px-2 py-2" /></tr></thead><tbody>{sortNewestFirst(items).map((item) => <tr key={item.id} className="border-t border-hairline-row dark:border-hairline"><td className="px-2 py-2"><div className="font-medium">{item.access_systems?.name ?? systems.find((system) => system.id === item.system_id)?.name ?? '—'}</div><div className="text-xs uppercase text-ink-secondary">{item.kind} · {item.code}</div></td><td className="px-2 py-2 font-medium">{item.name}</td><td className="px-2 py-2 text-xs">{item.permission_actions.join(', ')}</td><td className="px-2 py-2 text-xs">{item.data_classification}{item.privileged_access && <div className="font-semibold text-red-600">Privileged</div>}</td><td className="px-2 py-2 text-xs text-ink-secondary"><div>{item.system_owner?.full_name ?? '—'}</div><div>→ {item.default_approver?.full_name ?? 'หัวหน้างาน'}</div></td><td className="px-2 py-2"><StatusBadge status={item.status} /></td><td className="px-2 py-2 text-right"><RowActions recordLabel={item.name} actions={[{ kind: 'edit', permission: 'access_system.manage', onClick: () => setEditingItem(item) }, { kind: 'custom', icon: item.status === 'active' ? Ban : CheckCircle2, label: item.status === 'active' ? 'ระงับ' : 'เปิดใช้งาน', permission: 'access_system.manage', onClick: () => toggleStatus.mutate({ id: item.id, status: item.status === 'active' ? 'inactive' : 'active' }) }]} /></td></tr>)}</tbody></DataTable></div>}
       </CardBody>
     </Card>
   );
@@ -862,9 +863,9 @@ function MasterDataImportModal({ onClose }: { onClose: () => void }) {
   return (
     <Modal title="Import Master Data จาก CSV" description="ต้องมีคอลัมน์ Code, Name และรองรับ Status, Effective Date, Sort Order · สูงสุด 1,000 แถว" icon={<FileUp className="h-5 w-5" />} size="lg" onClose={onClose}>
       <div className="space-y-4 p-5">
-        <label className="block text-xs font-semibold text-slate-600 dark:text-slate-300">
+        <label className="block text-xs font-semibold text-ink-secondary dark:text-ink-muted">
           ชนิดข้อมูลที่จะนำเข้า
-          <select value={kind} onChange={(event) => setKind(event.target.value as MasterDataKind)} className="mt-1 h-10 w-full rounded-lg border border-slate-300 bg-white px-3 text-sm dark:border-slate-600 dark:bg-slate-900">
+          <select value={kind} onChange={(event) => setKind(event.target.value as MasterDataKind)} className="mt-1 h-10 w-full rounded-lg border border-hairline-control bg-surface px-3 text-sm dark:border-hairline-control dark:bg-surface-page">
             {MASTER_KIND_OPTIONS.map((option) => <option key={option.value} value={option.value}>{option.label}</option>)}
           </select>
         </label>
@@ -878,11 +879,11 @@ function MasterDataImportModal({ onClose }: { onClose: () => void }) {
             void file.text().then(parse);
           }} />
         </label>
-        <label className="block text-xs font-semibold text-slate-600 dark:text-slate-300">
+        <label className="block text-xs font-semibold text-ink-secondary dark:text-ink-muted">
           หรือวาง CSV
-          <textarea rows={9} value={raw} onChange={(event) => parse(event.target.value)} placeholder={'Code,Name,Status,Effective Date,Sort Order\nNET-001,Network,active,2026-09-13,10'} className="mt-1 w-full rounded-lg border border-slate-300 px-3 py-2 font-mono text-xs dark:border-slate-600 dark:bg-slate-900" />
+          <textarea rows={9} value={raw} onChange={(event) => parse(event.target.value)} placeholder={'Code,Name,Status,Effective Date,Sort Order\nNET-001,Network,active,2026-09-13,10'} className="mt-1 w-full rounded-lg border border-hairline-control px-3 py-2 font-mono text-xs dark:border-hairline-control dark:bg-surface-page" />
         </label>
-        <div className="flex items-center justify-between rounded-lg bg-slate-50 px-3 py-2 text-xs dark:bg-slate-900"><span><strong>{rows.length}</strong> แถวพร้อมนำเข้า · Code เดิมจะถูกอัปเดต ไม่สร้างรายการซ้ำ</span><FileUp className="h-4 w-4 text-slate-400" /></div>
+        <div className="flex items-center justify-between rounded-lg bg-surface-header px-3 py-2 text-xs dark:bg-surface-page"><span><strong>{rows.length}</strong> แถวพร้อมนำเข้า · Code เดิมจะถูกอัปเดต ไม่สร้างรายการซ้ำ</span><FileUp className="h-4 w-4 text-ink-muted" /></div>
         {error && <p role="alert" className="rounded-lg bg-rose-50 px-3 py-2 text-sm text-rose-700 dark:bg-rose-950/30 dark:text-rose-200">{error}</p>}
         <div className="flex justify-end gap-2"><Button variant="ghost" onClick={onClose}>ยกเลิก</Button><Button isLoading={mutation.isPending} disabled={rows.length === 0} onClick={() => mutation.mutate()}><Upload className="h-4 w-4" />นำเข้า {rows.length} แถว</Button></div>
       </div>
@@ -910,9 +911,9 @@ function MasterDataMergeModal({ source, candidates, onClose }: { source: MasterD
     <Modal title="Merge Duplicate" description="ย้ายข้อมูลที่อ้างอิงจากรายการซ้ำไปยังรายการหลัก แล้วคงรายการซ้ำเป็น Inactive" icon={<GitMerge className="h-5 w-5" />} size="md" onClose={onClose}>
       <div className="space-y-4 p-5">
         <div className="rounded-xl border border-amber-200 bg-amber-50 px-3 py-3 text-sm text-amber-900 dark:border-amber-900/70 dark:bg-amber-950/30 dark:text-amber-100"><p className="font-bold">ต้นทาง: {source.code} · {source.name}</p><p className="mt-1 text-xs">จะไม่ลบข้อมูลต้นทาง แต่เปลี่ยนเป็น Inactive เพื่อเก็บประวัติ</p></div>
-        <label className="block text-xs font-semibold text-slate-600 dark:text-slate-300">รวมเข้ากับรายการหลัก<select value={targetId} onChange={(event) => setTargetId(event.target.value)} className="mt-1 h-10 w-full rounded-lg border border-slate-300 bg-white px-3 text-sm dark:border-slate-600 dark:bg-slate-900"><option value="">— เลือกรายการ —</option>{candidates.map((item) => <option key={item.id} value={item.id}>{item.code} · {item.name}{item.status === 'inactive' ? ' (Inactive)' : ''}</option>)}</select></label>
-        {target && <p className="text-xs text-slate-500">Used By ของปลายทาง: {target.used_by_count} รายการ</p>}
-        <label className="block text-xs font-semibold text-slate-600 dark:text-slate-300">เหตุผลการรวม <textarea required minLength={3} rows={3} value={reason} onChange={(event) => setReason(event.target.value)} placeholder="เช่น รวมชื่อหมวดที่สะกดต่างกันให้ใช้รหัสเดียว" className="mt-1 w-full rounded-lg border border-slate-300 px-3 py-2 text-sm dark:border-slate-600 dark:bg-slate-900" /></label>
+        <label className="block text-xs font-semibold text-ink-secondary dark:text-ink-muted">รวมเข้ากับรายการหลัก<select value={targetId} onChange={(event) => setTargetId(event.target.value)} className="mt-1 h-10 w-full rounded-lg border border-hairline-control bg-surface px-3 text-sm dark:border-hairline-control dark:bg-surface-page"><option value="">— เลือกรายการ —</option>{candidates.map((item) => <option key={item.id} value={item.id}>{item.code} · {item.name}{item.status === 'inactive' ? ' (Inactive)' : ''}</option>)}</select></label>
+        {target && <p className="text-xs text-ink-secondary">Used By ของปลายทาง: {target.used_by_count} รายการ</p>}
+        <label className="block text-xs font-semibold text-ink-secondary dark:text-ink-muted">เหตุผลการรวม <textarea required minLength={3} rows={3} value={reason} onChange={(event) => setReason(event.target.value)} placeholder="เช่น รวมชื่อหมวดที่สะกดต่างกันให้ใช้รหัสเดียว" className="mt-1 w-full rounded-lg border border-hairline-control px-3 py-2 text-sm dark:border-hairline-control dark:bg-surface-page" /></label>
         {error && <p role="alert" className="text-xs text-rose-600">{error}</p>}
         <div className="flex justify-end gap-2"><Button variant="ghost" onClick={onClose}>ยกเลิก</Button><Button isLoading={mutation.isPending} disabled={!targetId || reason.trim().length < 3} onClick={() => mutation.mutate()}><GitMerge className="h-4 w-4" />ยืนยัน Merge</Button></div>
       </div>
@@ -928,10 +929,10 @@ function MasterDataAuditHistoryModal({ item, onClose }: { item: MasterDataRegist
   return (
     <Modal title={`Audit History · ${item.code}`} description={`${item.kind_label} · ${item.name}`} icon={<History className="h-5 w-5" />} size="lg" onClose={onClose}>
       <div className="p-5">
-        {query.isLoading && <div className="flex justify-center py-8" role="status"><Loader2 className="h-5 w-5 animate-spin text-slate-400" /></div>}
+        {query.isLoading && <div className="flex justify-center py-8" role="status"><Loader2 className="h-5 w-5 animate-spin text-ink-muted" /></div>}
         {query.isError && <p className="rounded-lg bg-rose-50 px-3 py-2 text-sm text-rose-700">โหลด Audit History ไม่สำเร็จ</p>}
         {query.data && query.data.length === 0 && <EmptyState icon={<History className="h-8 w-8" />} title="ยังไม่มีประวัติ" />}
-        {query.data && query.data.length > 0 && <div className="overflow-x-auto"><DataTable className="w-full text-left text-sm"><thead className="text-xs text-slate-500"><tr><th className="px-2 py-2">วันเวลา</th><th className="px-2 py-2">การกระทำ</th><th className="px-2 py-2">ผู้ดำเนินการ</th><th className="px-2 py-2">รายละเอียด</th></tr></thead><tbody>{query.data.map((entry) => <tr key={entry.id} className="border-t border-slate-100 dark:border-slate-700"><td className="whitespace-nowrap px-2 py-2 text-xs text-slate-500">{new Date(entry.created_at).toLocaleString('th-TH')}</td><td className="px-2 py-2 font-semibold">{entry.action}</td><td className="px-2 py-2 text-xs">{entry.actor_email ?? 'ระบบ'}</td><td className="max-w-[320px] px-2 py-2 text-xs text-slate-500">{entry.detail ? JSON.stringify(entry.detail) : '—'}</td></tr>)}</tbody></DataTable></div>}
+        {query.data && query.data.length > 0 && <div className="overflow-x-auto"><DataTable className="w-full text-left text-sm"><thead className="text-xs text-ink-secondary"><tr><th className="px-2 py-2">วันเวลา</th><th className="px-2 py-2">การกระทำ</th><th className="px-2 py-2">ผู้ดำเนินการ</th><th className="px-2 py-2">รายละเอียด</th></tr></thead><tbody>{query.data.map((entry) => <tr key={entry.id} className="border-t border-hairline-row dark:border-hairline"><td className="whitespace-nowrap px-2 py-2 text-xs text-ink-secondary">{new Date(entry.created_at).toLocaleString('th-TH')}</td><td className="px-2 py-2 font-semibold">{entry.action}</td><td className="px-2 py-2 text-xs">{entry.actor_email ?? 'ระบบ'}</td><td className="max-w-[320px] px-2 py-2 text-xs text-ink-secondary">{entry.detail ? JSON.stringify(entry.detail) : '—'}</td></tr>)}</tbody></DataTable></div>}
       </div>
     </Modal>
   );
@@ -957,16 +958,16 @@ function MasterDataRegistrySection() {
 
   return (
     <Card>
-      <CardHeader className="flex flex-wrap items-center justify-between gap-3"><div><span className="flex items-center gap-2"><Database className="h-4 w-4 text-primary-600" />ทะเบียนกลางทั้งหมด</span><p className="mt-1 text-xs font-normal text-slate-500">Code เดียว ใช้ร่วมกันทุกโมดูล · รายการที่ถูกอ้างอิงจะใช้ Inactive แทนการลบ</p></div><div className="flex flex-wrap gap-2">{manageAny && <Button size="sm" variant="outline" onClick={() => setShowImport(true)}><Upload className="h-4 w-4" />Import CSV</Button>}<ExportCsvButton disabled={filtered.length === 0} fileName="master-data-registry.csv" label="Export" getRows={() => [['Type', 'Code', 'Name', 'Status', 'Effective Date', 'Sort Order', 'Used By'], ...filtered.map((item) => [item.kind_label, item.code, item.name, item.status, item.effective_date, item.sort_order, item.used_by.map((usage) => `${usage.label}: ${usage.count}`).join(' · ') || '—'])]} /></div></CardHeader>
+      <CardHeader className="flex flex-wrap items-center justify-between gap-3"><div><span className="flex items-center gap-2"><Database className="h-4 w-4 text-primary-600" />ทะเบียนกลางทั้งหมด</span><p className="mt-1 text-xs font-normal text-ink-secondary">Code เดียว ใช้ร่วมกันทุกโมดูล · รายการที่ถูกอ้างอิงจะใช้ Inactive แทนการลบ</p></div><div className="flex flex-wrap gap-2">{manageAny && <Button size="sm" variant="outline" onClick={() => setShowImport(true)}><Upload className="h-4 w-4" />Import CSV</Button>}<ExportCsvButton disabled={filtered.length === 0} fileName="master-data-registry.csv" label="Export" getRows={() => [['Type', 'Code', 'Name', 'Status', 'Effective Date', 'Sort Order', 'Used By'], ...filtered.map((item) => [item.kind_label, item.code, item.name, item.status, item.effective_date, item.sort_order, item.used_by.map((usage) => `${usage.label}: ${usage.count}`).join(' · ') || '—'])]} /></div></CardHeader>
       <CardBody>
         {showImport && <MasterDataImportModal onClose={() => setShowImport(false)} />}
         {mergeSource && <MasterDataMergeModal source={mergeSource} candidates={sourceCandidates} onClose={() => setMergeSource(null)} />}
         {auditItem && <MasterDataAuditHistoryModal item={auditItem} onClose={() => setAuditItem(null)} />}
-        <div data-ui="form-grid" className="mb-4 grid gap-2 md:grid-cols-[minmax(220px,1fr)_190px_150px]"><label className="relative block"><Search className="absolute left-3 top-2.5 h-4 w-4 text-slate-400" /><span className="sr-only">ค้นหา Master Data</span><input value={search} onChange={(event) => setSearch(event.target.value)} placeholder="ค้นหา Code, Name หรือชนิดข้อมูล" className="h-10 w-full rounded-lg border border-slate-300 bg-white pl-9 pr-3 text-sm dark:border-slate-600 dark:bg-slate-900" /></label><select aria-label="กรองชนิดข้อมูล" value={kindFilter} onChange={(event) => setKindFilter(event.target.value as MasterDataKind | '')} className="h-10 rounded-lg border border-slate-300 bg-white px-3 text-sm dark:border-slate-600 dark:bg-slate-900"><option value="">ทุกชนิดข้อมูล</option>{MASTER_KIND_OPTIONS.map((option) => <option key={option.value} value={option.value}>{option.label}</option>)}</select><select aria-label="กรองสถานะ" value={statusFilter} onChange={(event) => setStatusFilter(event.target.value as typeof statusFilter)} className="h-10 rounded-lg border border-slate-300 bg-white px-3 text-sm dark:border-slate-600 dark:bg-slate-900"><option value="">ทุกสถานะ</option><option value="active">ใช้งาน</option><option value="inactive">Inactive</option></select></div>
-        {query.isLoading && <div className="flex justify-center py-10" role="status"><Loader2 className="h-5 w-5 animate-spin text-slate-400" /></div>}
+        <div data-ui="form-grid" className="mb-4 grid gap-2 md:grid-cols-[minmax(220px,1fr)_190px_150px]"><label className="relative block"><Search className="absolute left-3 top-2.5 h-4 w-4 text-ink-muted" /><span className="sr-only">ค้นหา Master Data</span><input value={search} onChange={(event) => setSearch(event.target.value)} placeholder="ค้นหา Code, Name หรือชนิดข้อมูล" className="h-10 w-full rounded-lg border border-hairline-control bg-surface pl-9 pr-3 text-sm dark:border-hairline-control dark:bg-surface-page" /></label><select aria-label="กรองชนิดข้อมูล" value={kindFilter} onChange={(event) => setKindFilter(event.target.value as MasterDataKind | '')} className="h-10 rounded-lg border border-hairline-control bg-surface px-3 text-sm dark:border-hairline-control dark:bg-surface-page"><option value="">ทุกชนิดข้อมูล</option>{MASTER_KIND_OPTIONS.map((option) => <option key={option.value} value={option.value}>{option.label}</option>)}</select><select aria-label="กรองสถานะ" value={statusFilter} onChange={(event) => setStatusFilter(event.target.value as typeof statusFilter)} className="h-10 rounded-lg border border-hairline-control bg-surface px-3 text-sm dark:border-hairline-control dark:bg-surface-page"><option value="">ทุกสถานะ</option><option value="active">ใช้งาน</option><option value="inactive">Inactive</option></select></div>
+        {query.isLoading && <div className="flex justify-center py-10" role="status"><Loader2 className="h-5 w-5 animate-spin text-ink-muted" /></div>}
         {query.isError && <p className="rounded-lg bg-rose-50 px-3 py-2 text-sm text-rose-700">โหลดทะเบียนกลางไม่สำเร็จ กรุณาลองใหม่</p>}
         {!query.isLoading && !query.isError && filtered.length === 0 && <EmptyState icon={<Database className="h-10 w-10" />} title="ไม่พบรายการ Master Data" message="ลองเปลี่ยนตัวกรองหรือเพิ่มรายการใหม่จากส่วนจัดการด้านล่าง" />}
-        {filtered.length > 0 && <div className="overflow-x-auto"><DataTable className="w-full min-w-[980px] text-left text-sm"><thead className="text-xs uppercase text-slate-500 dark:text-slate-400"><tr><th className="px-2 py-2">Type</th><th className="px-2 py-2">Code</th><th className="px-2 py-2">Name</th><th className="px-2 py-2">Status</th><th className="px-2 py-2">Effective Date</th><th className="px-2 py-2">Sort</th><th className="px-2 py-2">Used By</th><th className="px-2 py-2" /></tr></thead><tbody>{filtered.map((item) => <tr key={`${item.kind}-${item.id}`} className="border-t border-slate-100 dark:border-slate-700"><td className="px-2 py-2 text-xs text-slate-500">{item.kind_label}</td><td className="px-2 py-2 font-mono text-xs font-semibold text-primary-700 dark:text-primary-300">{item.code}</td><td className="px-2 py-2 font-medium text-slate-800 dark:text-slate-200">{item.name}</td><td className="px-2 py-2"><StatusBadge status={item.status} /></td><td className="px-2 py-2 text-xs text-slate-500">{item.effective_date || '—'}</td><td className="px-2 py-2 text-xs text-slate-500">{item.sort_order}</td><td className="px-2 py-2 text-xs">{item.used_by_count > 0 ? <div className="flex flex-wrap gap-1">{item.used_by.map((usage) => <span key={usage.key} className="rounded-full bg-primary-50 px-2 py-0.5 text-primary-700 dark:bg-primary-950/40 dark:text-primary-200">{usage.label} {usage.count}</span>)}</div> : <span className="text-slate-400">ยังไม่ถูกใช้งาน</span>}</td><td className="px-2 py-2 text-right"><div className="flex flex-wrap justify-end gap-1">{hasPermission(item.permission) && <button type="button" title={item.status === 'active' ? 'เปลี่ยนเป็น Inactive' : 'เปิดใช้งาน'} aria-label={`${item.status === 'active' ? 'เปลี่ยนเป็น Inactive' : 'เปิดใช้งาน'} ${item.name}`} onClick={() => statusMutation.mutate(item)} className="inline-flex min-h-9 items-center gap-1 rounded-lg px-2 text-xs font-semibold text-primary-700 hover:bg-primary-50 dark:text-primary-300"><CheckCircle2 className="h-3.5 w-3.5" />{item.status === 'active' ? 'Inactive' : 'เปิดใช้'}</button>}{hasPermission(item.permission) && (query.data ?? []).some((candidate) => candidate.kind === item.kind && candidate.id !== item.id) && <button type="button" title="Merge Duplicate" aria-label={`Merge Duplicate ${item.name}`} onClick={() => setMergeSource(item)} className="inline-flex min-h-9 items-center gap-1 rounded-lg px-2 text-xs font-semibold text-amber-700 hover:bg-amber-50 dark:text-amber-300"><GitMerge className="h-3.5 w-3.5" />Merge</button>}{hasPermission('audit.view') && <button type="button" title="Audit History" aria-label={`Audit History ${item.name}`} onClick={() => setAuditItem(item)} className="inline-flex min-h-9 items-center gap-1 rounded-lg px-2 text-xs font-semibold text-slate-600 hover:bg-slate-100 dark:text-slate-300"><History className="h-3.5 w-3.5" />Audit</button>}</div>{item.used_by_count > 0 && <span className="mt-1 block whitespace-nowrap text-right text-[10px] font-semibold text-amber-700 dark:text-amber-300"><LockKeyhole className="mr-0.5 inline h-3 w-3" />ถูกใช้งาน · ห้ามลบ</span>}</td></tr>)}</tbody></DataTable></div>}
+        {filtered.length > 0 && <div className="overflow-x-auto"><DataTable className="w-full min-w-[980px] text-left text-sm"><thead className="text-xs uppercase text-ink-secondary dark:text-ink-muted"><tr><th className="px-2 py-2">Type</th><th className="px-2 py-2">Code</th><th className="px-2 py-2">Name</th><th className="px-2 py-2">Status</th><th className="px-2 py-2">Effective Date</th><th className="px-2 py-2">Sort</th><th className="px-2 py-2">Used By</th><th className="px-2 py-2" /></tr></thead><tbody>{filtered.map((item) => <tr key={`${item.kind}-${item.id}`} className="border-t border-hairline-row dark:border-hairline"><td className="px-2 py-2 text-xs text-ink-secondary">{item.kind_label}</td><td className="px-2 py-2 font-mono text-xs font-semibold text-primary-700 dark:text-primary-300">{item.code}</td><td className="px-2 py-2 font-medium text-ink dark:text-ink">{item.name}</td><td className="px-2 py-2"><StatusBadge status={item.status} /></td><td className="px-2 py-2 text-xs text-ink-secondary">{item.effective_date || '—'}</td><td className="px-2 py-2 text-xs text-ink-secondary">{item.sort_order}</td><td className="px-2 py-2 text-xs">{item.used_by_count > 0 ? <div className="flex flex-wrap gap-1">{item.used_by.map((usage) => <span key={usage.key} className="rounded-full bg-primary-50 px-2 py-0.5 text-primary-700 dark:bg-primary-950/40 dark:text-primary-200">{usage.label} {usage.count}</span>)}</div> : <span className="text-ink-muted">ยังไม่ถูกใช้งาน</span>}</td><td className="px-2 py-2 text-right"><div className="flex flex-wrap justify-end gap-1">{hasPermission(item.permission) && <button type="button" title={item.status === 'active' ? 'เปลี่ยนเป็น Inactive' : 'เปิดใช้งาน'} aria-label={`${item.status === 'active' ? 'เปลี่ยนเป็น Inactive' : 'เปิดใช้งาน'} ${item.name}`} onClick={() => statusMutation.mutate(item)} className="inline-flex min-h-9 items-center gap-1 rounded-lg px-2 text-xs font-semibold text-primary-700 hover:bg-primary-50 dark:text-primary-300"><CheckCircle2 className="h-3.5 w-3.5" />{item.status === 'active' ? 'Inactive' : 'เปิดใช้'}</button>}{hasPermission(item.permission) && (query.data ?? []).some((candidate) => candidate.kind === item.kind && candidate.id !== item.id) && <button type="button" title="Merge Duplicate" aria-label={`Merge Duplicate ${item.name}`} onClick={() => setMergeSource(item)} className="inline-flex min-h-9 items-center gap-1 rounded-lg px-2 text-xs font-semibold text-amber-700 hover:bg-amber-50 dark:text-amber-300"><GitMerge className="h-3.5 w-3.5" />Merge</button>}{hasPermission('audit.view') && <button type="button" title="Audit History" aria-label={`Audit History ${item.name}`} onClick={() => setAuditItem(item)} className="inline-flex min-h-9 items-center gap-1 rounded-lg px-2 text-xs font-semibold text-ink-secondary hover:bg-surface-header dark:text-ink-muted"><History className="h-3.5 w-3.5" />Audit</button>}</div>{item.used_by_count > 0 && <span className="mt-1 block whitespace-nowrap text-right text-[10px] font-semibold text-amber-700 dark:text-amber-300"><LockKeyhole className="mr-0.5 inline h-3 w-3" />ถูกใช้งาน · ห้ามลบ</span>}</td></tr>)}</tbody></DataTable></div>}
       </CardBody>
     </Card>
   );
@@ -984,19 +985,21 @@ export function MasterDataPage() {
 
   return (
     <div className="flex flex-col gap-4">
-      <PageTitle eyebrow="ตั้งค่าและบัญชี / Master Data" title="Master Data" description="แหล่งข้อมูลกลางของ Code, Name, Status และ lifecycle ที่ทุกโมดูลอ้างอิงร่วมกัน" />
+      <PageTitle eyebrow="ตั้งค่าและบัญชี / ข้อมูลกลาง" title="ข้อมูลกลาง" description="จัดการหมวดหมู่ ระบบงาน และข้อมูลอ้างอิงที่ใช้ร่วมกันในแต่ละส่วนของระบบ" />
       <div className="grid grid-cols-2 gap-3 xl:grid-cols-4">
-        <StatCard icon={<Database className="h-5 w-5" />} label="Master Data ทั้งหมด" value={totalMasterData} tone="primary" />
+        <StatCard icon={<Database className="h-5 w-5" />} label="ข้อมูลกลางทั้งหมด" value={totalMasterData} tone="primary" />
         <StatCard icon={<CheckCircle2 className="h-5 w-5" />} label="รายการที่ใช้งาน" value={activeMasterData} tone="teal" />
         <StatCard icon={<FolderTree className="h-5 w-5" />} label="หมวด Ticket / Asset" value={(ticketCategoriesQuery.data?.length ?? 0) + (assetCategoriesQuery.data?.length ?? 0)} tone="amber" />
         <StatCard icon={<KeyRound className="h-5 w-5" />} label="ระบบที่ขอสิทธิ์ได้" value={accessSystemsQuery.data?.length ?? 0} tone="gray" />
       </div>
-      <MasterDataRegistrySection />
-      <TicketCategoriesSection />
-      <AssetCategoriesSection />
-      <AccessSystemsSection />
-      <RequirePermission permission="access_system.manage"><AccessControlItemsSection /></RequirePermission>
-      <CauseCodesSection />
+      <PageSections label="หมวดข้อมูลกลาง" sections={[
+ { id: "registry", label: "ทะเบียนกลาง", content: (<div className="min-w-0 space-y-4"><MasterDataRegistrySection /></div>) },
+ { id: "tickets", label: "หมวด Ticket", content: (<div className="min-w-0 space-y-4"><TicketCategoriesSection /></div>), hidden: !hasPermission('ticket_category.manage') },
+ { id: "assets", label: "หมวดทรัพย์สิน", content: (<div className="min-w-0 space-y-4"><AssetCategoriesSection /></div>), hidden: !hasPermission('asset_category.manage') },
+ { id: "systems", label: "ระบบงาน", content: (<div className="min-w-0 space-y-4"><AccessSystemsSection /></div>), hidden: !hasPermission('access_system.manage') },
+ { id: "rbac", label: "Role / Profile", content: (<div className="min-w-0 space-y-4"><RequirePermission permission="access_system.manage"><AccessControlItemsSection /></RequirePermission></div>), hidden: !hasPermission('access_system.manage') },
+ { id: "causes", label: "รหัสสาเหตุ", content: (<div className="min-w-0 space-y-4"><CauseCodesSection /></div>), hidden: !hasPermission('cause_code.manage') },
+]} />
     </div>
   );
 }

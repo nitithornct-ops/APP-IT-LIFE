@@ -40,7 +40,7 @@ function initials(name: string): string {
 function planTone(plan: PmRosterPlan): string {
   if (plan.status === 'ดำเนินการแล้ว') return 'border-emerald-200 bg-emerald-50 text-emerald-700 dark:border-emerald-900 dark:bg-emerald-950/30 dark:text-emerald-200';
   if (plan.status === 'กำลังดำเนินการ') return 'border-primary-300 bg-primary-50 text-primary-700 dark:border-primary-800 dark:bg-primary-950/30 dark:text-primary-200';
-  return 'border-slate-200 bg-white text-slate-600 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-300';
+  return 'border-hairline bg-surface text-ink-secondary dark:border-hairline dark:bg-surface dark:text-ink-muted';
 }
 
 export function PmRosterPanel({ data }: { data: PmRosterResponse }) {
@@ -51,31 +51,31 @@ export function PmRosterPanel({ data }: { data: PmRosterResponse }) {
       {[
         ['งานในสัปดาห์', data.summary.total, 'text-primary-700 dark:text-primary-300'],
         ['มอบหมายแล้ว', data.summary.assigned, 'text-teal-700 dark:text-teal-300'],
-        ['ยังไม่มอบหมาย', data.summary.unassigned, data.summary.unassigned ? 'text-amber-700 dark:text-amber-300' : 'text-slate-500'],
+        ['ยังไม่มอบหมาย', data.summary.unassigned, data.summary.unassigned ? 'text-amber-700 dark:text-amber-300' : 'text-ink-secondary'],
         ['เสร็จแล้ว', data.summary.completed, 'text-teal-700 dark:text-teal-300'],
-        ['ค้างจากก่อนหน้า', data.summary.overdue, data.summary.overdue ? 'text-red-700 dark:text-red-300' : 'text-slate-500'],
-      ].map(([label, value, tone]) => <Card key={String(label)} className="p-3"><p className="text-[11px] font-semibold text-slate-500">{label}</p><p className={`mt-1 font-mono text-2xl font-extrabold ${tone}`}>{value}</p></Card>)}
+        ['ค้างจากก่อนหน้า', data.summary.overdue, data.summary.overdue ? 'text-red-700 dark:text-red-300' : 'text-ink-secondary'],
+      ].map(([label, value, tone]) => <Card key={String(label)} className="p-3"><p className="text-[11px] font-semibold text-ink-secondary">{label}</p><p className={`mt-1 font-mono text-2xl font-extrabold ${tone}`}>{value}</p></Card>)}
     </div>
 
     <div className="grid gap-4 xl:grid-cols-[minmax(0,1fr)_310px]">
       <Card className="min-w-0 overflow-hidden">
-        <CardHeader className="flex flex-wrap items-center justify-between gap-2"><div className="flex items-center gap-2"><UsersRound className="h-4 w-4 text-primary-600" /><span>ภาระงาน PM รายช่าง</span></div><span className="text-[11px] font-normal text-slate-400">จำนวนงานต่อวัน · ไม่ใช้ค่าความจุสมมติ</span></CardHeader>
+        <CardHeader className="flex flex-wrap items-center justify-between gap-2"><div className="flex items-center gap-2"><UsersRound className="h-4 w-4 text-primary-600" /><span>ภาระงาน PM รายช่าง</span></div><span className="text-[11px] font-normal text-ink-muted">จำนวนงานต่อวัน · ไม่ใช้ค่าความจุสมมติ</span></CardHeader>
         <div className="overflow-x-auto">
           <div className="min-w-[900px]">
-            <div className="grid grid-cols-[190px_repeat(7,minmax(82px,1fr))_100px] border-b border-slate-200 bg-slate-50 text-center dark:border-slate-700 dark:bg-slate-900/40">
-              <div className="px-3 py-2 text-left text-[10px] font-bold uppercase tracking-wider text-slate-500">ผู้รับผิดชอบ</div>
-              {data.days.map((day) => <div key={day.date} className={`border-l border-slate-200 px-2 py-2 dark:border-slate-700 ${day.date === today ? 'bg-primary-50 dark:bg-primary-950/30' : ''}`}><p className="font-mono text-[10px] font-bold text-slate-500">{day.label}</p><p className={`mt-0.5 font-mono text-[10px] ${day.date === today ? 'text-primary-700 dark:text-primary-300' : 'text-slate-400'}`}>{formatThaiDate(day.date, 'd MMM')}</p></div>)}
-              <div className="border-l border-slate-200 px-2 py-2 font-mono text-[10px] font-bold text-slate-500 dark:border-slate-700">รวม</div>
+            <div className="grid grid-cols-[190px_repeat(7,minmax(82px,1fr))_100px] border-b border-hairline bg-surface-header text-center dark:border-hairline dark:bg-surface-page/40">
+              <div className="px-3 py-2 text-left text-[10px] font-bold uppercase tracking-wider text-ink-secondary">ผู้รับผิดชอบ</div>
+              {data.days.map((day) => <div key={day.date} className={`border-l border-hairline px-2 py-2 dark:border-hairline ${day.date === today ? 'bg-primary-50 dark:bg-primary-950/30' : ''}`}><p className="font-mono text-[10px] font-bold text-ink-secondary">{day.label}</p><p className={`mt-0.5 font-mono text-[10px] ${day.date === today ? 'text-primary-700 dark:text-primary-300' : 'text-ink-muted'}`}>{formatThaiDate(day.date, 'd MMM')}</p></div>)}
+              <div className="border-l border-hairline px-2 py-2 font-mono text-[10px] font-bold text-ink-secondary dark:border-hairline">รวม</div>
             </div>
-            {data.technicians.map((person) => <div key={person.id} className="grid min-h-[86px] grid-cols-[190px_repeat(7,minmax(82px,1fr))_100px] border-b border-slate-100 last:border-0 dark:border-slate-700">
-              <div className="flex min-w-0 items-center gap-2 px-3 py-2"><span className="grid h-8 w-8 shrink-0 place-items-center rounded-full bg-primary-100 text-[10px] font-bold text-primary-700 dark:bg-primary-900/50 dark:text-primary-200">{initials(person.name)}</span><div className="min-w-0"><p className="truncate text-xs font-bold text-slate-700 dark:text-slate-200">{person.name}</p><p className="mt-0.5 text-[10px] text-slate-400">{person.inProgress ? `กำลังทำ ${person.inProgress}` : person.overdue ? `ค้าง ${person.overdue}` : 'ตามแผน'}</p></div></div>
+            {data.technicians.map((person) => <div key={person.id} className="grid min-h-[86px] grid-cols-[190px_repeat(7,minmax(82px,1fr))_100px] border-b border-hairline-row last:border-0 dark:border-hairline">
+              <div className="flex min-w-0 items-center gap-2 px-3 py-2"><span className="grid h-8 w-8 shrink-0 place-items-center rounded-full bg-primary-100 text-[10px] font-bold text-primary-700 dark:bg-primary-900/50 dark:text-primary-200">{initials(person.name)}</span><div className="min-w-0"><p className="truncate text-xs font-bold text-ink dark:text-ink">{person.name}</p><p className="mt-0.5 text-[10px] text-ink-muted">{person.inProgress ? `กำลังทำ ${person.inProgress}` : person.overdue ? `ค้าง ${person.overdue}` : 'ตามแผน'}</p></div></div>
               {data.days.map((day, index) => {
                 const plans = person.plans.filter((plan) => plan.planDate === day.date);
-                return <div key={day.date} className={`min-w-0 border-l border-slate-100 p-1.5 dark:border-slate-700 ${day.date === today ? 'bg-primary-50/40 dark:bg-primary-950/10' : ''}`}>{plans.map((plan) => <div key={plan.id} title={`${plan.assetCode} · ${plan.assetName}`} className={`mb-1 truncate rounded border px-1.5 py-1 text-[9px] font-semibold last:mb-0 ${planTone(plan)}`}>{plan.assetCode || 'PM'} · {plan.assetName}</div>)}{!plans.length && person.dayCounts[index] === 0 && <span className="grid h-full place-items-center text-[10px] text-slate-300">—</span>}</div>;
+                return <div key={day.date} className={`min-w-0 border-l border-hairline-row p-1.5 dark:border-hairline ${day.date === today ? 'bg-primary-50/40 dark:bg-primary-950/10' : ''}`}>{plans.map((plan) => <div key={plan.id} title={`${plan.assetCode} · ${plan.assetName}`} className={`mb-1 truncate rounded border px-1.5 py-1 text-[9px] font-semibold last:mb-0 ${planTone(plan)}`}>{plan.assetCode || 'PM'} · {plan.assetName}</div>)}{!plans.length && person.dayCounts[index] === 0 && <span className="grid h-full place-items-center text-[10px] text-ink-muted">—</span>}</div>;
               })}
-              <div className="border-l border-slate-100 p-2 text-center dark:border-slate-700"><p className="font-mono text-lg font-extrabold text-slate-800 dark:text-white">{person.total}</p><div className="mx-auto mt-1 h-1.5 w-16 overflow-hidden rounded-full bg-slate-100 dark:bg-slate-700"><span className="block h-full rounded-full bg-primary-600" style={{ width: `${person.total / maximum * 100}%` }} /></div>{person.overdue > 0 && <p className="mt-1 text-[9px] font-semibold text-red-600">ค้าง {person.overdue}</p>}</div>
+              <div className="border-l border-hairline-row p-2 text-center dark:border-hairline"><p className="font-mono text-lg font-extrabold text-ink dark:text-white">{person.total}</p><div className="mx-auto mt-1 h-1.5 w-16 overflow-hidden rounded-full bg-surface-header dark:bg-surface"><span className="block h-full rounded-full bg-primary-600" style={{ width: `${person.total / maximum * 100}%` }} /></div>{person.overdue > 0 && <p className="mt-1 text-[9px] font-semibold text-red-600">ค้าง {person.overdue}</p>}</div>
             </div>)}
-            {!data.technicians.length && <div className="grid min-h-40 place-items-center text-sm text-slate-400">ยังไม่มีงานที่มอบหมายให้ช่างในสัปดาห์นี้</div>}
+            {!data.technicians.length && <div className="grid min-h-40 place-items-center text-sm text-ink-muted">ยังไม่มีงานที่มอบหมายให้ช่างในสัปดาห์นี้</div>}
           </div>
         </div>
       </Card>
@@ -87,7 +87,7 @@ export function PmRosterPanel({ data }: { data: PmRosterResponse }) {
         </Card>
         <Card>
           <CardHeader className="flex items-center justify-between gap-2"><span className="flex items-center gap-2"><AlertTriangle className="h-4 w-4 text-red-600" />งาน PM ที่เลยกำหนด</span><span className="font-mono text-xs font-normal text-red-600">{data.summary.overdue}</span></CardHeader>
-          <CardBody className="space-y-2">{data.overduePlans.slice(0, 6).map((plan) => <div key={plan.id} className="border-l-2 border-red-500 pl-2"><p className="truncate text-xs font-semibold text-slate-700 dark:text-slate-200">{plan.assetCode} · {plan.assetName}</p><p className="mt-0.5 text-[10px] text-slate-400">{plan.technicianName} · ค้าง {plan.overdueDays} วัน</p></div>)}{!data.overduePlans.length && <p className="text-xs text-slate-400">ไม่มีงาน PM เกินกำหนด</p>}{data.overdueSampled && <p className="rounded-lg bg-amber-50 px-2 py-1.5 text-[10px] text-amber-700 dark:bg-amber-950/30 dark:text-amber-200">ยอดรวมมาจากฐานข้อมูลทั้งหมด รายชื่อแสดงเฉพาะ 1,000 รายการแรก</p>}</CardBody>
+          <CardBody className="space-y-2">{data.overduePlans.slice(0, 6).map((plan) => <div key={plan.id} className="border-l-2 border-red-500 pl-2"><p className="truncate text-xs font-semibold text-ink dark:text-ink">{plan.assetCode} · {plan.assetName}</p><p className="mt-0.5 text-[10px] text-ink-muted">{plan.technicianName} · ค้าง {plan.overdueDays} วัน</p></div>)}{!data.overduePlans.length && <p className="text-xs text-ink-muted">ไม่มีงาน PM เกินกำหนด</p>}{data.overdueSampled && <p className="rounded-lg bg-amber-50 px-2 py-1.5 text-[10px] text-amber-700 dark:bg-amber-950/30 dark:text-amber-200">ยอดรวมมาจากฐานข้อมูลทั้งหมด รายชื่อแสดงเฉพาะ 1,000 รายการแรก</p>}</CardBody>
         </Card>
         <div className="rounded-xl border border-primary-200 bg-primary-50 p-3 text-[11px] leading-5 text-primary-800 dark:border-primary-900 dark:bg-primary-950/30 dark:text-primary-200"><strong>ขอบเขตข้อมูล:</strong> ตารางนี้ใช้แผน PM และผู้รับผิดชอบจริง ระบบยังไม่มีข้อมูลเวรรับสาย วันลา และ Change window จึงยังไม่รวมสามส่วนดังกล่าว</div>
       </div>
@@ -99,11 +99,11 @@ export function PmRosterView() {
   const [weekStart, setWeekStart] = useState(() => mondayOf(new Date()));
   const query = useQuery({ queryKey: ['maintenance-plans', 'roster', weekStart], queryFn: () => apiFetch<PmRosterResponse>(`/api/v1/maintenance-plans/roster?weekStart=${weekStart}`) });
   return <div>
-    <div className="flex flex-wrap items-center justify-between gap-3 border-b border-slate-200 px-4 py-3 dark:border-slate-700">
-      <div><p className="flex items-center gap-2 text-sm font-bold text-slate-800 dark:text-slate-100"><CalendarRange className="h-4 w-4 text-primary-600" />สัปดาห์ {formatThaiDate(weekStart, 'd MMM')}–{formatThaiDate(endOfWeek(weekStart), 'd MMM yyyy')}</p><p className="mt-1 text-[11px] text-slate-400">ตารางกำลังคนจากแผน PM ที่มอบหมายจริง</p></div>
+    <div className="flex flex-wrap items-center justify-between gap-3 border-b border-hairline px-4 py-3 dark:border-hairline">
+      <div><p className="flex items-center gap-2 text-sm font-bold text-ink dark:text-ink"><CalendarRange className="h-4 w-4 text-primary-600" />สัปดาห์ {formatThaiDate(weekStart, 'd MMM')}–{formatThaiDate(endOfWeek(weekStart), 'd MMM yyyy')}</p><p className="mt-1 text-[11px] text-ink-muted">ตารางกำลังคนจากแผน PM ที่มอบหมายจริง</p></div>
       <div className="flex gap-1"><Button size="sm" variant="outline" aria-label="สัปดาห์ก่อนหน้า" onClick={() => setWeekStart((current) => moveWeek(current, -1))}><ChevronLeft className="h-4 w-4" /></Button><Button size="sm" variant="outline" onClick={() => setWeekStart(mondayOf(new Date()))}>สัปดาห์นี้</Button><Button size="sm" variant="outline" aria-label="สัปดาห์ถัดไป" onClick={() => setWeekStart((current) => moveWeek(current, 1))}><ChevronRight className="h-4 w-4" /></Button></div>
     </div>
-    {query.isLoading && <div className="flex min-h-64 items-center justify-center gap-2 text-sm text-slate-500"><Loader2 className="h-5 w-5 animate-spin text-primary-600" />กำลังโหลดตารางกำลังคน PM...</div>}
+    {query.isLoading && <div className="flex min-h-64 items-center justify-center gap-2 text-sm text-ink-secondary"><Loader2 className="h-5 w-5 animate-spin text-primary-600" />กำลังโหลดตารางกำลังคน PM...</div>}
     {query.isError && <div className="m-4 rounded-xl border border-red-200 bg-red-50 p-4 text-sm text-red-700">โหลดตารางกำลังคน PM ไม่สำเร็จ กรุณาลองใหม่อีกครั้ง</div>}
     {query.data && <div className="p-4"><PmRosterPanel data={query.data} /></div>}
   </div>;

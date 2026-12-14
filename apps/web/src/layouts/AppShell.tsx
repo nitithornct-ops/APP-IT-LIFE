@@ -4,6 +4,7 @@ import { CommandPalette } from '../components/shell/CommandPalette';
 import { MobileBottomNav } from '../components/shell/MobileBottomNav';
 import { Sidebar } from '../components/shell/Sidebar';
 import { Topbar } from '../components/shell/Topbar';
+import { BackToTop } from '../components/shell/BackToTop';
 import { cn } from '../utils/cn';
 import { LoadingState } from '../components/ui/AsyncState';
 
@@ -68,7 +69,7 @@ export function AppShell() {
   const hasNativeHero = location.pathname === '/';
 
   return (
-    <div className="life-app relative min-h-screen bg-surface-page dark:bg-[#060d1c]">
+    <div className="life-app relative min-h-screen bg-surface-page">
       <div className="life-app-background" aria-hidden="true" />
       <a href="#main-content" className="skip-link">
         ข้ามไปยังเนื้อหาหลัก
@@ -97,6 +98,7 @@ export function AppShell() {
       </div>
 
       <MobileBottomNav />
+      {!mobileMenuOpen && !commandPaletteOpen && <BackToTop />}
       <CommandPalette open={commandPaletteOpen} onClose={closeCommandPalette} />
     </div>
   );

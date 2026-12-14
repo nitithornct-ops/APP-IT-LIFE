@@ -25,6 +25,8 @@ export class ApiError extends Error {
 export interface ApiFetchOptions {
   silent?: boolean;
   timeoutMs?: number;
+  /** Use an action-specific message when a mutation is not a generic save/delete. */
+  successMessage?: string;
 }
 
 /** ส่งข้อความแจ้งเตือนมุมจอผ่าน ToastProvider ที่ครอบทั้งแอปอยู่ */
@@ -115,7 +117,7 @@ export async function apiFetch<T>(path: string, init?: RequestInit, options?: Ap
   const method = (init?.method ?? 'GET').toUpperCase();
   if (!options?.silent && ['POST', 'PUT', 'PATCH', 'DELETE'].includes(method)) {
     const message = method === 'DELETE' ? 'ลบข้อมูลเรียบร้อยแล้ว' : method === 'POST' ? 'บันทึกข้อมูลเรียบร้อยแล้ว' : 'แก้ไขข้อมูลเรียบร้อยแล้ว';
-    showToast('success', message);
+    showToast('success', options?.successMessage ?? message);
   }
 
   return data;

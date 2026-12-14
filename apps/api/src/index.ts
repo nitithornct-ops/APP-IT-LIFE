@@ -63,7 +63,7 @@ app.use('*', (c, next) =>
   cors({
     origin: parseAllowedOrigins(c.env.ALLOWED_ORIGINS),
     allowMethods: ['GET', 'POST', 'PATCH', 'PUT', 'DELETE', 'OPTIONS'],
-    allowHeaders: ['Content-Type', 'Authorization', 'x-request-id', 'x-tracking-token', 'x-line-session', 'x-vendor-token', 'x-vendor-csrf'],
+    allowHeaders: ['Content-Type', 'Authorization', 'x-request-id', 'x-tracking-token', 'x-line-session', 'x-line-browser-proof', 'x-vendor-token', 'x-vendor-csrf'],
     credentials: true,
   })(c, next),
 );

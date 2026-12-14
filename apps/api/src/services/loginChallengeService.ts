@@ -4,7 +4,7 @@ import { sha256Hex } from './auditService';
 
 export const LOGIN_CHALLENGE_TTL_MS = 5 * 60_000;
 
-export type LoginChallengeFlow = 'internal' | 'vendor';
+export type LoginChallengeFlow = 'internal' | 'vendor' | 'line';
 
 function normalizedIdentifier(identifier: string): string {
   return identifier.trim().toLowerCase();

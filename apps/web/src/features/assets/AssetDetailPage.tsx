@@ -1,24 +1,24 @@
 import { getListReturnTo } from '../../components/shell/listNavigation';
 import { DataTable } from '../../components/table/DataTable';
-import { zodResolver } from '@hookform/resolvers/zod';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { ArrowLeft, ExternalLink, Loader2, Paperclip, QrCode, Upload } from 'lucide-react';
 import { useRef, useState } from 'react';
-import { useForm } from 'react-hook-form';
-import { useNavigate, useParams, useLocation } from 'react-router-dom';
-import { z } from 'zod';
+import { Link as RouterLink, useNavigate, useParams, useLocation } from 'react-router-dom';
 import { RequirePermission } from '../../components/RequirePermission';
 import { Badge } from '../../components/ui/Badge';
 import { Button } from '../../components/ui/Button';
 import { Card, CardBody, CardHeader } from '../../components/ui/Card';
 import { Modal } from '../../components/ui/Modal';
 import { PageTitle } from '../../components/ui/PageTitle';
+import { QueryError } from '../../components/ui/QueryError';
+import { useAuth } from '../../stores/authContext';
+import { AssetForm } from './AssetForm';
 import { ApiError, apiFetch } from '../../services/apiClient';
 import type { AssetCategory, Department, EmployeeOption } from '../../types/admin';
-import type { AssetAttachment, AssetDetail, AssetLifecycleStatus, AssetModelCatalog, AssetOption } from '../../types/assets';
-import type { ContractOption, ContractVendorRef } from '../../types/vendorsContracts';
+import type { Asset, AssetAttachment, AssetDetail, AssetLifecycleStatus, AssetModelCatalog, AssetOption, AssetReferenceOptions } from '../../types/assets';
+import type { ContractVendorRef } from '../../types/vendorsContracts';
 import { formatThaiDate } from '../../utils/date';
-import { ASSET_AUDIT_RESULTS, ASSET_CRITICALITIES, ASSET_LIFECYCLE_LABELS, ASSET_LIFECYCLE_STATUSES, ASSET_STATUSES, ASSET_TYPES, assetLifecycleTone, assetStatusTone, employeeName, formatMoney } from './assetDisplay';
+import { ASSET_AUDIT_RESULTS, ASSET_LIFECYCLE_LABELS, ASSET_LIFECYCLE_STATUSES, assetLifecycleTone, assetStatusTone, employeeName, formatMoney } from './assetDisplay';
 
 type ActionMode = null | 'assign' | 'return' | 'transfer' | 'repair-send' | 'repair-return' | 'verify';
 
@@ -29,260 +29,14 @@ function useAssetMutation(id: string, path: string, invalidateAlso?: string[]) {
     onSuccess: () => {
       void queryClient.invalidateQueries({ queryKey: ['asset', id] });
       void queryClient.invalidateQueries({ queryKey: ['assets'] });
+      for (const key of ['asset-borrow', 'asset-options', 'employee-assignments', 'asset-loan']) void queryClient.invalidateQueries({ queryKey: [key] });
       for (const key of invalidateAlso ?? []) void queryClient.invalidateQueries({ queryKey: [key] });
     },
   });
 }
 
-const editSchema = z.object({
-  name: z.string().trim().min(1, 'กรุณากรอกชื่อทรัพย์สิน'),
-  categoryId: z.string().optional(),
-  assetType: z.enum(ASSET_TYPES).optional(),
-  brand: z.string().trim().optional(),
-  model: z.string().trim().optional(),
-  serialNumber: z.string().trim().optional(),
-  vendorId: z.string().optional(),
-  contractId: z.string().optional(),
-  purchaseOrder: z.string().optional(),
-  invoiceNumber: z.string().optional(),
-  location: z.string().trim().optional(),
-  purchaseDate: z.string().optional(),
-  warrantyExpire: z.string().optional(),
-  price: z.coerce.number<number>().nonnegative().optional().or(z.literal('')),
-  usefulLifeYears: z.coerce.number<number>().int().positive().optional().or(z.literal('')),
-  depreciationMethod: z.enum(['straight_line', 'declining_balance', 'none']).optional(),
-  depreciationRate: z.coerce.number<number>().nonnegative().max(100).optional().or(z.literal('')),
-  costCenter: z.string().optional(),
-  barcode: z.string().optional(),
-  assetModelCatalogId: z.string().optional(),
-  parentAssetId: z.string().optional(),
-  criticality: z.enum(ASSET_CRITICALITIES).optional().or(z.literal('')),
-  patchStatus: z.string().trim().optional(),
-  notes: z.string().trim().optional(),
-  remark: z.string().trim().optional(),
-});
-type EditForm = z.infer<typeof editSchema>;
-
-function EditAssetForm({
-  detail,
-  categories,
-  vendors,
-  contracts,
-  models,
-  assetOptions,
-  onClose,
-}: {
-  detail: AssetDetail;
-  categories: AssetCategory[];
-  vendors: ContractVendorRef[];
-  contracts: ContractOption[];
-  models: AssetModelCatalog[];
-  assetOptions: AssetOption[];
-  onClose: () => void;
-}) {
-  const queryClient = useQueryClient();
-  const [serverError, setServerError] = useState<string | null>(null);
-  const a = detail.asset;
-  const {
-    register,
-    handleSubmit,
-    formState: { errors, isSubmitting },
-  } = useForm<EditForm>({
-    resolver: zodResolver(editSchema),
-    defaultValues: {
-      name: a.name,
-      categoryId: a.category_id ?? '',
-      assetType: a.asset_type as EditForm['assetType'],
-      brand: a.brand ?? '',
-      model: a.model ?? '',
-      serialNumber: a.serial_number ?? '',
-      vendorId: a.vendor_id ?? '',
-      contractId: a.contract_id ?? '',
-      purchaseOrder: a.purchase_order ?? '',
-      invoiceNumber: a.invoice_number ?? '',
-      location: a.location ?? '',
-      purchaseDate: a.purchase_date ?? '',
-      warrantyExpire: a.warranty_expire ?? '',
-      price: a.price ?? '',
-      usefulLifeYears: a.useful_life_years ?? '',
-      depreciationMethod: a.depreciation_method ?? 'straight_line',
-      depreciationRate: a.depreciation_rate ?? '',
-      costCenter: a.cost_center ?? '',
-      barcode: a.barcode ?? '',
-      assetModelCatalogId: a.asset_model_catalog_id ?? '',
-      parentAssetId: a.parent_asset_id ?? '',
-      criticality: (a.criticality as EditForm['criticality']) ?? '',
-      patchStatus: a.patch_status ?? '',
-      notes: a.notes ?? '',
-      remark: a.remark ?? '',
-    },
-  });
-
-  const mutation = useMutation({
-    mutationFn: (values: EditForm) =>
-      apiFetch(`/api/v1/assets/${a.id}`, {
-        method: 'PATCH',
-        body: JSON.stringify({
-          ...values,
-          categoryId: values.categoryId || undefined,
-          vendorId: values.vendorId || undefined,
-          contractId: values.contractId || undefined,
-          assetModelCatalogId: values.assetModelCatalogId || undefined,
-          parentAssetId: values.parentAssetId || undefined,
-          price: values.price === '' ? undefined : values.price,
-          usefulLifeYears: values.usefulLifeYears === '' ? undefined : values.usefulLifeYears,
-          depreciationRate: values.depreciationRate === '' ? undefined : values.depreciationRate,
-          criticality: values.criticality || undefined,
-        }),
-      }),
-    onSuccess: () => {
-      void queryClient.invalidateQueries({ queryKey: ['asset', a.id] });
-      void queryClient.invalidateQueries({ queryKey: ['assets'] });
-      onClose();
-    },
-    onError: (error) => setServerError(error instanceof ApiError ? error.message : 'แก้ไขทรัพย์สินไม่สำเร็จ'),
-  });
-
-  return (
-    <form data-ui="form-grid"
-      onSubmit={handleSubmit((values) => mutation.mutate(values))}
-      data-testid="asset-edit-form"
-      className="grid grid-cols-1 gap-x-4 gap-y-4 p-5 sm:grid-cols-3"
-      noValidate
-    >
-      <div className="sm:col-span-2">
-        <label htmlFor="ed-name" className="mb-1 block text-xs font-semibold text-slate-600 dark:text-slate-300">ชื่อทรัพย์สิน</label>
-        <input id="ed-name" className="w-full rounded-lg border border-slate-300 px-3 py-1.5 text-sm dark:border-slate-600 dark:bg-slate-900" {...register('name')} />
-        {errors.name && <p className="mt-1 text-xs text-red-600">{errors.name.message}</p>}
-      </div>
-      <div>
-        <label htmlFor="ed-category" className="mb-1 block text-xs font-semibold text-slate-600 dark:text-slate-300">หมวดหมู่</label>
-        <select id="ed-category" className="w-full rounded-lg border border-slate-300 px-3 py-1.5 text-sm dark:border-slate-600 dark:bg-slate-900" {...register('categoryId')}>
-          <option value="">— ไม่ระบุ —</option>
-          {categories.map((c) => (
-            <option key={c.id} value={c.id}>{c.name}</option>
-          ))}
-        </select>
-      </div>
-      <div>
-        <label htmlFor="ed-type" className="mb-1 block text-xs font-semibold text-slate-600 dark:text-slate-300">ประเภท (ISMS)</label>
-        <select id="ed-type" className="w-full rounded-lg border border-slate-300 px-3 py-1.5 text-sm dark:border-slate-600 dark:bg-slate-900" {...register('assetType')}>
-          {ASSET_TYPES.map((t) => (
-            <option key={t} value={t}>{t}</option>
-          ))}
-        </select>
-      </div>
-      <div>
-        <label htmlFor="ed-brand" className="mb-1 block text-xs font-semibold text-slate-600 dark:text-slate-300">ยี่ห้อ</label>
-        <input id="ed-brand" className="w-full rounded-lg border border-slate-300 px-3 py-1.5 text-sm dark:border-slate-600 dark:bg-slate-900" {...register('brand')} />
-      </div>
-      <div>
-        <label htmlFor="ed-model" className="mb-1 block text-xs font-semibold text-slate-600 dark:text-slate-300">รุ่น</label>
-        <input id="ed-model" className="w-full rounded-lg border border-slate-300 px-3 py-1.5 text-sm dark:border-slate-600 dark:bg-slate-900" {...register('model')} />
-      </div>
-      <div>
-        <label htmlFor="ed-serial" className="mb-1 block text-xs font-semibold text-slate-600 dark:text-slate-300">S/N</label>
-        <input id="ed-serial" className="w-full rounded-lg border border-slate-300 px-3 py-1.5 text-sm dark:border-slate-600 dark:bg-slate-900" {...register('serialNumber')} />
-      </div>
-      <div>
-        <label htmlFor="ed-vendor" className="mb-1 block text-xs font-semibold text-slate-600 dark:text-slate-300">ผู้จำหน่าย</label>
-        <select id="ed-vendor" className="w-full rounded-lg border border-slate-300 px-3 py-1.5 text-sm dark:border-slate-600 dark:bg-slate-900" {...register('vendorId')}><option value="">— ไม่ระบุ —</option>{vendors.map((vendor) => <option key={vendor.id} value={vendor.id}>{vendor.vendor_code} — {vendor.name}</option>)}</select>
-      </div>
-      <div>
-        <label htmlFor="ed-contract" className="mb-1 block text-xs font-semibold text-slate-600 dark:text-slate-300">สัญญาที่ครอบคลุม</label>
-        <select id="ed-contract" className="w-full rounded-lg border border-slate-300 px-3 py-1.5 text-sm dark:border-slate-600 dark:bg-slate-900" {...register('contractId')}><option value="">— ไม่ระบุ —</option>{contracts.map((contract) => <option key={contract.id} value={contract.id}>{contract.contract_number} — {contract.name}</option>)}</select>
-      </div>
-      <div>
-        <label htmlFor="ed-purchase-order" className="mb-1 block text-xs font-semibold text-slate-600 dark:text-slate-300">Purchase Order</label>
-        <input id="ed-purchase-order" className="w-full rounded-lg border border-slate-300 px-3 py-1.5 text-sm dark:border-slate-600 dark:bg-slate-900" {...register('purchaseOrder')} />
-      </div>
-      <div>
-        <label htmlFor="ed-invoice" className="mb-1 block text-xs font-semibold text-slate-600 dark:text-slate-300">Invoice</label>
-        <input id="ed-invoice" className="w-full rounded-lg border border-slate-300 px-3 py-1.5 text-sm dark:border-slate-600 dark:bg-slate-900" {...register('invoiceNumber')} />
-      </div>
-      <div>
-        <label htmlFor="ed-cost-center" className="mb-1 block text-xs font-semibold text-slate-600 dark:text-slate-300">Cost Center</label>
-        <input id="ed-cost-center" className="w-full rounded-lg border border-slate-300 px-3 py-1.5 text-sm dark:border-slate-600 dark:bg-slate-900" {...register('costCenter')} />
-      </div>
-      <div>
-        <label htmlFor="ed-location" className="mb-1 block text-xs font-semibold text-slate-600 dark:text-slate-300">สถานที่</label>
-        <input id="ed-location" className="w-full rounded-lg border border-slate-300 px-3 py-1.5 text-sm dark:border-slate-600 dark:bg-slate-900" {...register('location')} />
-      </div>
-      <div>
-        <label htmlFor="ed-criticality" className="mb-1 block text-xs font-semibold text-slate-600 dark:text-slate-300">ความสำคัญ (ISMS)</label>
-        <select id="ed-criticality" className="w-full rounded-lg border border-slate-300 px-3 py-1.5 text-sm dark:border-slate-600 dark:bg-slate-900" {...register('criticality')}>
-          <option value="">— ไม่ระบุ —</option>
-          {ASSET_CRITICALITIES.map((c) => (
-            <option key={c} value={c}>{c}</option>
-          ))}
-        </select>
-      </div>
-      <div>
-        <label htmlFor="ed-purchase" className="mb-1 block text-xs font-semibold text-slate-600 dark:text-slate-300">วันที่ซื้อ</label>
-        <input id="ed-purchase" type="date" className="w-full rounded-lg border border-slate-300 px-3 py-1.5 text-sm dark:border-slate-600 dark:bg-slate-900" {...register('purchaseDate')} />
-      </div>
-      <div>
-        <label htmlFor="ed-warranty" className="mb-1 block text-xs font-semibold text-slate-600 dark:text-slate-300">หมดประกัน</label>
-        <input id="ed-warranty" type="date" className="w-full rounded-lg border border-slate-300 px-3 py-1.5 text-sm dark:border-slate-600 dark:bg-slate-900" {...register('warrantyExpire')} />
-      </div>
-      <div>
-        <label htmlFor="ed-price" className="mb-1 block text-xs font-semibold text-slate-600 dark:text-slate-300">ราคา (บาท)</label>
-        <input id="ed-price" type="number" step="0.01" className="w-full rounded-lg border border-slate-300 px-3 py-1.5 text-sm dark:border-slate-600 dark:bg-slate-900" {...register('price')} />
-      </div>
-      <div>
-        <label htmlFor="ed-life" className="mb-1 block text-xs font-semibold text-slate-600 dark:text-slate-300">อายุการใช้งาน (ปี)</label>
-        <input id="ed-life" type="number" className="w-full rounded-lg border border-slate-300 px-3 py-1.5 text-sm dark:border-slate-600 dark:bg-slate-900" {...register('usefulLifeYears')} />
-      </div>
-      <div>
-        <label htmlFor="ed-depreciation-method" className="mb-1 block text-xs font-semibold text-slate-600 dark:text-slate-300">Depreciation</label>
-        <select id="ed-depreciation-method" className="w-full rounded-lg border border-slate-300 px-3 py-1.5 text-sm dark:border-slate-600 dark:bg-slate-900" {...register('depreciationMethod')}>
-          <option value="straight_line">Straight-line</option>
-          <option value="declining_balance">Declining balance</option>
-          <option value="none">ไม่คิดค่าเสื่อม</option>
-        </select>
-      </div>
-      <div>
-        <label htmlFor="ed-depreciation-rate" className="mb-1 block text-xs font-semibold text-slate-600 dark:text-slate-300">Depreciation Rate (%)</label>
-        <input id="ed-depreciation-rate" type="number" min="0" max="100" step="0.01" className="w-full rounded-lg border border-slate-300 px-3 py-1.5 text-sm dark:border-slate-600 dark:bg-slate-900" {...register('depreciationRate')} />
-      </div>
-      <div>
-        <label htmlFor="ed-barcode" className="mb-1 block text-xs font-semibold text-slate-600 dark:text-slate-300">QR / Barcode</label>
-        <input id="ed-barcode" className="w-full rounded-lg border border-slate-300 px-3 py-1.5 text-sm dark:border-slate-600 dark:bg-slate-900" {...register('barcode')} />
-      </div>
-      <div>
-        <label htmlFor="ed-model-catalog" className="mb-1 block text-xs font-semibold text-slate-600 dark:text-slate-300">Asset Model Catalog</label>
-        <select id="ed-model-catalog" className="w-full rounded-lg border border-slate-300 px-3 py-1.5 text-sm dark:border-slate-600 dark:bg-slate-900" {...register('assetModelCatalogId')}>
-          <option value="">— ไม่ระบุ —</option>
-          {models.map((model) => <option key={model.id} value={model.id}>{model.model_code} — {model.name}</option>)}
-        </select>
-      </div>
-      <div>
-        <label htmlFor="ed-parent-asset" className="mb-1 block text-xs font-semibold text-slate-600 dark:text-slate-300">Parent Asset</label>
-        <select id="ed-parent-asset" className="w-full rounded-lg border border-slate-300 px-3 py-1.5 text-sm dark:border-slate-600 dark:bg-slate-900" {...register('parentAssetId')}>
-          <option value="">— ไม่มี Parent —</option>
-          {assetOptions.filter((option) => option.id !== a.id).map((option) => <option key={option.id} value={option.id}>{option.asset_code} — {option.name}</option>)}
-        </select>
-      </div>
-      <div>
-        <label htmlFor="ed-patch" className="mb-1 block text-xs font-semibold text-slate-600 dark:text-slate-300">สถานะ Patch (ISMS)</label>
-        <input id="ed-patch" className="w-full rounded-lg border border-slate-300 px-3 py-1.5 text-sm dark:border-slate-600 dark:bg-slate-900" {...register('patchStatus')} />
-      </div>
-      <div className="sm:col-span-3">
-        <label htmlFor="ed-notes" className="mb-1 block text-xs font-semibold text-slate-600 dark:text-slate-300">หมายเหตุ</label>
-        <textarea id="ed-notes" rows={2} className="w-full rounded-lg border border-slate-300 px-3 py-1.5 text-sm dark:border-slate-600 dark:bg-slate-900" {...register('notes')} />
-      </div>
-
-      {serverError && <p className="text-xs text-red-600 sm:col-span-3">{serverError}</p>}
-
-      <div className="-mx-5 -mb-5 mt-2 flex justify-end gap-2 border-t border-slate-200 bg-slate-50 px-5 py-4 sm:col-span-3 dark:border-slate-700 dark:bg-slate-900/40">
-        <Button type="button" size="sm" variant="outline" disabled={mutation.isPending} onClick={onClose}>ยกเลิก</Button>
-        <Button type="submit" size="sm" isLoading={isSubmitting || mutation.isPending} data-testid="asset-edit-save">บันทึกการแก้ไข</Button>
-      </div>
-    </form>
-  );
-}
-
-function ActionPanel({ assetId, employees, departments, vendors, onDone }: { assetId: string; employees: EmployeeOption[]; departments: Department[]; vendors: ContractVendorRef[]; onDone: () => void }) {
+function ActionPanel({ asset, activeLoan, employees, departments, vendors, onDone }: { asset: Asset; activeLoan: AssetDetail['activeLoan']; employees: EmployeeOption[]; departments: Department[]; vendors: ContractVendorRef[]; onDone: () => void }) {
+  const assetId = asset.id;
   const [mode, setMode] = useState<ActionMode>(null);
   const assign = useAssetMutation(assetId, '/assign', ['employee-assignments']);
   const returnMut = useAssetMutation(assetId, '/return');
@@ -292,7 +46,7 @@ function ActionPanel({ assetId, employees, departments, vendors, onDone }: { ass
   const verify = useAssetMutation(assetId, '/verify');
 
   const tabs: { key: ActionMode; label: string; permission: string }[] = [
-    { key: 'assign', label: 'ยืม/มอบหมาย', permission: 'asset.transfer' },
+    { key: 'assign', label: 'มอบหมายใช้งาน', permission: 'asset.transfer' },
     { key: 'return', label: 'คืน', permission: 'asset.transfer' },
     { key: 'transfer', label: 'โอนย้าย', permission: 'asset.transfer' },
     { key: 'repair-send', label: 'ส่งซ่อม', permission: 'asset.transfer' },
@@ -300,13 +54,24 @@ function ActionPanel({ assetId, employees, departments, vendors, onDone }: { ass
     { key: 'verify', label: 'ตรวจนับ (Stocktake)', permission: 'asset.update' },
   ];
 
+  const available = asset.status === 'พร้อมใช้งาน' && ['ready', 'returned'].includes(asset.lifecycle_status) && !asset.owner_employee_id && !activeLoan;
+  const eligible = (key: ActionMode) => {
+    if (key === 'verify') return true;
+    if (asset.lifecycle_status === 'disposed' || ['จำหน่าย/เลิกใช้', 'สูญหาย'].includes(asset.status)) return false;
+    if (key === 'assign') return available;
+    if (key === 'return') return Boolean(asset.owner_employee_id || activeLoan);
+    if (key === 'transfer') return asset.status === 'ใช้งานอยู่' && !activeLoan;
+    if (key === 'repair-send') return ['ready', 'returned', 'checked_out'].includes(asset.lifecycle_status) && !activeLoan;
+    return key === 'repair-return' && asset.lifecycle_status === 'repair' && !activeLoan;
+  };
+
   const done = () => {
     setMode(null);
     onDone();
   };
 
   const actionTitle: Record<Exclude<ActionMode, null>, string> = {
-    assign: 'ยืม / มอบหมายทรัพย์สิน',
+    assign: 'มอบหมายทรัพย์สินใช้งาน',
     return: 'รับคืนทรัพย์สิน',
     transfer: 'โอนย้ายทรัพย์สิน',
     'repair-send': 'ส่งทรัพย์สินซ่อม',
@@ -321,15 +86,16 @@ function ActionPanel({ assetId, employees, departments, vendors, onDone }: { ass
       <Card>
         <CardHeader>ดำเนินการทรัพย์สิน</CardHeader>
         <CardBody>
+          <p className="mb-3 text-xs text-ink-secondary">การยืมพร้อมเอกสารและผู้อนุมัติ ให้ใช้เมนู <RouterLink to="/asset-borrow" className="font-semibold text-primary-700 underline dark:text-primary-300">ยืม / คืน</RouterLink></p>
           <div className="flex flex-wrap gap-2">
-          {tabs.map((tab) => (
+          {tabs.filter((tab) => eligible(tab.key)).map((tab) => (
             <RequirePermission key={tab.key} permission={tab.permission}>
               <button
                 type="button"
                 data-testid={`asset-action-${tab.key}`}
                 aria-haspopup="dialog"
                 onClick={() => setMode(mode === tab.key ? null : tab.key)}
-                className={`rounded-full px-3 py-1 text-xs font-semibold ${mode === tab.key ? 'bg-primary-700 text-white' : 'border border-slate-300 text-slate-600 dark:border-slate-600 dark:text-slate-300'}`}
+                className={`rounded-full px-3 py-1 text-xs font-semibold ${mode === tab.key ? 'bg-primary-700 text-white' : 'border border-hairline-control text-ink-secondary dark:border-hairline-control dark:text-ink-muted'}`}
               >
                 {tab.label}
               </button>
@@ -352,7 +118,7 @@ function ActionPanel({ assetId, employees, departments, vendors, onDone }: { ass
               />
             )}
             {mode === 'return' && (
-              <ReturnForm onSubmit={(v) => returnMut.mutate(v, { onSuccess: done })} isLoading={returnMut.isPending} error={returnMut.error instanceof ApiError ? returnMut.error.message : null} />
+              <ReturnForm activeLoan={activeLoan} employees={employees} onSubmit={(v) => returnMut.mutate(v, { onSuccess: done })} isLoading={returnMut.isPending} error={returnMut.error instanceof ApiError ? returnMut.error.message : null} />
             )}
             {mode === 'transfer' && (
               <TransferForm
@@ -388,8 +154,8 @@ function AssignForm({ employees, departments, onSubmit, isLoading, error }: { em
   return (
     <div data-ui="form-grid" data-testid="asset-form-assign" className="grid grid-cols-1 gap-3 sm:grid-cols-2">
       <div>
-        <label className="mb-1 block text-xs font-semibold text-slate-600 dark:text-slate-300">ผู้รับ/ผู้ถือครอง</label>
-        <select value={toEmployeeId} onChange={(e) => setToEmployeeId(e.target.value)} className="w-full rounded-lg border border-slate-300 px-3 py-1.5 text-sm dark:border-slate-600 dark:bg-slate-900">
+        <label className="mb-1 block text-xs font-semibold text-ink-secondary dark:text-ink-muted">ผู้รับ/ผู้ถือครอง</label>
+        <select value={toEmployeeId} onChange={(e) => setToEmployeeId(e.target.value)} className="w-full rounded-lg border border-hairline-control px-3 py-1.5 text-sm dark:border-hairline-control dark:bg-surface-page">
           <option value="">— เลือกพนักงาน —</option>
           {employees.map((e) => (
             <option key={e.id} value={e.id}>{[e.prefix_th, e.first_name_th, e.last_name_th].filter(Boolean).join(' ')}</option>
@@ -397,8 +163,8 @@ function AssignForm({ employees, departments, onSubmit, isLoading, error }: { em
         </select>
       </div>
       <div>
-        <label className="mb-1 block text-xs font-semibold text-slate-600 dark:text-slate-300">หน่วยงาน</label>
-        <select value={departmentId} onChange={(e) => setDepartmentId(e.target.value)} className="w-full rounded-lg border border-slate-300 px-3 py-1.5 text-sm dark:border-slate-600 dark:bg-slate-900">
+        <label className="mb-1 block text-xs font-semibold text-ink-secondary dark:text-ink-muted">หน่วยงาน</label>
+        <select value={departmentId} onChange={(e) => setDepartmentId(e.target.value)} className="w-full rounded-lg border border-hairline-control px-3 py-1.5 text-sm dark:border-hairline-control dark:bg-surface-page">
           <option value="">— ไม่ระบุ —</option>
           {departments.map((d) => (
             <option key={d.id} value={d.id}>{d.name_th}</option>
@@ -406,16 +172,16 @@ function AssignForm({ employees, departments, onSubmit, isLoading, error }: { em
         </select>
       </div>
       <div>
-        <label className="mb-1 block text-xs font-semibold text-slate-600 dark:text-slate-300">สถานที่</label>
-        <input value={location} onChange={(e) => setLocation(e.target.value)} className="w-full rounded-lg border border-slate-300 px-3 py-1.5 text-sm dark:border-slate-600 dark:bg-slate-900" />
+        <label className="mb-1 block text-xs font-semibold text-ink-secondary dark:text-ink-muted">สถานที่</label>
+        <input value={location} onChange={(e) => setLocation(e.target.value)} className="w-full rounded-lg border border-hairline-control px-3 py-1.5 text-sm dark:border-hairline-control dark:bg-surface-page" />
       </div>
       <div>
-        <label className="mb-1 block text-xs font-semibold text-slate-600 dark:text-slate-300">กำหนดคืน</label>
-        <input type="date" value={dueDate} onChange={(e) => setDueDate(e.target.value)} className="w-full rounded-lg border border-slate-300 px-3 py-1.5 text-sm dark:border-slate-600 dark:bg-slate-900" />
+        <label className="mb-1 block text-xs font-semibold text-ink-secondary dark:text-ink-muted">กำหนดคืน</label>
+        <input type="date" value={dueDate} onChange={(e) => setDueDate(e.target.value)} className="w-full rounded-lg border border-hairline-control px-3 py-1.5 text-sm dark:border-hairline-control dark:bg-surface-page" />
       </div>
       <div className="sm:col-span-2">
-        <label className="mb-1 block text-xs font-semibold text-slate-600 dark:text-slate-300">หมายเหตุ</label>
-        <input value={notes} onChange={(e) => setNotes(e.target.value)} className="w-full rounded-lg border border-slate-300 px-3 py-1.5 text-sm dark:border-slate-600 dark:bg-slate-900" />
+        <label className="mb-1 block text-xs font-semibold text-ink-secondary dark:text-ink-muted">หมายเหตุ</label>
+        <input value={notes} onChange={(e) => setNotes(e.target.value)} className="w-full rounded-lg border border-hairline-control px-3 py-1.5 text-sm dark:border-hairline-control dark:bg-surface-page" />
       </div>
       {error && <p className="text-xs text-red-600 sm:col-span-2">{error}</p>}
       <div className="flex justify-end sm:col-span-2">
@@ -426,39 +192,42 @@ function AssignForm({ employees, departments, onSubmit, isLoading, error }: { em
           data-testid="asset-assign-submit"
           onClick={() => onSubmit({ toEmployeeId, departmentId: departmentId || undefined, location: location || undefined, dueDate: dueDate || undefined, notes: notes || undefined })}
         >
-          บันทึกการยืม/มอบหมาย
+          บันทึกการมอบหมาย
         </Button>
       </div>
     </div>
   );
 }
 
-function ReturnForm({ onSubmit, isLoading, error }: { onSubmit: (v: Record<string, unknown>) => void; isLoading: boolean; error: string | null }) {
+export function ReturnForm({ activeLoan, employees, onSubmit, isLoading, error }: {
+  activeLoan: AssetDetail['activeLoan']; employees: EmployeeOption[]; onSubmit: (v: Record<string, unknown>) => void; isLoading: boolean; error: string | null;
+}) {
+  const { hasPermission } = useAuth();
   const [location, setLocation] = useState('');
   const [condition, setCondition] = useState('');
   const [notes, setNotes] = useState('');
-  return (
-    <div data-ui="form-grid" data-testid="asset-form-return" className="grid grid-cols-1 gap-3 sm:grid-cols-2">
-      <div>
-        <label className="mb-1 block text-xs font-semibold text-slate-600 dark:text-slate-300">สถานที่รับคืน</label>
-        <input value={location} onChange={(e) => setLocation(e.target.value)} placeholder="คลัง IT" className="w-full rounded-lg border border-slate-300 px-3 py-1.5 text-sm dark:border-slate-600 dark:bg-slate-900" />
-      </div>
-      <div>
-        <label className="mb-1 block text-xs font-semibold text-slate-600 dark:text-slate-300">สภาพ</label>
-        <input value={condition} onChange={(e) => setCondition(e.target.value)} className="w-full rounded-lg border border-slate-300 px-3 py-1.5 text-sm dark:border-slate-600 dark:bg-slate-900" />
-      </div>
-      <div className="sm:col-span-2">
-        <label className="mb-1 block text-xs font-semibold text-slate-600 dark:text-slate-300">หมายเหตุ</label>
-        <input value={notes} onChange={(e) => setNotes(e.target.value)} className="w-full rounded-lg border border-slate-300 px-3 py-1.5 text-sm dark:border-slate-600 dark:bg-slate-900" />
-      </div>
-      {error && <p className="text-xs text-red-600 sm:col-span-2">{error}</p>}
-      <div className="flex justify-end sm:col-span-2">
-        <Button size="sm" isLoading={isLoading} data-testid="asset-return-submit" onClick={() => onSubmit({ location: location || undefined, condition: condition || undefined, notes: notes || undefined })}>
-          บันทึกการคืน
-        </Button>
-      </div>
-    </div>
-  );
+  const [returnedAt, setReturnedAt] = useState(() => new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Bangkok', year: 'numeric', month: '2-digit', day: '2-digit' }).format(new Date()));
+  const [receiverId, setReceiverId] = useState('');
+  const [outcome, setOutcome] = useState('good');
+  const [damageNotes, setDamageNotes] = useState('');
+  return <form data-testid="asset-form-return" className="grid grid-cols-1 gap-4 sm:grid-cols-2" onSubmit={(event) => {
+    event.preventDefault();
+    onSubmit({ location: location || undefined, notes: notes || undefined, returnedAt,
+      assetLoanId: activeLoan?.id, returnReceiverEmployeeId: receiverId, conditionAfter: condition, returnOutcome: outcome, damageNotes: damageNotes || undefined,
+    });
+  }}>
+    <label className="text-xs font-semibold">วันที่คืน<input required type="date" min={activeLoan?.borrowed_at} value={returnedAt} onChange={(event) => setReturnedAt(event.target.value)} className="mt-1 min-h-[44px] w-full rounded-lg border border-hairline-control bg-surface px-3" /></label>
+    <label className="text-xs font-semibold">สถานที่รับคืน<input value={location} onChange={(event) => setLocation(event.target.value)} placeholder="คลัง IT" className="mt-1 min-h-[44px] w-full rounded-lg border border-hairline-control bg-surface px-3" /></label>
+    <>
+      <label className="text-xs font-semibold">ผู้รับคืน *<select required value={receiverId} onChange={(event) => setReceiverId(event.target.value)} className="mt-1 min-h-[44px] w-full rounded-lg border border-hairline-control bg-surface px-3"><option value="">— เลือกผู้รับคืน —</option>{employees.filter((item) => item.status === 'active').map((item) => <option key={item.id} value={item.id}>{item.employee_code} — {item.first_name_th} {item.last_name_th}</option>)}</select></label>
+      <label className="text-xs font-semibold">ผลการคืน<select value={outcome} onChange={(event) => setOutcome(event.target.value)} className="mt-1 min-h-[44px] w-full rounded-lg border border-hairline-control bg-surface px-3"><option value="good">ปกติ / พร้อมใช้</option><option value="damaged">ชำรุด / ส่งซ่อม</option>{hasPermission('asset.dispose') && <option value="lost">สูญหาย</option>}</select></label>
+    </>
+    <label className="text-xs font-semibold sm:col-span-2">สภาพหลังคืน *<textarea required value={condition} onChange={(event) => setCondition(event.target.value)} maxLength={1000} className="mt-1 min-h-[88px] w-full rounded-lg border border-hairline-control bg-surface p-3" /></label>
+    {outcome !== 'good' && <label className="text-xs font-semibold sm:col-span-2">รายละเอียดความเสียหายหรือสูญหาย *<textarea required value={damageNotes} onChange={(event) => setDamageNotes(event.target.value)} maxLength={1000} className="mt-1 min-h-[88px] w-full rounded-lg border border-hairline-control bg-surface p-3" /></label>}
+    <label className="text-xs font-semibold sm:col-span-2">หมายเหตุ<input value={notes} onChange={(event) => setNotes(event.target.value)} maxLength={500} className="mt-1 min-h-[44px] w-full rounded-lg border border-hairline-control bg-surface px-3" /></label>
+    {error && <p role="alert" className="text-sm text-red-600 sm:col-span-2">{error}</p>}
+    <div className="flex justify-end sm:col-span-2"><Button type="submit" size="sm" isLoading={isLoading} data-testid="asset-return-submit">บันทึกการคืน</Button></div>
+  </form>;
 }
 
 function TransferForm({ employees, departments, onSubmit, isLoading, error }: { employees: EmployeeOption[]; departments: Department[]; onSubmit: (v: Record<string, unknown>) => void; isLoading: boolean; error: string | null }) {
@@ -470,8 +239,8 @@ function TransferForm({ employees, departments, onSubmit, isLoading, error }: { 
   return (
     <div data-ui="form-grid" data-testid="asset-form-transfer" className="grid grid-cols-1 gap-3 sm:grid-cols-2">
       <div>
-        <label className="mb-1 block text-xs font-semibold text-slate-600 dark:text-slate-300">ผู้รับใหม่</label>
-        <select value={toEmployeeId} onChange={(e) => setToEmployeeId(e.target.value)} className="w-full rounded-lg border border-slate-300 px-3 py-1.5 text-sm dark:border-slate-600 dark:bg-slate-900">
+        <label className="mb-1 block text-xs font-semibold text-ink-secondary dark:text-ink-muted">ผู้รับใหม่</label>
+        <select value={toEmployeeId} onChange={(e) => setToEmployeeId(e.target.value)} className="w-full rounded-lg border border-hairline-control px-3 py-1.5 text-sm dark:border-hairline-control dark:bg-surface-page">
           <option value="">— ไม่เปลี่ยนผู้รับ —</option>
           {employees.map((e) => (
             <option key={e.id} value={e.id}>{[e.prefix_th, e.first_name_th, e.last_name_th].filter(Boolean).join(' ')}</option>
@@ -479,8 +248,8 @@ function TransferForm({ employees, departments, onSubmit, isLoading, error }: { 
         </select>
       </div>
       <div>
-        <label className="mb-1 block text-xs font-semibold text-slate-600 dark:text-slate-300">หน่วยงานปลายทาง</label>
-        <select value={departmentId} onChange={(e) => setDepartmentId(e.target.value)} className="w-full rounded-lg border border-slate-300 px-3 py-1.5 text-sm dark:border-slate-600 dark:bg-slate-900">
+        <label className="mb-1 block text-xs font-semibold text-ink-secondary dark:text-ink-muted">หน่วยงานปลายทาง</label>
+        <select value={departmentId} onChange={(e) => setDepartmentId(e.target.value)} className="w-full rounded-lg border border-hairline-control px-3 py-1.5 text-sm dark:border-hairline-control dark:bg-surface-page">
           <option value="">— ไม่ระบุ —</option>
           {departments.map((d) => (
             <option key={d.id} value={d.id}>{d.name_th}</option>
@@ -488,16 +257,16 @@ function TransferForm({ employees, departments, onSubmit, isLoading, error }: { 
         </select>
       </div>
       <div>
-        <label className="mb-1 block text-xs font-semibold text-slate-600 dark:text-slate-300">สถานที่ปลายทาง</label>
-        <input value={location} onChange={(e) => setLocation(e.target.value)} className="w-full rounded-lg border border-slate-300 px-3 py-1.5 text-sm dark:border-slate-600 dark:bg-slate-900" />
+        <label className="mb-1 block text-xs font-semibold text-ink-secondary dark:text-ink-muted">สถานที่ปลายทาง</label>
+        <input value={location} onChange={(e) => setLocation(e.target.value)} className="w-full rounded-lg border border-hairline-control px-3 py-1.5 text-sm dark:border-hairline-control dark:bg-surface-page" />
       </div>
       <div>
-        <label className="mb-1 block text-xs font-semibold text-slate-600 dark:text-slate-300">กำหนดคืน</label>
-        <input type="date" value={dueDate} onChange={(e) => setDueDate(e.target.value)} className="w-full rounded-lg border border-slate-300 px-3 py-1.5 text-sm dark:border-slate-600 dark:bg-slate-900" />
+        <label className="mb-1 block text-xs font-semibold text-ink-secondary dark:text-ink-muted">กำหนดคืน</label>
+        <input type="date" value={dueDate} onChange={(e) => setDueDate(e.target.value)} className="w-full rounded-lg border border-hairline-control px-3 py-1.5 text-sm dark:border-hairline-control dark:bg-surface-page" />
       </div>
       <div className="sm:col-span-2">
-        <label className="mb-1 block text-xs font-semibold text-slate-600 dark:text-slate-300">หมายเหตุ</label>
-        <input value={notes} onChange={(e) => setNotes(e.target.value)} className="w-full rounded-lg border border-slate-300 px-3 py-1.5 text-sm dark:border-slate-600 dark:bg-slate-900" />
+        <label className="mb-1 block text-xs font-semibold text-ink-secondary dark:text-ink-muted">หมายเหตุ</label>
+        <input value={notes} onChange={(e) => setNotes(e.target.value)} className="w-full rounded-lg border border-hairline-control px-3 py-1.5 text-sm dark:border-hairline-control dark:bg-surface-page" />
       </div>
       {error && <p className="text-xs text-red-600 sm:col-span-2">{error}</p>}
       <div className="flex justify-end sm:col-span-2">
@@ -523,17 +292,17 @@ function RepairSendForm({ vendors, onSubmit, isLoading, error }: { vendors: Cont
   return (
     <div data-ui="form-grid" data-testid="asset-form-repair-send" className="grid grid-cols-1 gap-3 sm:grid-cols-2">
       <div>
-        <label className="mb-1 block text-xs font-semibold text-slate-600 dark:text-slate-300">ผู้ให้บริการซ่อม</label>
-        <select value={vendorId} onChange={(e) => setVendorId(e.target.value)} className="w-full rounded-lg border border-slate-300 px-3 py-1.5 text-sm dark:border-slate-600 dark:bg-slate-900"><option value="">— ระบุชื่อเอง —</option>{vendors.filter((vendor) => vendor.status === 'Active').map((vendor) => <option key={vendor.id} value={vendor.id}>{vendor.vendor_code} — {vendor.name}</option>)}</select>
+        <label className="mb-1 block text-xs font-semibold text-ink-secondary dark:text-ink-muted">ผู้ให้บริการซ่อม</label>
+        <select value={vendorId} onChange={(e) => setVendorId(e.target.value)} className="w-full rounded-lg border border-hairline-control px-3 py-1.5 text-sm dark:border-hairline-control dark:bg-surface-page"><option value="">— ระบุชื่อเอง —</option>{vendors.filter((vendor) => vendor.status === 'Active').map((vendor) => <option key={vendor.id} value={vendor.id}>{vendor.vendor_code} — {vendor.name}</option>)}</select>
       </div>
-      {!vendorId && <div><label className="mb-1 block text-xs font-semibold text-slate-600 dark:text-slate-300">ชื่อผู้ให้บริการ (กรณีไม่มีในทะเบียน)</label><input value={vendorName} onChange={(e) => setVendorName(e.target.value)} className="w-full rounded-lg border border-slate-300 px-3 py-1.5 text-sm dark:border-slate-600 dark:bg-slate-900" /></div>}
+      {!vendorId && <div><label className="mb-1 block text-xs font-semibold text-ink-secondary dark:text-ink-muted">ชื่อผู้ให้บริการ (กรณีไม่มีในทะเบียน)</label><input value={vendorName} onChange={(e) => setVendorName(e.target.value)} className="w-full rounded-lg border border-hairline-control px-3 py-1.5 text-sm dark:border-hairline-control dark:bg-surface-page" /></div>}
       <div>
-        <label className="mb-1 block text-xs font-semibold text-slate-600 dark:text-slate-300">สถานที่</label>
-        <input value={location} onChange={(e) => setLocation(e.target.value)} className="w-full rounded-lg border border-slate-300 px-3 py-1.5 text-sm dark:border-slate-600 dark:bg-slate-900" />
+        <label className="mb-1 block text-xs font-semibold text-ink-secondary dark:text-ink-muted">สถานที่</label>
+        <input value={location} onChange={(e) => setLocation(e.target.value)} className="w-full rounded-lg border border-hairline-control px-3 py-1.5 text-sm dark:border-hairline-control dark:bg-surface-page" />
       </div>
       <div className="sm:col-span-2">
-        <label className="mb-1 block text-xs font-semibold text-slate-600 dark:text-slate-300">หมายเหตุ</label>
-        <input value={notes} onChange={(e) => setNotes(e.target.value)} className="w-full rounded-lg border border-slate-300 px-3 py-1.5 text-sm dark:border-slate-600 dark:bg-slate-900" />
+        <label className="mb-1 block text-xs font-semibold text-ink-secondary dark:text-ink-muted">หมายเหตุ</label>
+        <input value={notes} onChange={(e) => setNotes(e.target.value)} className="w-full rounded-lg border border-hairline-control px-3 py-1.5 text-sm dark:border-hairline-control dark:bg-surface-page" />
       </div>
       {error && <p className="text-xs text-red-600 sm:col-span-2">{error}</p>}
       <div className="flex justify-end sm:col-span-2">
@@ -552,16 +321,16 @@ function RepairReturnForm({ onSubmit, isLoading, error }: { onSubmit: (v: Record
   return (
     <div data-ui="form-grid" data-testid="asset-form-repair-return" className="grid grid-cols-1 gap-3 sm:grid-cols-2">
       <div>
-        <label className="mb-1 block text-xs font-semibold text-slate-600 dark:text-slate-300">สถานที่รับคืน</label>
-        <input value={location} onChange={(e) => setLocation(e.target.value)} placeholder="คลัง IT" className="w-full rounded-lg border border-slate-300 px-3 py-1.5 text-sm dark:border-slate-600 dark:bg-slate-900" />
+        <label className="mb-1 block text-xs font-semibold text-ink-secondary dark:text-ink-muted">สถานที่รับคืน</label>
+        <input value={location} onChange={(e) => setLocation(e.target.value)} placeholder="คลัง IT" className="w-full rounded-lg border border-hairline-control px-3 py-1.5 text-sm dark:border-hairline-control dark:bg-surface-page" />
       </div>
       <div>
-        <label className="mb-1 block text-xs font-semibold text-slate-600 dark:text-slate-300">สภาพหลังซ่อม</label>
-        <input value={condition} onChange={(e) => setCondition(e.target.value)} className="w-full rounded-lg border border-slate-300 px-3 py-1.5 text-sm dark:border-slate-600 dark:bg-slate-900" />
+        <label className="mb-1 block text-xs font-semibold text-ink-secondary dark:text-ink-muted">สภาพหลังซ่อม</label>
+        <input value={condition} onChange={(e) => setCondition(e.target.value)} className="w-full rounded-lg border border-hairline-control px-3 py-1.5 text-sm dark:border-hairline-control dark:bg-surface-page" />
       </div>
       <div className="sm:col-span-2">
-        <label className="mb-1 block text-xs font-semibold text-slate-600 dark:text-slate-300">หมายเหตุ</label>
-        <input value={notes} onChange={(e) => setNotes(e.target.value)} className="w-full rounded-lg border border-slate-300 px-3 py-1.5 text-sm dark:border-slate-600 dark:bg-slate-900" />
+        <label className="mb-1 block text-xs font-semibold text-ink-secondary dark:text-ink-muted">หมายเหตุ</label>
+        <input value={notes} onChange={(e) => setNotes(e.target.value)} className="w-full rounded-lg border border-hairline-control px-3 py-1.5 text-sm dark:border-hairline-control dark:bg-surface-page" />
       </div>
       {error && <p className="text-xs text-red-600 sm:col-span-2">{error}</p>}
       <div className="flex justify-end sm:col-span-2">
@@ -579,21 +348,22 @@ function VerifyForm({ onSubmit, isLoading, error }: { onSubmit: (v: Record<strin
   const [note, setNote] = useState('');
   return (
     <div data-ui="form-grid" data-testid="asset-form-verify" className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+      <p className="text-xs text-ink-secondary sm:col-span-2">ผล “ไม่พบ/สูญหาย” จะบันทึกเป็นข้อยกเว้นจากการตรวจนับ การนำทรัพย์สินออกจากทะเบียนต้องแจ้งสูญหายพร้อมเหตุผลแยกต่างหาก</p>
       <div>
-        <label className="mb-1 block text-xs font-semibold text-slate-600 dark:text-slate-300">ผลการตรวจนับ</label>
-        <select value={result} onChange={(e) => setResult(e.target.value)} className="w-full rounded-lg border border-slate-300 px-3 py-1.5 text-sm dark:border-slate-600 dark:bg-slate-900">
+        <label className="mb-1 block text-xs font-semibold text-ink-secondary dark:text-ink-muted">ผลการตรวจนับ</label>
+        <select value={result} onChange={(e) => setResult(e.target.value)} className="w-full rounded-lg border border-hairline-control px-3 py-1.5 text-sm dark:border-hairline-control dark:bg-surface-page">
           {ASSET_AUDIT_RESULTS.map((r) => (
             <option key={r} value={r}>{r}</option>
           ))}
         </select>
       </div>
       <div>
-        <label className="mb-1 block text-xs font-semibold text-slate-600 dark:text-slate-300">ตำแหน่งจริง (ถ้าผิดตำแหน่ง)</label>
-        <input value={location} onChange={(e) => setLocation(e.target.value)} className="w-full rounded-lg border border-slate-300 px-3 py-1.5 text-sm dark:border-slate-600 dark:bg-slate-900" />
+        <label className="mb-1 block text-xs font-semibold text-ink-secondary dark:text-ink-muted">ตำแหน่งจริง (ถ้าผิดตำแหน่ง)</label>
+        <input value={location} onChange={(e) => setLocation(e.target.value)} className="w-full rounded-lg border border-hairline-control px-3 py-1.5 text-sm dark:border-hairline-control dark:bg-surface-page" />
       </div>
       <div className="sm:col-span-2">
-        <label className="mb-1 block text-xs font-semibold text-slate-600 dark:text-slate-300">บันทึกเพิ่มเติม</label>
-        <input value={note} onChange={(e) => setNote(e.target.value)} className="w-full rounded-lg border border-slate-300 px-3 py-1.5 text-sm dark:border-slate-600 dark:bg-slate-900" />
+        <label className="mb-1 block text-xs font-semibold text-ink-secondary dark:text-ink-muted">บันทึกเพิ่มเติม</label>
+        <input value={note} onChange={(e) => setNote(e.target.value)} className="w-full rounded-lg border border-hairline-control px-3 py-1.5 text-sm dark:border-hairline-control dark:bg-surface-page" />
       </div>
       {error && <p className="text-xs text-red-600 sm:col-span-2">{error}</p>}
       <div className="flex justify-end sm:col-span-2">
@@ -606,49 +376,39 @@ function VerifyForm({ onSubmit, isLoading, error }: { onSubmit: (v: Record<strin
 }
 
 function AssetLifecyclePanel({ asset, events, onDone }: { asset: AssetDetail['asset']; events: AssetDetail['lifecycleEvents']; onDone: () => void }) {
-  const current: AssetLifecycleStatus = ASSET_LIFECYCLE_STATUSES.includes(asset.lifecycle_status) ? asset.lifecycle_status : 'ready';
-  const transitionTargets: Record<AssetLifecycleStatus, AssetLifecycleStatus[]> = {
-    ordered: ['received'],
-    received: ['ready'],
-    ready: ['checked_out', 'disposed'],
-    checked_out: ['repair', 'returned'],
-    repair: ['returned'],
-    returned: ['ready', 'checked_out', 'disposed'],
-    disposed: [],
-  };
+  const { hasPermission } = useAuth();
+  const current = asset.lifecycle_status;
+  const next: AssetLifecycleStatus | null = current === 'ordered' ? 'received' : ['received', 'returned'].includes(current) ? 'ready' : null;
   const [notes, setNotes] = useState('');
+  const [showDispose, setShowDispose] = useState(false);
+  const [disposalStatus, setDisposalStatus] = useState('จำหน่าย/เลิกใช้');
   const mutation = useMutation({
     mutationFn: (toStatus: AssetLifecycleStatus) => apiFetch(`/api/v1/assets/${asset.id}/lifecycle`, { method: 'POST', body: JSON.stringify({ toStatus, notes: notes.trim() || undefined }) }),
     onSuccess: () => { setNotes(''); onDone(); },
   });
-
-  return (
-    <Card data-testid="asset-lifecycle-panel">
-      <CardHeader className="flex items-center justify-between gap-2">
-        <span>Asset Lifecycle</span>
-        <Badge variant={assetLifecycleTone[current]}>{ASSET_LIFECYCLE_LABELS[current]}</Badge>
-      </CardHeader>
-      <CardBody className="space-y-4">
-        <div className="grid grid-cols-2 gap-2 sm:grid-cols-7">
-          {ASSET_LIFECYCLE_STATUSES.map((status) => {
-            const isCurrent = status === current;
-            const isPast = ASSET_LIFECYCLE_STATUSES.indexOf(status) < ASSET_LIFECYCLE_STATUSES.indexOf(current);
-            return <div key={status} className={`rounded-lg border px-2 py-2 text-center text-xs ${isCurrent ? 'border-primary-500 bg-primary-50 text-primary-800 dark:bg-primary-950 dark:text-primary-200' : isPast ? 'border-teal-200 bg-teal-50 text-teal-800 dark:border-teal-900 dark:bg-teal-950 dark:text-teal-200' : 'border-slate-200 text-slate-500 dark:border-slate-700 dark:text-slate-400'}`}><span className="block font-semibold">{ASSET_LIFECYCLE_LABELS[status]}</span><span className="mt-0.5 block font-mono text-[10px] uppercase">{status.replace('_', ' ')}</span></div>;
-          })}
-        </div>
-        {transitionTargets[current].length > 0 && <div className="flex flex-wrap items-end gap-2">
-          <label className="min-w-[220px] flex-1 text-xs font-semibold text-slate-600 dark:text-slate-300">หมายเหตุการเปลี่ยนขั้นตอน
-            <input value={notes} onChange={(event) => setNotes(event.target.value)} className="mt-1 w-full rounded-lg border border-slate-300 px-3 py-1.5 text-sm font-normal dark:border-slate-600 dark:bg-slate-900" maxLength={500} />
-          </label>
-          {transitionTargets[current].map((status) => <Button key={status} size="sm" variant={status === 'disposed' ? 'danger' : 'outline'} isLoading={mutation.isPending} disabled={mutation.isPending} onClick={() => mutation.mutate(status)} data-testid={`asset-lifecycle-${status}`}>
-            ไป: {ASSET_LIFECYCLE_LABELS[status]}
-          </Button>)}
-        </div>}
-        {mutation.error instanceof ApiError && <p className="text-xs text-red-600">{mutation.error.message}</p>}
-        {events.length > 0 && <div className="border-t border-slate-100 pt-3 dark:border-slate-700"><p className="mb-2 text-xs font-semibold text-slate-500">ประวัติ Lifecycle ล่าสุด</p><div className="space-y-1.5 text-xs">{events.slice(0, 5).map((event) => <div key={event.id} className="flex items-center justify-between gap-2"><span>{event.from_status ? ASSET_LIFECYCLE_LABELS[event.from_status] : 'เริ่มต้น'} → {ASSET_LIFECYCLE_LABELS[event.to_status]}</span><span className="text-slate-400">{new Date(event.event_date).toLocaleDateString('th-TH')}</span></div>)}</div></div>}
-      </CardBody>
-    </Card>
-  );
+  const dispose = useMutation({
+    mutationFn: () => apiFetch(`/api/v1/assets/${asset.id}/status`, { method: 'POST', body: JSON.stringify({ status: disposalStatus, remark: notes.trim() }) }),
+    onSuccess: () => { setNotes(''); setShowDispose(false); onDone(); },
+  });
+  return <Card data-testid="asset-lifecycle-panel">
+    <CardHeader className="flex flex-wrap items-center justify-between gap-2"><span>วงจรชีวิตทรัพย์สิน</span><Badge variant={assetLifecycleTone[current]}>{ASSET_LIFECYCLE_LABELS[current]}</Badge></CardHeader>
+    <CardBody className="space-y-4">
+      <div className="flex flex-wrap gap-2">{ASSET_LIFECYCLE_STATUSES.map((status) => <span key={status} className={`rounded-lg border px-3 py-2 text-xs ${current === status ? 'border-primary-500 bg-primary-50 font-semibold text-primary-800 dark:bg-primary-950 dark:text-primary-200' : 'border-hairline text-ink-secondary'}`}>{ASSET_LIFECYCLE_LABELS[status]}</span>)}</div>
+      {next && hasPermission('asset.update') && <Button size="sm" variant="outline" isLoading={mutation.isPending} onClick={() => mutation.mutate(next)} data-testid={`asset-lifecycle-${next}`}>เปลี่ยนเป็น{ASSET_LIFECYCLE_LABELS[next]}</Button>}
+      {hasPermission('asset.dispose') && ['ready', 'returned'].includes(current) && !asset.owner_employee_id && <Button size="sm" variant="danger" onClick={() => setShowDispose(true)} data-testid="asset-retire">จำหน่าย / แจ้งสูญหาย</Button>}
+      {mutation.isError && <p role="alert" className="text-sm text-red-600">{mutation.error instanceof ApiError ? mutation.error.message : 'เปลี่ยนสถานะไม่สำเร็จ กรุณาลองใหม่'}</p>}
+      {events.length > 0 && <div className="border-t border-hairline pt-3 text-xs"><p className="mb-2 font-semibold text-ink-secondary">ประวัติวงจรชีวิตล่าสุด</p>{events.slice(0, 5).map((event) => <div key={event.id} className="flex flex-wrap justify-between gap-2 py-1"><span>{event.from_status ? ASSET_LIFECYCLE_LABELS[event.from_status] : 'เริ่มต้น'} → {ASSET_LIFECYCLE_LABELS[event.to_status]}{event.notes ? ` · ${event.notes}` : ''}</span><span className="text-ink-muted">{formatThaiDate(event.event_date, 'd MMM yyyy')}</span></div>)}</div>}
+      {showDispose && <Modal title="จำหน่ายหรือแจ้งสูญหาย" size="lg" onClose={() => setShowDispose(false)} closeDisabled={dispose.isPending}>
+        <form className="space-y-4 p-5" onSubmit={(event) => { event.preventDefault(); dispose.mutate(); }}>
+          <p className="text-sm text-ink-secondary">ทรัพย์สินจะออกจากทะเบียนใช้งานและไม่สามารถยืมหรือส่งซ่อมต่อได้ ประวัติเดิมยังคงเก็บไว้</p>
+          <label className="block text-sm font-semibold">ผลการดำเนินการ<select className="mt-1 min-h-[44px] w-full rounded-lg border border-hairline-control bg-surface px-3" value={disposalStatus} onChange={(event) => setDisposalStatus(event.target.value)}><option>จำหน่าย/เลิกใช้</option><option>สูญหาย</option></select></label>
+          <label className="block text-sm font-semibold">เหตุผล *<textarea required maxLength={500} className="mt-1 min-h-[88px] w-full rounded-lg border border-hairline-control bg-surface p-3" value={notes} onChange={(event) => setNotes(event.target.value)} /></label>
+          {dispose.isError && <p role="alert" className="text-sm text-red-600">{dispose.error instanceof ApiError ? dispose.error.message : 'ดำเนินการไม่สำเร็จ กรุณาลองใหม่'}</p>}
+          <div className="flex justify-end gap-2"><Button type="button" variant="outline" disabled={dispose.isPending} onClick={() => setShowDispose(false)}>ยกเลิก</Button><Button type="submit" variant="danger" isLoading={dispose.isPending} disabled={!notes.trim()}>บันทึก{disposalStatus}</Button></div>
+        </form>
+      </Modal>}
+    </CardBody>
+  </Card>;
 }
 
 function AssetAttachments({ assetId, attachments, onDone }: { assetId: string; attachments: AssetAttachment[]; onDone: () => void }) {
@@ -679,22 +439,22 @@ function AssetAttachments({ assetId, attachments, onDone }: { assetId: string; a
     <CardHeader className="flex items-center gap-2"><Paperclip className="h-4 w-4" />ไฟล์แนบ ({attachments.length})</CardHeader>
     <CardBody className="space-y-3">
       <RequirePermission permission="asset.update">
-        <div className="flex flex-wrap items-center gap-2"><input ref={inputRef} type="file" accept="image/*,.pdf,.doc,.docx,.xls,.xlsx,.txt" onChange={(event) => { const file = event.target.files?.[0]; if (file) upload.mutate(file); }} disabled={upload.isPending} className="max-w-full text-sm" /><Upload className="h-4 w-4 text-slate-400" />{upload.isPending && <span className="text-xs text-slate-500">กำลังอัปโหลด...</span>}</div>
+        <div className="flex flex-wrap items-center gap-2"><input ref={inputRef} type="file" accept="image/*,.pdf,.doc,.docx,.xls,.xlsx,.txt" onChange={(event) => { const file = event.target.files?.[0]; if (file) upload.mutate(file); }} disabled={upload.isPending} className="max-w-full text-sm" /><Upload className="h-4 w-4 text-ink-muted" />{upload.isPending && <span className="text-xs text-ink-secondary">กำลังอัปโหลด...</span>}</div>
       </RequirePermission>
       {error && <p className="text-xs text-red-600">{error}</p>}
-      {attachments.length === 0 ? <p className="text-sm text-slate-400">ยังไม่มีเอกสารแนบ</p> : <div className="space-y-1">{attachments.map((attachment) => <button key={attachment.id} type="button" onClick={() => void openAttachment(attachment.id)} className="flex w-full items-center justify-between gap-3 rounded-lg px-2 py-2 text-left text-sm hover:bg-slate-50 dark:hover:bg-slate-800"><span className="min-w-0 truncate">{attachment.original_filename}</span><span className="flex shrink-0 items-center gap-1 text-xs text-primary-700 dark:text-primary-300"><ExternalLink className="h-3.5 w-3.5" />เปิด</span></button>)}</div>}
+      {attachments.length === 0 ? <p className="text-sm text-ink-muted">ยังไม่มีเอกสารแนบ</p> : <div className="space-y-1">{attachments.map((attachment) => <button key={attachment.id} type="button" onClick={() => void openAttachment(attachment.id)} className="flex w-full items-center justify-between gap-3 rounded-lg px-2 py-2 text-left text-sm hover:bg-surface-header dark:hover:bg-slate-800"><span className="min-w-0 truncate">{attachment.original_filename}</span><span className="flex shrink-0 items-center gap-1 text-xs text-primary-700 dark:text-primary-300"><ExternalLink className="h-3.5 w-3.5" />เปิด</span></button>)}</div>}
     </CardBody>
   </Card>;
 }
 
 export function AssetDetailPage() {
+  const { hasPermission } = useAuth();
   const location = useLocation();
   const listReturnTo = getListReturnTo(location.state, '/assets');
   const { id } = useParams<{ id: string }>();
   const navigate = useNavigate();
   const queryClient = useQueryClient();
   const [showEdit, setShowEdit] = useState(false);
-  const [statusValue, setStatusValue] = useState('');
 
   const detailQuery = useQuery({
     queryKey: ['asset', id],
@@ -706,36 +466,29 @@ export function AssetDetailPage() {
   const assetOptionsQuery = useQuery({ queryKey: ['assets', 'options'], queryFn: () => apiFetch<AssetOption[]>('/api/v1/assets/options') });
   const employeesQuery = useQuery({ queryKey: ['employee-options'], queryFn: () => apiFetch<EmployeeOption[]>('/api/v1/employees/options') });
   const departmentsQuery = useQuery({ queryKey: ['admin', 'departments'], queryFn: () => apiFetch<Department[]>('/api/v1/departments') });
-  const vendorOptionsQuery = useQuery({ queryKey: ['vendors-contracts', 'vendor-options'], queryFn: () => apiFetch<ContractVendorRef[]>('/api/v1/vendors/options') });
-  const contractOptionsQuery = useQuery({ queryKey: ['vendors-contracts', 'contract-options'], queryFn: () => apiFetch<ContractOption[]>('/api/v1/contracts/options') });
+  const referencesQuery = useQuery({ queryKey: ['assets', 'reference-options'], queryFn: () => apiFetch<AssetReferenceOptions>('/api/v1/assets/reference-options'), enabled: hasPermission('asset.update') || hasPermission('asset.transfer') });
 
-  const statusMutation = useMutation({
-    mutationFn: (status: string) => apiFetch(`/api/v1/assets/${id}/status`, { method: 'POST', body: JSON.stringify({ status }) }),
-    onSuccess: () => void queryClient.invalidateQueries({ queryKey: ['asset', id] }),
-  });
-  const retireMutation = useMutation({
-    mutationFn: () => apiFetch(`/api/v1/assets/${id}/retire`, { method: 'POST', body: '{}' }),
-    onSuccess: () => void queryClient.invalidateQueries({ queryKey: ['asset', id] }),
-  });
   const qrMutation = useMutation({
     mutationFn: () => apiFetch(`/api/v1/assets/${id}/qr`, { method: 'POST', body: '{}' }),
     onSuccess: () => void queryClient.invalidateQueries({ queryKey: ['asset', id] }),
   });
 
+  if (detailQuery.isError) return <QueryError title="โหลดรายละเอียดทรัพย์สินไม่สำเร็จ" error={detailQuery.error} onRetry={() => void detailQuery.refetch()} isRetrying={detailQuery.isFetching} />;
   if (detailQuery.isLoading) {
     return (
       <div className="flex justify-center py-16" role="status">
-        <Loader2 className="h-6 w-6 animate-spin text-slate-400" aria-hidden="true" />
+        <Loader2 className="h-6 w-6 animate-spin text-ink-muted" aria-hidden="true" />
       </div>
     );
   }
   if (!detailQuery.data) return null;
 
-  const { asset, movements, maintenance, licenses } = detailQuery.data;
+  const { asset, movements, maintenance, licenses, activeLoan } = detailQuery.data;
+  const optionsError = [categoriesQuery, modelsQuery, assetOptionsQuery, referencesQuery].find((query) => query.isError);
 
   return (
     <div className="flex flex-col gap-4" data-testid="asset-detail-page">
-      <button type="button" onClick={() => navigate(listReturnTo)} className="flex w-fit items-center gap-1 text-sm text-slate-500 hover:text-slate-700 dark:text-slate-400">
+      <button type="button" onClick={() => navigate(listReturnTo)} className="flex w-fit items-center gap-1 text-sm text-ink-secondary hover:text-ink dark:text-ink-muted">
         <ArrowLeft className="h-4 w-4" aria-hidden="true" />
         กลับไปทะเบียนทรัพย์สิน
       </button>
@@ -754,10 +507,10 @@ export function AssetDetailPage() {
 
       {showEdit && (
         <Modal title={`แก้ไขทรัพย์สิน: ${asset.name}`} size="xl" onClose={() => setShowEdit(false)} testId="asset-edit-dialog">
-          {categoriesQuery.data && vendorOptionsQuery.data && contractOptionsQuery.data && modelsQuery.data && assetOptionsQuery.data ? (
-            <EditAssetForm detail={detailQuery.data} categories={categoriesQuery.data} vendors={vendorOptionsQuery.data} contracts={contractOptionsQuery.data} models={modelsQuery.data} assetOptions={assetOptionsQuery.data} onClose={() => setShowEdit(false)} />
+          {optionsError ? <QueryError title="เตรียมแบบฟอร์มไม่สำเร็จ" error={optionsError.error} onRetry={() => { void categoriesQuery.refetch(); void modelsQuery.refetch(); void assetOptionsQuery.refetch(); void referencesQuery.refetch(); }} /> : categoriesQuery.data && referencesQuery.data && modelsQuery.data && assetOptionsQuery.data ? (
+            <AssetForm asset={asset} categories={categoriesQuery.data} vendors={referencesQuery.data.vendors} contracts={referencesQuery.data.contracts} models={modelsQuery.data} assetOptions={assetOptionsQuery.data} onClose={() => setShowEdit(false)} />
           ) : (
-            <div className="flex items-center justify-center gap-2 px-5 py-12 text-sm text-slate-500" role="status">
+            <div className="flex items-center justify-center gap-2 px-5 py-12 text-sm text-ink-secondary" role="status">
               <Loader2 className="h-5 w-5 animate-spin" aria-hidden="true" />
               กำลังเตรียมแบบฟอร์ม...
             </div>
@@ -804,7 +557,7 @@ export function AssetDetailPage() {
           <CardHeader className="flex items-center justify-between">
             <span>QR Code</span>
             <RequirePermission permission="asset.update">
-              <button type="button" onClick={() => qrMutation.mutate()} data-testid="asset-qr-regenerate" className="text-primary-700 hover:underline dark:text-primary-300">
+              <button type="button" onClick={() => qrMutation.mutate()} data-testid="asset-qr-regenerate" aria-label="สร้าง QR Code ใหม่" className="text-primary-700 hover:underline dark:text-primary-300">
                 <QrCode className="h-4 w-4" aria-hidden="true" />
               </button>
             </RequirePermission>
@@ -812,43 +565,18 @@ export function AssetDetailPage() {
           <CardBody className="flex flex-col items-center gap-3">
             {asset.qr_code_url && <img src={asset.qr_code_url} alt={`QR ${asset.asset_code}`} className="h-40 w-40" />}
 
-            <RequirePermission permission="asset.update">
-              <div className="flex w-full items-center gap-2">
-                <select value={statusValue} onChange={(e) => setStatusValue(e.target.value)} data-testid="asset-status-select" className="w-full rounded-lg border border-slate-300 px-2 py-1.5 text-xs dark:border-slate-600 dark:bg-slate-900">
-                  <option value="">เปลี่ยนสถานะ...</option>
-                  {ASSET_STATUSES.map((s) => (
-                    <option key={s} value={s}>{s}</option>
-                  ))}
-                </select>
-                <Button
-                  size="sm"
-                  variant="outline"
-                  disabled={!statusValue}
-                  isLoading={statusMutation.isPending}
-                  data-testid="asset-status-save"
-                  onClick={() => statusMutation.mutate(statusValue, { onSuccess: () => setStatusValue('') })}
-                >
-                  บันทึก
-                </Button>
-              </div>
-            </RequirePermission>
-
-            <RequirePermission permission="asset.dispose">
-              {asset.status !== 'จำหน่าย/เลิกใช้' && (
-                <Button size="sm" variant="danger" className="w-full" isLoading={retireMutation.isPending} data-testid="asset-retire" onClick={() => retireMutation.mutate()}>
-                  จำหน่าย/เลิกใช้ทรัพย์สิน
-                </Button>
-              )}
-            </RequirePermission>
+            {qrMutation.isError && <p role="alert" className="text-xs text-red-600">{qrMutation.error instanceof ApiError ? qrMutation.error.message : 'สร้าง QR ไม่สำเร็จ กรุณาลองใหม่'}</p>}
           </CardBody>
         </Card>
       </div>
 
+      {[employeesQuery, departmentsQuery, referencesQuery].some((query) => query.isError) && <QueryError title="โหลดตัวเลือกดำเนินการไม่สำเร็จ" error={[employeesQuery, departmentsQuery, referencesQuery].find((query) => query.isError)?.error} onRetry={() => { void employeesQuery.refetch(); void departmentsQuery.refetch(); void referencesQuery.refetch(); }} />}
       <ActionPanel
-        assetId={asset.id}
+        asset={asset}
+        activeLoan={activeLoan}
         employees={employeesQuery.data ?? []}
         departments={departmentsQuery.data ?? []}
-        vendors={vendorOptionsQuery.data ?? []}
+        vendors={referencesQuery.data?.vendors ?? []}
         onDone={() => void queryClient.invalidateQueries({ queryKey: ['asset', id] })}
       />
 
@@ -857,11 +585,11 @@ export function AssetDetailPage() {
       <Card>
         <CardHeader>ประวัติการเคลื่อนไหว</CardHeader>
         <CardBody>
-          {movements.length === 0 && <p className="text-sm text-slate-400">ยังไม่มีประวัติ</p>}
+          {movements.length === 0 && <p className="text-sm text-ink-muted">ยังไม่มีประวัติ</p>}
           {movements.length > 0 && (
             <div className="overflow-x-auto">
               <DataTable className="w-full text-left text-sm">
-                <thead className="text-xs uppercase text-slate-500 dark:text-slate-400">
+                <thead className="text-xs uppercase text-ink-secondary dark:text-ink-muted">
                   <tr>
                     <th className="px-2 py-2">วันที่</th>
                     <th className="px-2 py-2">รายการ</th>
@@ -872,12 +600,12 @@ export function AssetDetailPage() {
                 </thead>
                 <tbody>
                   {movements.map((m) => (
-                    <tr key={m.id} className="border-t border-slate-100 dark:border-slate-700">
-                      <td className="px-2 py-2 text-slate-500 dark:text-slate-400">{formatThaiDate(m.action_date, 'd MMM yyyy HH:mm')}</td>
+                    <tr key={m.id} className="border-t border-hairline-row dark:border-hairline">
+                      <td className="px-2 py-2 text-ink-secondary dark:text-ink-muted">{formatThaiDate(m.action_date, 'd MMM yyyy HH:mm')}</td>
                       <td className="px-2 py-2">{m.status_label ?? m.action_type}</td>
-                      <td className="px-2 py-2 text-slate-500 dark:text-slate-400">{employeeName(m.from_employee)}</td>
-                      <td className="px-2 py-2 text-slate-500 dark:text-slate-400">{m.to_employee ? employeeName(m.to_employee) : (m.vendor?.name ?? m.vendor_name ?? '—')}</td>
-                      <td className="px-2 py-2 text-slate-500 dark:text-slate-400">{m.notes ?? '—'}</td>
+                      <td className="px-2 py-2 text-ink-secondary dark:text-ink-muted">{employeeName(m.from_employee)}</td>
+                      <td className="px-2 py-2 text-ink-secondary dark:text-ink-muted">{m.to_employee ? employeeName(m.to_employee) : (m.vendor?.name ?? m.vendor_name ?? '—')}</td>
+                      <td className="px-2 py-2 text-ink-secondary dark:text-ink-muted">{m.notes ?? '—'}</td>
                     </tr>
                   ))}
                 </tbody>
@@ -891,11 +619,11 @@ export function AssetDetailPage() {
         <Card>
           <CardHeader>ประวัติ PM/บำรุงรักษา</CardHeader>
           <CardBody>
-            {maintenance.length === 0 && <p className="text-sm text-slate-400">ยังไม่มีแผน PM</p>}
+            {maintenance.length === 0 && <p className="text-sm text-ink-muted">ยังไม่มีแผน PM</p>}
             {maintenance.map((p) => (
-              <div key={p.id} className="flex items-center justify-between border-b border-slate-100 py-1.5 text-sm last:border-0 dark:border-slate-700">
+              <div key={p.id} className="flex items-center justify-between border-b border-hairline-row py-1.5 text-sm last:border-0 dark:border-hairline">
                 <span>{formatThaiDate(p.plan_date, 'd MMM yyyy')}</span>
-                <span className="text-slate-500 dark:text-slate-400">{p.status}</span>
+                <span className="text-ink-secondary dark:text-ink-muted">{p.status}</span>
               </div>
             ))}
           </CardBody>
@@ -903,11 +631,11 @@ export function AssetDetailPage() {
         <Card>
           <CardHeader>License ที่เกี่ยวข้อง</CardHeader>
           <CardBody>
-            {licenses.length === 0 && <p className="text-sm text-slate-400">ไม่มี License ที่ผูกกับทรัพย์สินนี้</p>}
+            {licenses.length === 0 && <p className="text-sm text-ink-muted">ไม่มี License ที่ผูกกับทรัพย์สินนี้</p>}
             {licenses.map((l) => (
-              <div key={l.id} className="flex items-center justify-between border-b border-slate-100 py-1.5 text-sm last:border-0 dark:border-slate-700">
+              <div key={l.id} className="flex items-center justify-between border-b border-hairline-row py-1.5 text-sm last:border-0 dark:border-hairline">
                 <span>{l.software_name}</span>
-                <span className="text-slate-500 dark:text-slate-400">{l.expire_date ? formatThaiDate(l.expire_date, 'd MMM yyyy') : '—'}</span>
+                <span className="text-ink-secondary dark:text-ink-muted">{l.expire_date ? formatThaiDate(l.expire_date, 'd MMM yyyy') : '—'}</span>
               </div>
             ))}
             {(detailQuery.data.legacyLicenseCandidates?.length ?? 0) > 0 && <div className="mt-3 rounded-lg border border-amber-200 bg-amber-50 p-3 text-xs text-amber-900 dark:border-amber-800 dark:bg-amber-950/30 dark:text-amber-200"><p className="font-semibold">ข้อมูล License เดิมที่ต้องตรวจสอบ</p><p className="mt-1">รายการต่อไปนี้อ้างอิงจากข้อความเดิม ยังไม่ยืนยันว่าได้รับการจัดสรรกับเครื่องนี้</p><ul className="mt-2 list-disc pl-5">{detailQuery.data.legacyLicenseCandidates?.map((license) => <li key={license.id}>{license.software_name}</li>)}</ul></div>}
@@ -921,8 +649,8 @@ export function AssetDetailPage() {
 function Info({ label, value }: { label: string; value: string }) {
   return (
     <div>
-      <p className="text-xs font-semibold text-slate-400">{label}</p>
-      <p className="text-slate-700 dark:text-slate-200">{value}</p>
+      <p className="text-xs font-semibold text-ink-muted">{label}</p>
+      <p className="text-ink dark:text-ink">{value}</p>
     </div>
   );
 }

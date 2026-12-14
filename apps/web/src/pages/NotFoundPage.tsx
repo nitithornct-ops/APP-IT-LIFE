@@ -18,13 +18,13 @@ export function NotFoundPage() {
     <div className="mx-auto max-w-xl py-10">
       <Card>
         <CardBody className="flex flex-col items-center gap-3 px-6 py-12 text-center">
-          <Compass className="h-12 w-12 text-slate-300 dark:text-slate-600" aria-hidden="true" />
-          <p className="text-3xl font-extrabold text-slate-800 dark:text-slate-100">ไม่พบหน้าที่ต้องการ</p>
-          <p className="max-w-md text-sm text-slate-500 dark:text-slate-400">
-            ที่อยู่ <code className="rounded bg-slate-100 px-1.5 py-0.5 text-xs dark:bg-slate-700">{location.pathname}</code>{' '}
+          <Compass className="h-12 w-12 text-ink-muted dark:text-ink-secondary" aria-hidden="true" />
+          <p className="text-3xl font-extrabold text-ink dark:text-ink">ไม่พบหน้าที่ต้องการ</p>
+          <p className="max-w-md text-sm text-ink-secondary dark:text-ink-muted">
+            ที่อยู่ <code className="rounded bg-surface-header px-1.5 py-0.5 text-xs dark:bg-surface">{location.pathname}</code>{' '}
             ไม่มีอยู่ในระบบ อาจถูกย้าย เปลี่ยนชื่อ หรือพิมพ์ที่อยู่คลาดเคลื่อน
           </p>
-          <p className="text-xs text-slate-400 dark:text-slate-500">
+          <p className="text-xs text-ink-muted dark:text-ink-secondary">
             หากมาจากลิงก์ภายในระบบ กรุณาแจ้งผู้ดูแลระบบเพื่อตรวจสอบ
           </p>
 

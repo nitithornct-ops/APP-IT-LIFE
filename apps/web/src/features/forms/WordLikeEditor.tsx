@@ -562,9 +562,9 @@ export function WordLikeEditor({ value, onChange, fileName, readOnly = false, cl
   }
 
   return (
-    <div className={cn('document-editor overflow-hidden rounded-xl border border-slate-300 bg-slate-200 shadow-sm dark:border-slate-600 dark:bg-slate-900', className)}>
+    <div className={cn('document-editor overflow-hidden rounded-xl border border-hairline-control bg-surface-muted shadow-sm dark:border-hairline-control dark:bg-surface-page', className)}>
       <style>{FORM_DOCUMENT_CSS.replace(/@page\s*\{[^}]*\}/, '')}</style>
-      <div className="sticky top-0 z-card flex flex-wrap items-center gap-1 border-b border-slate-300 bg-white px-2 py-2 dark:border-slate-700 dark:bg-slate-800">
+      <div className="sticky top-0 z-card flex flex-wrap items-center gap-1 border-b border-hairline-control bg-surface px-2 py-2 dark:border-hairline dark:bg-surface">
         {!readOnly && <>
           <select aria-label="แบบอักษรย่อหน้า" className="document-editor-select" value={paragraphStyle.font} disabled={!activeBlock} onChange={event => formatParagraph('font-family', event.target.value)}>
             <option value="FormThai">TH Sarabun New</option>
@@ -578,9 +578,9 @@ export function WordLikeEditor({ value, onChange, fileName, readOnly = false, cl
           <button type="button" className="form-toolbar-label" onMouseDown={(event) => event.preventDefault()} onClick={() => run('formatBlock', 'p')}>ปกติ</button>
           <button type="button" className="form-toolbar-label" onMouseDown={(event) => event.preventDefault()} onClick={() => run('formatBlock', 'h2')}>หัวข้อ 1</button>
           <button type="button" className="form-toolbar-label" onMouseDown={(event) => event.preventDefault()} onClick={() => run('formatBlock', 'h3')}>หัวข้อ 2</button>
-          <span className="mx-1 h-6 w-px bg-slate-200 dark:bg-slate-700" />
+          <span className="mx-1 h-6 w-px bg-surface-muted dark:bg-surface" />
           {tools.map(({ command, label, icon: Icon }) => <button key={command} type="button" title={label} aria-label={label} className="form-toolbar-button" onMouseDown={(event) => event.preventDefault()} onClick={() => run(command)}><Icon className="h-4 w-4" /></button>)}
-          <span className="mx-1 h-6 w-px bg-slate-200 dark:bg-slate-700" />
+          <span className="mx-1 h-6 w-px bg-surface-muted dark:bg-surface" />
           <button type="button" title="แทรกลิงก์" aria-label="แทรกลิงก์" className="form-toolbar-button" onMouseDown={(event) => event.preventDefault()} onClick={() => openPrompt('link')}><Link2 className="h-4 w-4" /></button>
           <button type="button" title="แทรกตาราง" aria-label="แทรกตาราง" className="form-toolbar-button" onMouseDown={(event) => event.preventDefault()} onClick={insertTable}><Table2 className="h-4 w-4" /></button>
           <button type="button" title="แทรกรูปภาพ / โลโก้" aria-label="แทรกรูปภาพ / โลโก้" className="form-toolbar-button" onMouseDown={(event) => event.preventDefault()} onClick={() => openPrompt('image')}><ImageIcon className="h-4 w-4" /></button>
@@ -675,7 +675,7 @@ export function WordLikeEditor({ value, onChange, fileName, readOnly = false, cl
               aria-label="เครื่องมือจัดรูปภาพ"
               className={cn('form-image-context-toolbar', imageBounds.top < 52 && 'form-image-context-toolbar-below')}
             >
-              <span className="whitespace-nowrap px-1 text-[11px] font-bold text-slate-500">รูปภาพ</span>
+              <span className="whitespace-nowrap px-1 text-[11px] font-bold text-ink-secondary">รูปภาพ</span>
               <button type="button" title="ลากย้ายอิสระ" aria-label="ลากย้ายอิสระ" onClick={setImageFree}><Move className="h-3.5 w-3.5" /></button>
               <button type="button" title="วางตามแนวข้อความ ชิดซ้าย" aria-label="วางตามแนวข้อความ ชิดซ้าย" onClick={() => setImageInline('left')}><AlignLeft className="h-3.5 w-3.5" /></button>
               <button type="button" title="วางตามแนวข้อความ กึ่งกลาง" aria-label="วางตามแนวข้อความ กึ่งกลาง" onClick={() => setImageInline('center')}><AlignCenter className="h-3.5 w-3.5" /></button>
@@ -719,13 +719,13 @@ export function WordLikeEditor({ value, onChange, fileName, readOnly = false, cl
           >
             {promptKind === 'image' && (
               <>
-                <label className="text-sm font-semibold text-slate-700 dark:text-slate-200">
+                <label className="text-sm font-semibold text-ink dark:text-ink">
                   ขนาดที่จะแสดง
                   <select
                     data-testid="editor-image-width"
                     value={imageWidth}
                     onChange={(event) => setImageWidth(event.target.value)}
-                    className="mt-1 w-full rounded-lg border border-slate-300 px-3 py-2 text-sm outline-none focus:border-primary-500 dark:border-slate-600 dark:bg-slate-900 dark:text-slate-100"
+                    className="mt-1 w-full rounded-lg border border-hairline-control px-3 py-2 text-sm outline-none focus:border-primary-500 dark:border-hairline-control dark:bg-surface-page dark:text-ink"
                   >
                     {IMAGE_WIDTHS.map((option) => <option key={option.value} value={option.value}>{option.label}</option>)}
                   </select>
@@ -735,7 +735,7 @@ export function WordLikeEditor({ value, onChange, fileName, readOnly = false, cl
                     ใช้โลโก้หน่วยงานที่ตั้งไว้ในระบบ
                   </Button>
                 )}
-                <label className="text-sm font-semibold text-slate-700 dark:text-slate-200">
+                <label className="text-sm font-semibold text-ink dark:text-ink">
                   เลือกไฟล์รูปจากเครื่อง
                   <input
                     data-testid="editor-image-file"
@@ -746,15 +746,15 @@ export function WordLikeEditor({ value, onChange, fileName, readOnly = false, cl
                       event.target.value = '';
                       if (file) insertImageFile(file);
                     }}
-                    className="mt-1 w-full rounded-lg border border-slate-300 px-3 py-2 text-sm file:mr-3 file:rounded file:border-0 file:bg-slate-100 file:px-3 file:py-1 file:text-sm dark:border-slate-600 dark:bg-slate-900 dark:text-slate-100"
+                    className="mt-1 w-full rounded-lg border border-hairline-control px-3 py-2 text-sm file:mr-3 file:rounded file:border-0 file:bg-surface-header file:px-3 file:py-1 file:text-sm dark:border-hairline-control dark:bg-surface-page dark:text-ink"
                   />
-                  <span className="mt-1 block text-xs font-normal text-slate-500 dark:text-slate-400">
+                  <span className="mt-1 block text-xs font-normal text-ink-secondary dark:text-ink-muted">
                     PNG, JPG, GIF หรือ WebP ขนาดไม่เกิน {MAX_EMBEDDED_IMAGE_BYTES / 1024} KB
                   </span>
                 </label>
               </>
             )}
-            <label className="text-sm font-semibold text-slate-700 dark:text-slate-200">
+            <label className="text-sm font-semibold text-ink dark:text-ink">
               {promptKind === 'link' ? 'URL' : promptKind === 'image' ? 'หรือวางที่อยู่รูปภาพ' : 'ชื่อฟิลด์'}
               <input
                 data-autofocus
@@ -763,7 +763,7 @@ export function WordLikeEditor({ value, onChange, fileName, readOnly = false, cl
                 value={promptValue}
                 onChange={(event) => setPromptValue(event.target.value)}
                 placeholder={promptKind === 'field' ? 'requester_name' : 'https://example.com'}
-                className="mt-1 w-full rounded-lg border border-slate-300 px-3 py-2 text-sm outline-none focus:border-primary-500 dark:border-slate-600 dark:bg-slate-900 dark:text-slate-100"
+                className="mt-1 w-full rounded-lg border border-hairline-control px-3 py-2 text-sm outline-none focus:border-primary-500 dark:border-hairline-control dark:bg-surface-page dark:text-ink"
               />
             </label>
             {imageError && <p role="alert" data-testid="editor-image-error" className="text-sm font-semibold text-rose-600 dark:text-rose-400">{imageError}</p>}

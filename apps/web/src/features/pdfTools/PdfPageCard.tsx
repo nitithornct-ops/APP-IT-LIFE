@@ -25,7 +25,7 @@ export interface PdfPageCardProps {
 }
 
 const actionButtonClass =
-  'grid h-7 w-7 place-items-center rounded-[6px] border border-hairline-control bg-white text-slate-600 hover:border-primary-300 hover:bg-primary-50 hover:text-primary-700 disabled:cursor-not-allowed disabled:opacity-40 dark:border-white/[.12] dark:bg-slate-800 dark:text-slate-300 dark:hover:bg-slate-700';
+  'grid h-7 w-7 place-items-center rounded-[6px] border border-hairline-control bg-surface text-ink-secondary hover:border-primary-300 hover:bg-primary-50 hover:text-primary-700 disabled:cursor-not-allowed disabled:opacity-40 dark:border-white/[.12] dark:bg-surface dark:text-ink-muted dark:hover:bg-slate-700';
 
 /**
  * การ์ดหนึ่งหน้าเอกสารในพื้นที่ทำงาน
@@ -63,7 +63,7 @@ export function PdfPageCard({
       onDragEnd={onDragEnd}
       data-testid="pdf-page-card"
       className={cn(
-        'group relative flex w-[168px] shrink-0 flex-col gap-2 rounded-[10px] border bg-white p-2 shadow-card transition-[border-color,box-shadow] dark:bg-white/[.035]',
+        'group relative flex w-[168px] shrink-0 flex-col gap-2 rounded-[10px] border bg-surface p-2 shadow-card transition-[border-color,box-shadow] dark:bg-white/[.035]',
         selected
           ? 'border-primary-500 ring-2 ring-primary-500/25'
           : 'border-hairline hover:border-primary-300 dark:border-white/[.08]',
@@ -71,13 +71,13 @@ export function PdfPageCard({
       )}
     >
       <div className="flex items-center justify-between gap-1">
-        <label className="flex min-w-0 items-center gap-1.5 text-[11px] font-semibold text-slate-600 dark:text-slate-300">
+        <label className="flex min-w-0 items-center gap-1.5 text-[11px] font-semibold text-ink-secondary dark:text-ink-muted">
           <input
             type="checkbox"
             checked={selected}
             onChange={onToggle}
             aria-label={`เลือกหน้า ${position}`}
-            className="h-3.5 w-3.5 rounded border-slate-300 text-primary-600 focus:ring-primary-500"
+            className="h-3.5 w-3.5 rounded border-hairline-control text-primary-600 focus:ring-primary-500"
           />
           หน้า {position}
         </label>
@@ -108,7 +108,7 @@ export function PdfPageCard({
         ของภาพจะไปเทียบกับความสูงของแถวที่ยืดตามภาพเอง ภาพจึงไม่เคยถูกย่อ และหน้าที่ผู้ใช้หมุน 90°
         จะกว้างเกินการ์ดจนถูกตัดข้าง
       */}
-      <div className="flex h-[150px] items-center justify-center overflow-hidden rounded-[8px] border border-hairline-row bg-slate-50 dark:border-white/[.07] dark:bg-slate-900/50">
+      <div className="flex h-[150px] items-center justify-center overflow-hidden rounded-[8px] border border-hairline-row bg-surface-header dark:border-white/[.07] dark:bg-surface-page/50">
         {thumbnail ? (
           <img
             src={thumbnail}
@@ -117,14 +117,14 @@ export function PdfPageCard({
             className="max-h-full max-w-full object-contain transition-transform duration-150"
           />
         ) : (
-          <div className="flex flex-col items-center gap-1 text-slate-400 dark:text-slate-500">
+          <div className="flex flex-col items-center gap-1 text-ink-muted dark:text-ink-secondary">
             <FileText className="h-6 w-6" aria-hidden="true" />
             <span className="text-[10px]">{previewUnavailable ? 'ไม่มีภาพย่อ' : 'กำลังสร้างภาพย่อ'}</span>
           </div>
         )}
       </div>
 
-      <p className="truncate text-[10.5px] text-slate-500 dark:text-slate-400" title={sourceName}>
+      <p className="truncate text-[10.5px] text-ink-secondary dark:text-ink-muted" title={sourceName}>
         {sourceName}
       </p>
 

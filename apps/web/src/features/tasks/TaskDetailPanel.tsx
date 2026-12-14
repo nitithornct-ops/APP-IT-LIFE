@@ -57,10 +57,10 @@ const editSchema = z
 type EditForm = z.infer<typeof editSchema>;
 
 function labelCls() {
-  return 'mb-1 block text-xs font-semibold text-slate-600 dark:text-slate-300';
+  return 'mb-1 block text-xs font-semibold text-ink-secondary dark:text-ink-muted';
 }
 function inputCls() {
-  return 'w-full rounded-lg border border-slate-300 px-3 py-1.5 text-sm dark:border-slate-600 dark:bg-slate-900';
+  return 'w-full rounded-lg border border-hairline-control px-3 py-1.5 text-sm dark:border-hairline-control dark:bg-surface-page';
 }
 
 const REMINDER_PRESETS = [
@@ -301,7 +301,7 @@ function EditTaskForm({ task }: { task: Task }) {
       )}
 
       {recurrence !== 'ไม่ทำซ้ำ' && (
-        <p className="text-xs text-slate-500 dark:text-slate-400 sm:col-span-2">
+        <p className="text-xs text-ink-secondary dark:text-ink-muted sm:col-span-2">
           ระบบจะสร้างงานรอบถัดไปเมื่อรอบปัจจุบันเสร็จแล้วเท่านั้น และจะคัดลอก Checklist โดยรีเซ็ตสถานะให้เริ่มใหม่
         </p>
       )}
@@ -377,16 +377,16 @@ function ReminderSection({ task }: { task: Task }) {
     <>
     <section className="rounded-lg border border-primary-100 bg-primary-50/50 p-3 dark:border-primary-900 dark:bg-primary-950/20">
       <div className="mb-3 flex items-center justify-between gap-3">
-        <h3 className="flex items-center gap-2 text-sm font-bold text-slate-700 dark:text-slate-200"><BellRing className="h-4 w-4 text-primary-600" /> การแจ้งเตือน</h3>
+        <h3 className="flex items-center gap-2 text-sm font-bold text-ink dark:text-ink"><BellRing className="h-4 w-4 text-primary-600" /> การแจ้งเตือน</h3>
         <Badge variant={current?.status === 'sent' ? 'success' : current ? 'warning' : 'secondary'}>{statusLabel}</Badge>
       </div>
       <div data-ui="form-grid" className="grid gap-2 sm:grid-cols-2">
-        <label className="text-xs font-semibold text-slate-600 dark:text-slate-300">ช่วงเวลา
+        <label className="text-xs font-semibold text-ink-secondary dark:text-ink-muted">ช่วงเวลา
           <select value={preset} disabled={disabled} onChange={(event) => { const value = event.target.value as ReminderPreset; setPreset(value); const calculated = reminderDateTimeForPreset(task, value); if (calculated) setRemindAt(calculated); }} className={`${inputCls()} mt-1`}>
             {REMINDER_PRESETS.map((item) => <option key={item.value} value={item.value}>{item.label}</option>)}
           </select>
         </label>
-        <label className="text-xs font-semibold text-slate-600 dark:text-slate-300">แจ้งเมื่อ
+        <label className="text-xs font-semibold text-ink-secondary dark:text-ink-muted">แจ้งเมื่อ
           <input type="datetime-local" value={remindAt} disabled={disabled} onChange={(event) => { setPreset('custom'); setRemindAt(event.target.value); }} className={`${inputCls()} mt-1`} />
         </label>
       </div>
@@ -396,7 +396,7 @@ function ReminderSection({ task }: { task: Task }) {
         <Button type="button" size="sm" isLoading={saveMutation.isPending} disabled={disabled || !remindAt} onClick={() => saveMutation.mutate()}>บันทึกการเตือน</Button>
         {current && <Button type="button" size="sm" variant="outline" disabled={disabled} onClick={() => setShowCancelConfirm(true)}>ยกเลิกการเตือน</Button>}
       </div>
-      <p className="mt-2 text-[11px] text-slate-500 dark:text-slate-400">ส่งเข้า Notification Center ภายในระบบตามเวลา Asia/Bangkok</p>
+      <p className="mt-2 text-[11px] text-ink-secondary dark:text-ink-muted">ส่งเข้า Notification Center ภายในระบบตามเวลา Asia/Bangkok</p>
     </section>
     {showCancelConfirm && (
       <ConfirmModal
@@ -452,7 +452,7 @@ function DeleteTaskSection({ task, onDeleted }: { task: Task; onDeleted: () => v
         onClose={() => { setConfirming(false); setReason(''); setError(null); }}
         onConfirm={() => mutation.mutate(reason.trim())}
       >
-        <label className="mb-3 block text-sm font-semibold text-slate-700 dark:text-slate-200">
+        <label className="mb-3 block text-sm font-semibold text-ink dark:text-ink">
           เหตุผลการลบ <span className="text-rose-600">*</span>
           <textarea
             data-autofocus
@@ -460,7 +460,7 @@ function DeleteTaskSection({ task, onDeleted }: { task: Task; onDeleted: () => v
             value={reason}
             onChange={(event) => setReason(event.target.value)}
             placeholder="ระบุเหตุผลอย่างน้อย 3 ตัวอักษร"
-            className="mt-1 w-full rounded-lg border border-slate-300 px-3 py-2 text-sm font-normal outline-none focus:border-primary-500 dark:border-slate-600 dark:bg-slate-900 dark:text-slate-100"
+            className="mt-1 w-full rounded-lg border border-hairline-control px-3 py-2 text-sm font-normal outline-none focus:border-primary-500 dark:border-hairline-control dark:bg-surface-page dark:text-ink"
           />
         </label>
         {error && <p role="alert" className="text-sm text-red-600">{error}</p>}
@@ -530,13 +530,13 @@ function SubtasksSection({ task }: { task: Task }) {
 
   return (
     <div className="flex flex-col gap-2">
-      <h3 className="text-sm font-bold text-slate-700 dark:text-slate-200">
+      <h3 className="text-sm font-bold text-ink dark:text-ink">
         Checklist ({done}/{visible.length})
       </h3>
       {visible.length > 0 && (
         <div className="flex items-center gap-2" aria-label={`ความคืบหน้า Checklist ${progress}%`}>
-          <div className="h-2 flex-1 overflow-hidden rounded-full bg-slate-200 dark:bg-slate-700"><div className="h-full rounded-full bg-primary-600 transition-all" style={{ width: `${progress}%` }} /></div>
-          <span className="w-9 text-right text-xs font-semibold text-slate-500">{progress}%</span>
+          <div className="h-2 flex-1 overflow-hidden rounded-full bg-surface-muted dark:bg-surface"><div className="h-full rounded-full bg-primary-600 transition-all" style={{ width: `${progress}%` }} /></div>
+          <span className="w-9 text-right text-xs font-semibold text-ink-secondary">{progress}%</span>
         </div>
       )}
       {visible.length > 0 && (
@@ -555,9 +555,9 @@ function SubtasksSection({ task }: { task: Task }) {
                 const source = visible.find((item) => item.id === sourceId);
                 if (source && source.id !== s.id) reorderMutation.mutate({ sourceId: source.id, sourceOrder: source.sort_order, targetId: s.id, targetOrder: s.sort_order });
               }}
-              className={`flex min-h-9 items-center gap-2 rounded-lg border px-2 text-sm transition ${dragOverId === s.id ? 'border-primary-400 bg-primary-50 dark:bg-primary-950/30' : 'border-transparent hover:border-slate-200 dark:hover:border-slate-700'}`}
+              className={`flex min-h-9 items-center gap-2 rounded-lg border px-2 text-sm transition ${dragOverId === s.id ? 'border-primary-400 bg-primary-50 dark:bg-primary-950/30' : 'border-transparent hover:border-hairline dark:hover:border-hairline'}`}
             >
-              <GripVertical className="h-4 w-4 shrink-0 cursor-grab text-slate-300" aria-hidden="true" />
+              <GripVertical className="h-4 w-4 shrink-0 cursor-grab text-ink-muted" aria-hidden="true" />
               <input
                 type="checkbox"
                 checked={s.status === 'เสร็จแล้ว'}
@@ -566,16 +566,16 @@ function SubtasksSection({ task }: { task: Task }) {
                 onChange={(e) => toggleMutation.mutate({ id: s.id, status: e.target.checked ? 'เสร็จแล้ว' : 'ต้องทำ' })}
               />
               {editingId === s.id ? (
-                <input aria-label={`แก้ไขรายการย่อย ${s.title}`} value={editingTitle} onChange={(event) => setEditingTitle(event.target.value)} onKeyDown={(event) => { if (event.key === 'Enter' && editingTitle.trim()) editMutation.mutate({ id: s.id, nextTitle: editingTitle.trim() }); if (event.key === 'Escape') setEditingId(null); }} className="h-8 min-w-0 flex-1 rounded-md border border-primary-300 px-2 dark:border-primary-700 dark:bg-slate-900" autoFocus />
+                <input aria-label={`แก้ไขรายการย่อย ${s.title}`} value={editingTitle} onChange={(event) => setEditingTitle(event.target.value)} onKeyDown={(event) => { if (event.key === 'Enter' && editingTitle.trim()) editMutation.mutate({ id: s.id, nextTitle: editingTitle.trim() }); if (event.key === 'Escape') setEditingId(null); }} className="h-8 min-w-0 flex-1 rounded-md border border-primary-300 px-2 dark:border-primary-700 dark:bg-surface-page" autoFocus />
               ) : (
-                <span className={s.status === 'เสร็จแล้ว' ? 'min-w-0 flex-1 text-slate-400 line-through' : 'min-w-0 flex-1 text-slate-700 dark:text-slate-200'}>{s.title}</span>
+                <span className={s.status === 'เสร็จแล้ว' ? 'min-w-0 flex-1 text-ink-muted line-through' : 'min-w-0 flex-1 text-ink dark:text-ink'}>{s.title}</span>
               )}
               {editingId === s.id ? (
                 <button type="button" title="บันทึกรายการย่อย" aria-label={`บันทึกรายการย่อย ${s.title}`} disabled={!editingTitle.trim() || editMutation.isPending} onClick={() => editMutation.mutate({ id: s.id, nextTitle: editingTitle.trim() })} className="grid h-7 w-7 place-items-center rounded text-primary-700 hover:bg-primary-50 disabled:opacity-50"><Save className="h-3.5 w-3.5" /></button>
               ) : (
-                <button type="button" title="แก้ไขรายการย่อย" aria-label={`แก้ไขรายการย่อย ${s.title}`} disabled={busy} onClick={() => { setEditingId(s.id); setEditingTitle(s.title); }} className="grid h-7 w-7 place-items-center rounded text-slate-400 hover:bg-slate-100 hover:text-primary-600 disabled:opacity-50"><Pencil className="h-3.5 w-3.5" /></button>
+                <button type="button" title="แก้ไขรายการย่อย" aria-label={`แก้ไขรายการย่อย ${s.title}`} disabled={busy} onClick={() => { setEditingId(s.id); setEditingTitle(s.title); }} className="grid h-7 w-7 place-items-center rounded text-ink-muted hover:bg-surface-header hover:text-primary-600 disabled:opacity-50"><Pencil className="h-3.5 w-3.5" /></button>
               )}
-              <button type="button" title="ลบรายการย่อย" aria-label={`ลบรายการย่อย ${s.title}`} disabled={busy} onClick={() => setPendingDelete({ id: s.id, title: s.title })} className="grid h-7 w-7 place-items-center rounded text-slate-400 hover:bg-red-50 hover:text-red-500 disabled:opacity-50">
+              <button type="button" title="ลบรายการย่อย" aria-label={`ลบรายการย่อย ${s.title}`} disabled={busy} onClick={() => setPendingDelete({ id: s.id, title: s.title })} className="grid h-7 w-7 place-items-center rounded text-ink-muted hover:bg-red-50 hover:text-red-500 disabled:opacity-50">
                 {deleteMutation.isPending && deleteMutation.variables === s.id ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <Trash2 className="h-3.5 w-3.5" aria-hidden="true" />}
               </button>
             </li>
@@ -594,7 +594,7 @@ function SubtasksSection({ task }: { task: Task }) {
           placeholder="เพิ่มรายการย่อย..."
           value={title}
           onChange={(e) => setTitle(e.target.value)}
-          className="flex-1 rounded-lg border border-slate-300 px-2 py-1 text-sm dark:border-slate-600 dark:bg-slate-900"
+          className="flex-1 rounded-lg border border-hairline-control px-2 py-1 text-sm dark:border-hairline-control dark:bg-surface-page"
         />
         <Button type="submit" size="sm" variant="outline" isLoading={addMutation.isPending} disabled={!title.trim()} data-testid="td-subtask-add">
           <Plus className="h-3.5 w-3.5" aria-hidden="true" />
@@ -637,14 +637,14 @@ function ProgressLogSection({ task }: { task: Task }) {
 
   return (
     <div className="flex flex-col gap-2">
-      <h3 className="text-sm font-bold text-slate-700 dark:text-slate-200">บันทึกความคืบหน้า</h3>
+      <h3 className="text-sm font-bold text-ink dark:text-ink">บันทึกความคืบหน้า</h3>
       {hasChecklist && <p className="rounded-lg bg-primary-50 px-3 py-2 text-xs text-primary-700 dark:bg-primary-950/30 dark:text-primary-200">ความคืบหน้า {task.progress}% คำนวณอัตโนมัติจาก Checklist</p>}
       {task.progressLogs.length > 0 && (
         <ul className="flex max-h-40 flex-col gap-2 overflow-y-auto">
           {task.progressLogs.map((l) => (
-            <li key={l.id} className="rounded-lg border border-slate-100 p-2 text-xs dark:border-slate-700">
+            <li key={l.id} className="rounded-lg border border-hairline-row p-2 text-xs dark:border-hairline">
               <span className="font-semibold text-primary-700 dark:text-primary-300">{l.progress}%</span> — {l.note}
-              <div className="text-slate-400">{formatThaiDate(l.logged_at, 'd MMM yyyy HH:mm')}</div>
+              <div className="text-ink-muted">{formatThaiDate(l.logged_at, 'd MMM yyyy HH:mm')}</div>
             </li>
           ))}
         </ul>
@@ -667,14 +667,14 @@ function ProgressLogSection({ task }: { task: Task }) {
             className="flex-1 disabled:cursor-not-allowed disabled:opacity-50"
             aria-label="ความคืบหน้า"
           />
-          <span className="w-10 text-right text-xs text-slate-500 dark:text-slate-400">{progress}%</span>
+          <span className="w-10 text-right text-xs text-ink-secondary dark:text-ink-muted">{progress}%</span>
         </div>
         <textarea
           rows={2}
           placeholder="บันทึกความคืบหน้า"
           value={note}
           onChange={(e) => setNote(e.target.value)}
-          className="rounded-lg border border-slate-300 px-2 py-1 text-sm dark:border-slate-600 dark:bg-slate-900"
+          className="rounded-lg border border-hairline-control px-2 py-1 text-sm dark:border-hairline-control dark:bg-surface-page"
         />
         {error && <p role="alert" className="text-xs text-red-600">{error}</p>}
         <Button type="submit" size="sm" variant="outline" isLoading={mutation.isPending} disabled={!note.trim()} data-testid="td-progress-save">
@@ -704,7 +704,7 @@ function LinksSection({ task }: { task: Task }) {
 
   return (
     <div className="flex flex-col gap-2">
-      <h3 className="text-sm font-bold text-slate-700 dark:text-slate-200">ลิงก์ประกอบงาน</h3>
+      <h3 className="text-sm font-bold text-ink dark:text-ink">ลิงก์ประกอบงาน</h3>
       {task.links.length > 0 && (
         <ul className="flex flex-col gap-1">
           {task.links.map((l) => (
@@ -727,13 +727,13 @@ function LinksSection({ task }: { task: Task }) {
           placeholder="ป้ายชื่อ (ไม่บังคับ)"
           value={label}
           onChange={(e) => setLabel(e.target.value)}
-          className="rounded-lg border border-slate-300 px-2 py-1 text-sm dark:border-slate-600 dark:bg-slate-900"
+          className="rounded-lg border border-hairline-control px-2 py-1 text-sm dark:border-hairline-control dark:bg-surface-page"
         />
         <input
           placeholder="https://..."
           value={url}
           onChange={(e) => setUrl(e.target.value)}
-          className="rounded-lg border border-slate-300 px-2 py-1 text-sm dark:border-slate-600 dark:bg-slate-900"
+          className="rounded-lg border border-hairline-control px-2 py-1 text-sm dark:border-hairline-control dark:bg-surface-page"
         />
         {error && <p className="text-xs text-red-600">{error}</p>}
         <Button type="submit" size="sm" variant="outline" isLoading={mutation.isPending} disabled={!url.trim()} data-testid="td-link-add">
@@ -769,7 +769,7 @@ export function TaskDetailPanel({ taskId, onClose, onDeleted }: { taskId: string
       <div>
         {taskQuery.isLoading && (
           <div className="flex justify-center py-10" role="status">
-            <Loader2 className="h-5 w-5 animate-spin text-slate-400" aria-hidden="true" />
+            <Loader2 className="h-5 w-5 animate-spin text-ink-muted" aria-hidden="true" />
           </div>
         )}
 
@@ -791,16 +791,16 @@ export function TaskDetailPanel({ taskId, onClose, onDeleted }: { taskId: string
 
             <EditTaskForm task={task} />
             <ReminderSection task={task} />
-            <hr className="border-slate-100 dark:border-slate-700" />
+            <hr className="border-hairline-row dark:border-hairline" />
             <TaskDependenciesSection task={task} />
-            <hr className="border-slate-100 dark:border-slate-700" />
+            <hr className="border-hairline-row dark:border-hairline" />
             <TaskRelationsSection task={task} />
             <DeleteTaskSection task={task} onDeleted={() => { onClose(); onDeleted?.(); }} />
-            <hr className="border-slate-100 dark:border-slate-700" />
+            <hr className="border-hairline-row dark:border-hairline" />
             <SubtasksSection task={task} />
-            <hr className="border-slate-100 dark:border-slate-700" />
+            <hr className="border-hairline-row dark:border-hairline" />
             <ProgressLogSection task={task} />
-            <hr className="border-slate-100 dark:border-slate-700" />
+            <hr className="border-hairline-row dark:border-hairline" />
             <LinksSection task={task} />
           </div>
         )}
