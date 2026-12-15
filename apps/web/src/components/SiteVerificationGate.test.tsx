@@ -1,3 +1,6 @@
+import { MemoryRouter, Route, Routes } from 'react-router-dom';
+import { EmptyState } from './ui/EmptyState';
+import { ErrorState } from './ui/AsyncState';
 import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { SiteVerificationGate } from './SiteVerificationGate';
@@ -18,6 +21,26 @@ beforeEach(() => {
 afterEach(() => { cleanup(); delete window.turnstile; });
 
 describe('SiteVerificationGate', () => {
+  it.each(['empty', 'error'])('keeps the verified session when navigating home from %s', async (state) => {
+    requestApiDataMock.mockResolvedValueOnce({ verified: true });
+    render(
+      <MemoryRouter initialEntries={['/governance']}>
+        <SiteVerificationGate>
+          <Routes>
+            <Route path="/governance" element={state === 'empty' ? <EmptyState icon={null} title="Empty" /> : <ErrorState />} />
+            <Route path="/" element={<h1>Home</h1>} />
+          </Routes>
+        </SiteVerificationGate>
+      </MemoryRouter>,
+    );
+    await waitFor(() => expect(callback).toBeDefined());
+    await act(async () => callback?.('entry-token'));
+    fireEvent.click(await screen.findByRole('link', { name: 'กลับไปหน้าหลัก' }));
+    expect(await screen.findByRole('heading', { name: 'Home' })).toBeVisible();
+    expect(window.turnstile?.render).toHaveBeenCalledTimes(1);
+    expect(requestApiDataMock).toHaveBeenCalledTimes(1);
+  });
+
   it('opens the requested page only after the API accepts the token', async () => {
     let accept!: (value: { verified: boolean }) => void;
     requestApiDataMock.mockReturnValue(new Promise((resolve) => { accept = resolve; }));

@@ -1,3 +1,4 @@
+import { HomeLink } from './HomeLink';
 import type { ReactNode } from 'react';
 import { ArrowRight } from 'lucide-react';
 
@@ -17,9 +18,9 @@ export function EmptyState({
   action?: ReactNode;
 }) {
   const resolvedAction = action === undefined ? (
-    <a href="/" className="inline-flex min-h-11 items-center gap-2 rounded-life border border-hairline-control bg-surface px-3 text-xs font-semibold text-primary-700 hover:bg-primary-50 dark:border-white/[.12] dark:bg-white/[.04] dark:text-primary-300">
+    <HomeLink className="inline-flex min-h-11 items-center gap-2 rounded-life border border-hairline-control bg-surface px-3 text-xs font-semibold text-primary-700 hover:bg-primary-50 dark:border-white/[.12] dark:bg-white/[.04] dark:text-primary-300">
       กลับไปหน้าหลัก <ArrowRight className="h-3.5 w-3.5" aria-hidden="true" />
-    </a>
+    </HomeLink>
   ) : action;
   return (
     <div className="flex flex-col items-center gap-2 px-6 py-12 text-center" role="status" aria-live="polite">

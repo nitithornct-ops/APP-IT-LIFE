@@ -1,3 +1,4 @@
+import { HomeLink } from './HomeLink';
 import { AlertTriangle, Loader2, RefreshCw } from 'lucide-react';
 import { useEffect, useState, type ReactNode } from 'react';
 import { Button } from './Button';
@@ -83,9 +84,9 @@ export function ErrorState({
             </Button>
           )}
           {action ?? (!onRetry && (
-            <a href="/" className="inline-flex min-h-10 items-center rounded-[7px] border border-danger-100 bg-surface px-4 text-sm font-semibold text-danger-700 hover:bg-danger-50 dark:border-white/[.12] dark:bg-white/[.04] dark:text-red-300">
+            <HomeLink className="inline-flex min-h-10 items-center rounded-[7px] border border-danger-100 bg-surface px-4 text-sm font-semibold text-danger-700 hover:bg-danger-50 dark:border-white/[.12] dark:bg-white/[.04] dark:text-red-300">
               กลับไปหน้าหลัก
-            </a>
+            </HomeLink>
           ))}
         </div>
     </div>
