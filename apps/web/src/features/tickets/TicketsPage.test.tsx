@@ -7,7 +7,8 @@ const { apiFetchMock } = vi.hoisted(() => ({ apiFetchMock: vi.fn() }));
 
 vi.mock('../../services/apiClient', async (importOriginal) => {
   const original = await importOriginal<typeof import('../../services/apiClient')>();
-  return { ...original, apiFetch: apiFetchMock };
+  return { ...original, apiFetch: (path: string, ...args: unknown[]) =>
+    path === '/api/v1/tickets/intake-template' ? Promise.resolve(null) : apiFetchMock(path, ...args) };
 });
 
 afterEach(() => {
@@ -39,6 +40,7 @@ describe('CreateTicketForm', () => {
     fireEvent.change(screen.getByLabelText(/ประเภทงานที่ขอรับบริการ/), { target: { value: '11111111-1111-4111-8111-111111111111' } });
     fireEvent.change(screen.getByLabelText('ERP Module (ถ้ามี)'), { target: { value: 'Finance' } });
     fireEvent.change(screen.getByLabelText(/รายละเอียดปัญหา/), { target: { value: 'ระบบแจ้ง Access denied' } });
+    await waitFor(() => expect(screen.getByRole('button', { name: 'เปิด Ticket' })).toBeEnabled());
     fireEvent.click(screen.getByRole('button', { name: 'เปิด Ticket' }));
 
     await waitFor(() => expect(apiFetchMock).toHaveBeenCalledTimes(1));
@@ -68,6 +70,7 @@ describe('CreateTicketForm', () => {
 
   it('keeps the form open on invalid input and associates errors with fields', async () => {
     renderForm();
+    await waitFor(() => expect(screen.getByRole('button', { name: 'เปิด Ticket' })).toBeEnabled());
     fireEvent.click(screen.getByRole('button', { name: 'เปิด Ticket' }));
     await waitFor(() => expect(screen.getByLabelText(/หัวข้อปัญหา/)).toHaveAttribute('aria-invalid', 'true'));
     expect(screen.getByLabelText(/หัวข้อปัญหา/)).toHaveAccessibleDescription('กรุณากรอกหัวข้อปัญหา');
@@ -98,6 +101,7 @@ describe('CreateTicketForm', () => {
     apiFetchMock.mockImplementation(() => new Promise(() => {}));
     const onClose = renderForm();
     fillRequiredFields();
+    await waitFor(() => expect(screen.getByRole('button', { name: 'เปิด Ticket' })).toBeEnabled());
     fireEvent.click(screen.getByRole('button', { name: 'เปิด Ticket' }));
     await waitFor(() => expect(screen.getByRole('button', { name: 'เปิด Ticket' })).toBeDisabled());
     fireEvent.keyDown(document, { key: 'Escape' });
@@ -111,6 +115,7 @@ describe('CreateTicketForm', () => {
     const onClose = renderForm();
     fillRequiredFields();
     fireEvent.change(screen.getByLabelText('แนบหลักฐาน/ภาพหน้าจอ'), { target: { files: [new File(['test'], 'photo.png', { type: 'image/png' })] } });
+    await waitFor(() => expect(screen.getByRole('button', { name: 'เปิด Ticket' })).toBeEnabled());
     fireEvent.click(screen.getByRole('button', { name: 'เปิด Ticket' }));
     await screen.findByRole('alert');
     expect(onClose).not.toHaveBeenCalled();
