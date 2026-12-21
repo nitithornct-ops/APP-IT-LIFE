@@ -28,7 +28,9 @@ const text = base.extend({
   textFormat: z.enum(['plain', 'inline-markdown']).optional(),
   fontVariants: z.object({ bold: fontName.optional(), italic: fontName.optional(), boldItalic: fontName.optional(), code: fontName.optional() }).optional(),
   fontVariantFallback: z.enum(['synthetic', 'plain', 'error']).optional(),
-  dynamicFontSize: z.object({ min: z.number().min(1).max(200), max: z.number().min(1).max(200), fit: z.enum(['horizontal', 'vertical']) }).nullable().optional(),
+  // Older layouts saved null, which crashes pdfme when selecting an editable block.
+  dynamicFontSize: z.object({ min: z.number().min(1).max(200), max: z.number().min(1).max(200), fit: z.enum(['horizontal', 'vertical']) })
+    .nullable().transform(value => value ?? undefined).optional(),
 }).passthrough();
 
 const list = text.extend({

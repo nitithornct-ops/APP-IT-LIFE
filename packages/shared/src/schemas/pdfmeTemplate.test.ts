@@ -5,6 +5,15 @@ const base64 = 'JVBERi0xLjc=';
 const dataUri = `data:application/pdf;base64,${base64}`;
 
 describe('PDF background templates', () => {
+  it('opens legacy text with auto-sizing disabled and retains configured font ranges', () => {
+    const field = { name: 'caption', type: 'text', position: { x: 15, y: 15 }, width: 180, height: 20 };
+    const range = { min: 10, max: 22, fit: 'vertical' };
+    const parsed = pdfmeTemplateSchema.parse({ basePdf: dataUri, schemas: [[
+      { ...field, dynamicFontSize: null }, { ...field, name: 'title', dynamicFontSize: range },
+    ]] });
+    expect(parsed.schemas[0][0].dynamicFontSize).toBeUndefined();
+    expect(parsed.schemas[0][1].dynamicFontSize).toEqual(range);
+  });
   it('keeps conversion metadata across JSON storage', () => {
     const converted = { basePdf: dataUri, schemas: [[]], backgroundTextConverted: true };
     expect(pdfmeTemplateSchema.parse(JSON.parse(JSON.stringify(converted)))).toEqual(converted);

@@ -52,6 +52,22 @@ function harness({ commandError = '', activeLoan = false, referenceError = false
 }
 
 describe('asset register API contracts', () => {
+  it('requires asset.create for registration and needs no update or transfer permission', async () => {
+    const register = (app: Hono<AppEnv>) => app.request('/assets', {
+      method: 'POST', headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({ name: 'เครื่องทดสอบ', assetType: 'Endpoint', lifecycleStatus: 'ready' }),
+    }, {} as Bindings);
+    const viewer = harness({ permissions: ['asset.view'] });
+    expect((await register(viewer.app)).status).toBe(403);
+    expect(viewer.calls.some(([operation]) => operation === 'insert')).toBe(false);
+
+    const creator = harness({ permissions: ['asset.view', 'asset.create'] });
+    expect((await creator.app.request('/assets/reference-options')).status).toBe(200);
+    expect((await register(creator.app)).status).toBe(201);
+    expect(creator.calls).toContainEqual(['insert', { table: 'assets', values: expect.objectContaining({
+      name: 'เครื่องทดสอบ', lifecycle_status: 'ready', owner_employee_id: null,
+    }) }]);
+  });
   it('preserves automatic CMDB creation when transitioning a server lifecycle', async () => {
     const { request, calls } = harness({ assetType: 'Server' });
     const response = await request(`${ID}/lifecycle`, { toStatus: 'ready' });

@@ -11,7 +11,7 @@ import { useLocation } from 'react-router-dom';
 import { z } from 'zod';
 import { BulkActionModal, BulkResultSummary, bulkFieldClass, bulkTextareaClass, type BulkResult } from '../../components/table/BulkAction';
 import { RowActions } from '../../components/table/RowActions';
-import { RequirePermission } from '../../components/RequirePermission';
+import { MissingPermissionNotice, RequirePermission } from '../../components/RequirePermission';
 import { Badge } from '../../components/ui/Badge';
 import { Button } from '../../components/ui/Button';
 import { Card, CardBody, CardHeader, StatCard } from '../../components/ui/Card';
@@ -207,6 +207,7 @@ export function AssetsPage() {
   const [showModelCatalog, setShowModelCatalog] = useState(false);
   const queryClient = useQueryClient();
   const { hasPermission } = useAuth();
+  const canCreateAsset = hasPermission('asset.create');
   const canUpdateAsset = hasPermission('asset.update');
   const canTransferAsset = hasPermission('asset.transfer');
   // รายการที่เลือกอยู่นอก URL เพราะเป็นสิ่งที่ทำแล้วจบ ไม่ใช่สถานะที่ควรแชร์ผ่านลิงก์
@@ -233,7 +234,7 @@ export function AssetsPage() {
     enabled: true,
   });
   const departmentsQuery = useQuery({ queryKey: ['admin', 'departments'], queryFn: () => apiFetch<Department[]>('/api/v1/departments') });
-  const referencesQuery = useQuery({ queryKey: ['assets', 'reference-options'], queryFn: () => apiFetch<AssetReferenceOptions>('/api/v1/assets/reference-options'), enabled: showCreate });
+  const referencesQuery = useQuery({ queryKey: ['assets', 'reference-options'], queryFn: () => apiFetch<AssetReferenceOptions>('/api/v1/assets/reference-options'), enabled: showCreate && canCreateAsset });
 
   const filterParams = new URLSearchParams();
   for (const [key, value] of Object.entries({ status, categoryId, search: debouncedSearch, departmentId, ownerEmployeeId, location: debouncedLocation, warranty })) {
@@ -257,15 +258,16 @@ export function AssetsPage() {
         <PageTitle eyebrow="ทรัพย์สินและโครงสร้างพื้นฐาน / ทะเบียนทรัพย์สิน" title="ทะเบียนทรัพย์สิน IT" description="Asset Register — ยืม/คืน/โอนย้าย/ส่งซ่อม/ตรวจนับ" />
         <div className="flex items-center gap-2">
           <RequirePermission permission="asset.update"><Button size="sm" variant="outline" onClick={() => setShowModelCatalog(true)} aria-haspopup="dialog">Model Catalog</Button></RequirePermission>
-          <RequirePermission permission="asset.create">
+          {canCreateAsset && (
             <Button size="sm" onClick={() => setShowCreate(true)} data-testid="asset-create-toggle" aria-haspopup="dialog">
               <Plus className="h-4 w-4" aria-hidden="true" />
               เพิ่มทรัพย์สิน
             </Button>
-          </RequirePermission>
+          )}
         </div>
       </div>
 
+      {!canCreateAsset && <MissingPermissionNotice action="เพิ่มทรัพย์สิน" permission="asset.create" />}
       <p className="text-xs text-ink-secondary">ตัวเลขสรุปตามตัวกรอง ครอบคลุมทุกหน้า</p>
       <div className="grid grid-cols-2 gap-3 sm:grid-cols-5 [&_[data-ui=kpi-value]]:whitespace-nowrap max-sm:[&_[data-ui=stat]]:flex-col max-sm:[&_[data-ui=stat]]:items-start">
         <StatCard icon={<Boxes className="h-5 w-5" aria-hidden="true" />} label="ทั้งหมด" value={kpi?.total ?? '—'} tone="primary" />
@@ -431,7 +433,7 @@ export function AssetsPage() {
 
       {showModelCatalog && <Modal title="Asset Model Catalog" size="lg" onClose={() => setShowModelCatalog(false)}><CreateModelCatalogForm onClose={() => setShowModelCatalog(false)} /></Modal>}
 
-      {showCreate && (
+      {showCreate && canCreateAsset && (
         <Modal title="เพิ่มทรัพย์สิน" size="xl" onClose={() => setShowCreate(false)} testId="asset-create-dialog">
           {optionsError ? <QueryError title="เตรียมแบบฟอร์มไม่สำเร็จ" error={optionsError.error} onRetry={() => { void categoriesQuery.refetch(); void modelsQuery.refetch(); void referencesQuery.refetch(); }} /> : categoriesQuery.data && referencesQuery.data && modelsQuery.data ? (
             <AssetForm

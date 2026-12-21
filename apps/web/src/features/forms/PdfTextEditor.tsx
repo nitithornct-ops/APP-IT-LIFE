@@ -74,7 +74,8 @@ export function PdfTextEditor({ request, fieldNames, onClose }: { request: PdfTe
       ...typeChange, content,
       textFormat: 'inline-markdown', fontName, fontVariants: pdfFontVariants,
       fontSize: size, lineHeight, alignment, underline,
-      overflow: expand ? 'expand' : 'visible', ...(expand ? { dynamicFontSize: null } : {}),
+      // pdfme's property panel expects an absent setting when auto-sizing is off.
+      overflow: expand ? 'expand' : 'visible', ...(expand ? { dynamicFontSize: undefined } : {}),
       ...(kind !== 'text' ? { listStyle: kind, markerWidth: 6, markerGap: 2, indentSize: 6, itemSpacing: 1 } : {}),
     }).map(([key, value]) => ({ key, value })));
     onClose();

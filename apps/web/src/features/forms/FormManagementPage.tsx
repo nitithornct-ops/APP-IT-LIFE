@@ -22,6 +22,7 @@ import {
 } from 'lucide-react';
 import { lazy, Suspense, useCallback, useEffect, useMemo, useState } from 'react';
 import { Link, useBlocker, useSearchParams } from 'react-router-dom';
+import { MissingPermissionNotice } from '../../components/RequirePermission';
 import { Badge } from '../../components/ui/Badge';
 import { Button } from '../../components/ui/Button';
 import { Card, CardBody, CardHeader, StatCard } from '../../components/ui/Card';
@@ -332,6 +333,7 @@ export function FormManagementPage() {
 
   if (editor) {
     return <div className="space-y-3" data-testid="form-studio-editor">
+      {!canManage && <MissingPermissionNotice action="แก้ไขแบบฟอร์ม" permission="form.manage" />}
       {(confirmClose || blocker.state === 'blocked') && <Modal title="มีการแก้ไขที่ยังไม่บันทึก" onClose={cancelExit} closeDisabled={saveEditor.isPending} size="sm" footer={<><Button variant="ghost" disabled={saveEditor.isPending} onClick={cancelExit}>อยู่ต่อ</Button><Button variant="outline" disabled={saveEditor.isPending} onClick={completeExit}>ทิ้งการแก้ไข</Button><Button isLoading={saveEditor.isPending} disabled={!canManage || !editor.title.trim()} onClick={() => void saveAndExit()}>บันทึกและออก</Button></>}><div className="px-5 py-4 text-sm">ต้องการบันทึกการเปลี่ยนแปลงก่อนออกหรือไม่{saveEditor.isError && <p role="alert" className="mt-2 text-red-600">{saveEditor.error.message}</p>}</div></Modal>}
       <div className="flex flex-wrap items-center justify-end gap-2">
         <Badge variant={isDirty ? 'warning' : editor.issued_at ? 'success' : 'secondary'}>{isDirty ? 'ยังไม่บันทึก' : editor.issued_at ? 'ออกเอกสารแล้ว' : 'ฉบับร่าง'}</Badge>
@@ -374,7 +376,7 @@ export function FormManagementPage() {
       {editor.kind === 'template' && templateTab === 'governance' && <TemplateGovernancePanel acknowledgementConfig={editor.acknowledgementConfig ?? defaultAcknowledgementConfig} approvalSignatureConfig={editor.approvalSignatureConfig ?? defaultApprovalSignatureConfig} documentNumberRule={editor.documentNumberRule ?? defaultDocumentNumberRule} readOnly={!canManage} onChange={({ acknowledgementConfig, approvalSignatureConfig, documentNumberRule }) => setEditor((current) => current ? { ...current, acknowledgementConfig, approvalSignatureConfig, documentNumberRule } : current)} />}
       {editor.kind === 'template' && templateTab === 'layout' && <div ref={(node) => { if (node) node.inert = saveEditor.isPending || publishTemplate.isPending; }}><Suspense fallback={<p role="status">กำลังโหลด pdfme…</p>}><PdfmeTemplateEditor
         ticketNo={editor.title} html={editor.html}
-        key={editor.id} inline readOnly={!canManage} paperSettings={editor.pageSettings}
+        key={`${editor.id}-${canManage ? 'edit' : 'view'}`} inline readOnly={!canManage} paperSettings={editor.pageSettings}
         initialTemplate={editor.pageSettings?.pdfmeTemplate ?? undefined}
         fieldNames={[...FORM_PDF_SIGNATURE_FIELDS, ...(FORM_PDF_FIELDS[editor.moduleKey] ?? []), ...(editor.fieldSchema ?? []).map((field) => field.key)]}
         fieldTypes={{ ...Object.fromEntries(['org_logo', 'requester_signature', 'it_signature', 'vendor_signature', 'signature_requester', 'signature_it_owner', 'signature_approver', 'signature_vendor'].map((key) => [key, 'image'])), ...Object.fromEntries((editor.fieldSchema ?? []).map((field) => [field.key, field.type])) }}
@@ -399,6 +401,7 @@ export function FormManagementPage() {
   }
 
   return <div className="space-y-5" data-testid="form-studio-page">
+    {!canManage && <MissingPermissionNotice action="แก้ไขแบบฟอร์ม" permission="form.manage" />}
     <div className="flex flex-wrap items-start justify-between gap-3"><PageTitle eyebrow="บริการและกระบวนการ IT / แบบฟอร์มงาน" title="Form Studio" description="จัดการแบบฟอร์มหลักตามประเภทงาน เลือกโมดูลให้ระบบนำไปใช้กับรายการใหม่อัตโนมัติ พร้อมดาวน์โหลด Word" />{canManage && <div className="flex flex-wrap gap-2"><Button variant="outline" onClick={() => setShowImportGoogleDoc(true)}><ExternalLink className="h-4 w-4" />นำเข้า Google Docs</Button><Button variant="outline" onClick={() => setShowNewTemplate(true)}><FilePlus2 className="h-4 w-4" />สร้างแบบฟอร์มหลัก</Button><Button onClick={() => setShowNewIssue(true)}><Plus className="h-4 w-4" />สร้างแบบฟอร์มงาน</Button></div>}</div>
     <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-4"><StatCard icon={<Library className="h-5 w-5" />} label="แม่แบบทั้งหมด" value={templatesQuery.data?.length ?? 0} /><StatCard icon={<FileText className="h-5 w-5" />} label="แบบฟอร์มงานทั้งหมด" value={issuesQuery.data?.length ?? 0} tone="gray" /><StatCard icon={<Clock3 className="h-5 w-5" />} label="รอ Vendor ตอบ" value={waitingVendorCount} tone="amber" /><StatCard icon={<CheckCircle2 className="h-5 w-5" />} label="Vendor ตอบแล้ว" value={vendorReplyCount} tone="teal" /></div>
     <Card><CardBody className="flex flex-wrap items-center gap-3"><label className="text-sm">ขอบเขต<select aria-label="ขอบเขตแบบฟอร์ม" value={scope} onChange={(event) => setScope(event.target.value as FormModuleKey | 'all')} className={fieldClass}><option value="all">ทุกโมดูล</option>{FORM_MODULES.map((module) => <option key={module.key} value={module.key}>{module.label}</option>)}</select></label>{tab === 'issues' && <label className="text-sm">สถานะเอกสาร<select aria-label="สถานะเอกสาร" value={issueStatus} onChange={(event) => setIssueStatus(event.target.value)} className={fieldClass}><option value="">ทุกสถานะ</option>{Object.entries(statusLabel).map(([value, label]) => <option key={value} value={value}>{label}</option>)}</select></label>}<div className="flex flex-wrap rounded-lg bg-surface-header p-1 dark:bg-surface-page"><button type="button" onClick={() => setTab('issues')} className={`rounded-md px-4 py-2 text-sm font-bold ${tab === 'issues' ? 'bg-surface text-primary-700 shadow-sm dark:bg-surface dark:text-primary-200' : 'text-ink-secondary'}`}>แบบฟอร์มงาน</button><button type="button" onClick={() => setTab('templates')} className={`rounded-md px-4 py-2 text-sm font-bold ${tab === 'templates' ? 'bg-surface text-primary-700 shadow-sm dark:bg-surface dark:text-primary-200' : 'text-ink-secondary'}`}>แบบฟอร์มหลัก</button></div><label className="relative ml-auto min-w-0 w-full md:flex-1 md:max-w-md"><Search className="absolute left-3 top-3 h-4 w-4 text-ink-muted" /><input value={search} onChange={(event) => setSearch(event.target.value)} placeholder="ค้นหาชื่อ เลขที่ Ticket หรือ Vendor..." className={`${fieldClass} mt-0 pl-9`} /></label></CardBody></Card>

@@ -86,7 +86,8 @@ export default function PdfmeTicketTrial({ ticketNo, html, onClose, initialTempl
         ]);
         if (disposed || !container.current) return;
         font.current = fonts;
-        const imported = !start.template && start.inline ? importHtmlPdfLayout(start.html, start.ticketNo, plugins.Table.propPanel.defaultSchema, start.paperSettings) : null;
+        const imported = !start.template && start.inline ? await importHtmlPdfLayout(start.html, start.ticketNo, plugins.Table.propPanel.defaultSchema, fonts, start.paperSettings) : null;
+        if (disposed || !container.current) return;
         const template = pdfmeTemplateSchema.parse(start.template ?? imported?.template ?? createPdfmeTicketTemplate(start.ticketNo, start.html));
         setHasPdfBackground(typeof template.basePdf === 'string');
         convertedBackgroundRef.current = Boolean(template.backgroundTextConverted);
@@ -100,9 +101,9 @@ export default function PdfmeTicketTrial({ ticketNo, html, onClose, initialTempl
         designer.current.onChangeTemplate((next) => { if (!start.readOnly) { setDirty(true); setSaved(false); onChangeRef.current?.(captureTemplate(next)); } });
         designer.current.onSaveTemplate(() => { void saveAction.current(); });
         if (typeof template.basePdf === 'object' && 'padding' in template.basePdf) setMargin(template.basePdf.padding[0]);
-        if (imported) {
+        if (imported && !start.readOnly) {
           setNotice(['นำเนื้อหาเดิมมาเป็นกล่องข้อความและรายการแล้ว ตรวจการจัดหน้าในตัวอย่าง PDF ก่อนบันทึก', ...imported.warnings].join(' · '));
-          if (!start.readOnly) { onChangeRef.current?.(template); setDirty(true); }
+          onChangeRef.current?.(template); setDirty(true);
         }
         setReady(true);
       } catch (cause) {
@@ -391,7 +392,7 @@ export default function PdfmeTicketTrial({ ticketNo, html, onClose, initialTempl
   }
 
   async function saveTemplate() {
-    if (!designer.current || !onSave || busy) return;
+    if (!designer.current || !onSave || readOnly || busy) return;
     setBusy(true);
     setError('');
     try {
@@ -408,15 +409,15 @@ export default function PdfmeTicketTrial({ ticketNo, html, onClose, initialTempl
 
   saveAction.current = saveTemplate;
   const actions = <div className="flex flex-wrap gap-2">
-      <Button variant={!preview ? 'primary' : 'outline'} aria-pressed={!preview} disabled={!ready || busy} onClick={returnToDesign}>ออกแบบ</Button>
+      <Button variant={!preview ? 'primary' : 'outline'} aria-pressed={!preview} disabled={!ready || busy} onClick={returnToDesign}>{readOnly ? 'ดูรูปแบบ' : 'ออกแบบ'}</Button>
       {!readOnly && <Button variant="outline" disabled={!ready || busy} onPointerDownCapture={() => { selectionAtPointerDown.current = designer.current?.getSelectedSchemas() ?? []; }} onClick={openTextEditor}>แก้ไขข้อความ</Button>}
       <Button variant={preview ? 'primary' : 'outline'} aria-pressed={preview} disabled={!ready || busy} isLoading={busy} onClick={() => void showPreview()}>ดูตัวอย่าง PDF</Button>
       {onSave && !readOnly && <Button disabled={!ready || busy} onClick={() => void saveTemplate()}>บันทึกรูปแบบ PDF</Button>}
       {preview && pdfUrl && <a href={pdfUrl} download={`${ticketNo}-preview.pdf`} className="inline-flex min-h-11 items-center rounded-lg border px-4 text-sm font-semibold">ดาวน์โหลด PDF ตัวอย่าง</a>}
     </div>;
   const content = <>
-    <p className="mb-3 rounded-lg bg-primary-50 p-3 text-sm text-primary-900">{onSave ? 'ลากวางเพื่อจัดหน้า ดับเบิลคลิกข้อความเพื่อแก้ย่อหน้า ตัวหนา ตัวเอียง และรายการ บันทึกแล้วเผยแพร่เวอร์ชันเพื่อใช้กับเอกสารใหม่' : 'พื้นที่ออกแบบสำเนา PDF การแก้ไขในหน้านี้ไม่เปลี่ยนแม่แบบหลัก'}</p>
-    {!preview && hasPdfBackground && <div className={`mb-3 rounded-lg border p-3 text-sm ${convertedBackground ? 'border-emerald-300 bg-emerald-50 text-emerald-950' : 'border-amber-300 bg-amber-50 text-amber-950'}`} role="note">
+    <p className="mb-3 rounded-lg bg-primary-50 p-3 text-sm text-primary-900">{readOnly ? 'ดูได้อย่างเดียว เลือก “ดูตัวอย่าง PDF” เพื่ออ่านเอกสารทุกหน้า' : onSave ? 'ลากวางเพื่อจัดหน้า ดับเบิลคลิกข้อความเพื่อแก้ย่อหน้า ตัวหนา ตัวเอียง และรายการ บันทึกแล้วเผยแพร่เวอร์ชันเพื่อใช้กับเอกสารใหม่' : 'พื้นที่ออกแบบสำเนา PDF การแก้ไขในหน้านี้ไม่เปลี่ยนแม่แบบหลัก'}</p>
+    {!readOnly && !preview && hasPdfBackground && <div className={`mb-3 rounded-lg border p-3 text-sm ${convertedBackground ? 'border-emerald-300 bg-emerald-50 text-emerald-950' : 'border-amber-300 bg-amber-50 text-amber-950'}`} role="note">
       <p>{convertedBackground ? 'แยกข้อความจากพื้นหลังแล้ว ใช้ “แก้ไขข้อความ” เลือกหัวข้อหรือเนื้อหาได้ โลโก้และเส้นกรอบยังเป็นกราฟิกพื้นหลัง' : 'เอกสารนี้ใช้ PDF เป็นพื้นหลัง ข้อความเดิมในไฟล์ยังไม่ใช่กล่องข้อความ กดแปลงเพื่อแก้หัวข้อและเนื้อหาในระบบ โดยคงช่องข้อมูลที่วางไว้'}</p>
       {!readOnly && !convertedBackground && <Button size="sm" className="mt-2" disabled={!ready || busy} isLoading={busy && Boolean(conversionProgress)} onClick={() => void prepareBackgroundConversion()}>แปลงพื้นหลังให้แก้ข้อความได้</Button>}
       {!readOnly && backgroundRestore && <Button size="sm" className="mt-2" variant="outline" disabled={busy} onClick={restoreBackground}>คืนแม่แบบก่อนแปลง</Button>}
@@ -483,6 +484,6 @@ export default function PdfmeTicketTrial({ ticketNo, html, onClose, initialTempl
       </div>
     </Modal>}
   </>;
-  return inline ? <section aria-label="ออกแบบเอกสาร PDF" className="min-w-0 rounded-xl border border-hairline bg-surface p-3"><div className="mb-3 flex flex-wrap items-center justify-between gap-3"><h2 className="font-bold">จัดวางและแก้ไขเอกสาร PDF</h2>{actions}</div>{content}</section>
+  return inline ? <section aria-label={readOnly ? 'ดูเอกสาร PDF' : 'ออกแบบเอกสาร PDF'} className="min-w-0 rounded-xl border border-hairline bg-surface p-3"><div className="mb-3 flex flex-wrap items-center justify-between gap-3"><h2 className="font-bold">{readOnly ? 'รูปแบบเอกสาร PDF' : 'จัดวางและแก้ไขเอกสาร PDF'}</h2>{actions}</div>{content}</section>
     : <Modal title={`${onSave ? 'แม่แบบ pdfme' : 'ทดลอง pdfme'} · ${ticketNo}`} size="xl" onClose={onClose ?? (() => undefined)} contentPadding="compact" isDirty={Boolean(onSave && dirty)} closeDisabled={busy} description="จัดรูปแบบและสร้าง PDF จากข้อมูลแบบฟอร์ม" footer={actions}>{content}</Modal>;
 }
