@@ -4,6 +4,12 @@ import { z } from 'zod';
 const ticketPriorityEnum = z.enum(['ต่ำ', 'ปานกลาง', 'สูง', 'วิกฤต']);
 
 export const createTicketSchema = z.object({
+  intake: z.object({
+    id: z.string().guid(),
+    version: z.number().int().positive(),
+    values: z.record(z.string().regex(/^request_[a-zA-Z0-9_]{1,73}$/), z.union([z.string().max(3000), z.boolean()]))
+      .refine(values => new TextEncoder().encode(JSON.stringify(values)).length <= 90000),
+  }).optional(),
   title: z.string().trim().min(1, 'กรุณากรอกหัวข้อปัญหา').max(200),
   categoryId: z.string().guid('กรุณาเลือกหมวดหมู่ Ticket'),
   priority: ticketPriorityEnum.optional(),

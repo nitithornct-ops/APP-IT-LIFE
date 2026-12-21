@@ -1,3 +1,5 @@
+import type { FormFieldDefinition } from '../../types/forms';
+import { IntakePreview, type TicketPreview } from './IntakePreview';
 import { DetailLink as Link } from '../../components/ui/DetailLink';
 import { DataTable, TablePagination } from '../../components/table/DataTable';
 import { zodResolver } from '@hookform/resolvers/zod';
@@ -13,7 +15,7 @@ import {
   Tags,
   Ticket as TicketIcon,
 } from 'lucide-react';
-import { useCallback, useEffect, useId, useRef, useState } from 'react';
+import { lazy, Suspense, useCallback, useEffect, useId, useRef, useState } from 'react';
 import { useTableParams } from '../../hooks/useTableParams';
 import { useForm } from 'react-hook-form';
 import { useNavigate, useSearchParams } from 'react-router-dom';
@@ -309,6 +311,9 @@ function currentLocalDateTime(): string {
   return local.toISOString().slice(0, 16);
 }
 
+const TicketInputs = lazy(() => import('../forms/StructuredFieldPanel').then(m => ({ default: m.StructuredFieldPanel })));
+type Intake = { id: string; version: number; name: string; fields: FormFieldDefinition[] };
+
 export function CreateTicketForm({
   categories,
   assets,
@@ -329,6 +334,13 @@ export function CreateTicketForm({
 }) {
   const queryClient = useQueryClient();
   const [serverError, setServerError] = useState<string | null>(null);
+  const intakeQuery = useQuery({
+    queryKey: ['ticket-intake-template'],
+    queryFn: () => apiFetch<Intake | null>('/api/v1/tickets/intake-template', {}, { silent: true }),
+    staleTime: 0, refetchOnWindowFocus: false, retry: false,
+  });
+  const intake = intakeQuery.data?.id && Array.isArray(intakeQuery.data.fields) ? intakeQuery.data : null;
+  const [answers, setAnswers] = useState<Record<string, unknown>>({});
   const [attachment, setAttachment] = useState<File | null>(null);
   const [previewUrl, setPreviewUrl] = useState('');
   const [assetSearch, setAssetSearch] = useState('');
@@ -363,6 +375,20 @@ export function CreateTicketForm({
     },
   });
 
+  function ticketBody(values: TicketForm) {
+    return JSON.stringify({
+      ...values,
+      assetId: values.assetId || undefined, priority: values.priority || undefined,
+      erpModule: values.erpModule || undefined, incidentAt: new Date(values.incidentAt).toISOString(),
+      intake: intake ? { id: intake.id, version: intake.version, values: answers } : undefined,
+    });
+  }
+  const preview = useMutation({
+    mutationFn: (values: TicketForm) => apiFetch<TicketPreview>('/api/v1/tickets/intake-preview', {
+      method: 'POST', body: ticketBody(values),
+    }, { silent: true }),
+    onError: (error) => setServerError(error.message),
+  });
   const mutation = useMutation({
     mutationFn: async (values: TicketForm) => {
       if (attachment && attachment.size > 10 * 1024 * 1024) {
@@ -370,13 +396,7 @@ export function CreateTicketForm({
       }
       const ticket = createdTicket ?? await apiFetch<{ id: string; ticket_no?: string }>('/api/v1/tickets', {
         method: 'POST',
-        body: JSON.stringify({
-          ...values,
-          assetId: values.assetId || undefined,
-          priority: values.priority || undefined,
-          erpModule: values.erpModule || undefined,
-          incidentAt: new Date(values.incidentAt).toISOString(),
-        }),
+        body: ticketBody(values),
       }, { silent: true });
 
       setCreatedTicket(ticket);
@@ -414,14 +434,15 @@ export function CreateTicketForm({
       contentPadding="none"
       className="ticket-create-dialog"
       initialFocusRef={titleRef}
-      isDirty={isDirty || Boolean(attachment) || Boolean(createdTicket)}
+      isDirty={isDirty || Object.keys(answers).length > 0 || Boolean(attachment) || Boolean(createdTicket)}
       closeDisabled={mutation.isPending}
       onClose={onClose}
       footer={<>
         <Button type="button" variant="outline" className="min-h-11 flex-1 sm:flex-none" disabled={mutation.isPending} onClick={onClose}>ยกเลิก</Button>
-        <Button type="submit" form={formId} className="min-h-11 flex-1 sm:flex-none" isLoading={mutation.isPending}>{createdTicket ? 'ลองแนบไฟล์อีกครั้ง' : 'เปิด Ticket'}</Button>
+        <Button type="submit" form={formId} className="min-h-11 flex-1 sm:flex-none" disabled={preview.isPending || (!createdTicket && intakeQuery.isFetching)} isLoading={mutation.isPending}>{createdTicket ? 'ลองแนบไฟล์อีกครั้ง' : 'เปิด Ticket'}</Button>
       </>}
     >
+      {preview.data && <IntakePreview title="ตัวอย่างก่อนส่ง" data={preview.data} onClose={preview.reset} />}
       <form id={formId} onSubmit={handleSubmit((values) => { setServerError(null); mutation.mutate(values); })} noValidate>
         <div className="space-y-5 p-4 sm:p-6">
           <fieldset data-ui="form-grid" disabled={mutation.isPending || Boolean(createdTicket)} className="grid min-w-0 grid-cols-1 gap-4 sm:grid-cols-2">
@@ -500,6 +521,20 @@ export function CreateTicketForm({
             {previewUrl && <img src={previewUrl} alt="ตัวอย่างหลักฐานก่อนส่ง" className="mt-3 max-h-48 max-w-full rounded-lg object-contain" />}
             {attachment && <p className="mt-1 break-words text-xs text-ink-secondary">{attachment.name} · {(attachment.size / 1024 / 1024).toFixed(2)} MB</p>}
           </div>
+          {intake && !createdTicket && <section className="space-y-3">
+            {intake.fields.length > 0 && <Suspense fallback={<p role="status">กำลังโหลดช่องข้อมูล…</p>}>
+              <TicketInputs schema={intake.fields} values={answers} onChange={setAnswers} readOnly={mutation.isPending} />
+            </Suspense>}
+            <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-hairline p-4">
+              <div className="min-w-0"><p className="break-words text-sm font-semibold">{intake.name} · รุ่น {intake.version}</p>
+                <p className="text-xs text-ink-secondary">เลข Ticket และไฟล์แนบจะเพิ่มหลังส่ง</p></div>
+              <Button type="button" variant="outline" isLoading={preview.isPending} disabled={mutation.isPending}
+                onClick={handleSubmit(values => { setServerError(null); preview.mutate(values); })}>ดูตัวอย่างก่อนส่ง</Button>
+            </div>
+          </section>}
+          {intakeQuery.isError && <p role="alert" className="text-sm text-red-700">โหลดแบบฟอร์มที่เผยแพร่ไม่สำเร็จ</p>}
+          {(intakeQuery.isError || serverError) && !createdTicket && <Button type="button" variant="outline"
+            onClick={() => { setServerError(null); void intakeQuery.refetch(); }}>โหลดแบบฟอร์มอีกครั้ง</Button>}
           {serverError && <div role="alert" className="rounded-lg border border-red-200 bg-red-50 p-3 text-sm text-red-700 dark:border-red-900 dark:bg-red-950/30 dark:text-red-300">{createdTicket ? 'สร้างใบแจ้งซ่อมแล้ว แต่แนบไฟล์ไม่สำเร็จ กดลองแนบไฟล์อีกครั้งโดยไม่สร้างใบงานซ้ำ หรือยกเลิกเพื่อกลับไปรายการ' : serverError}</div>}
         </div>
       </form>

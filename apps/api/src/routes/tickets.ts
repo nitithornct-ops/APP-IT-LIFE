@@ -1,3 +1,4 @@
+import { publishedTicketIntake, validateIntake } from '../services/ticketIntake';
 import { zValidator } from '@hono/zod-validator';
 import type { Context } from 'hono';
 import { calculateTicketOverallRating, type TicketRatingDetails } from '@itlife/shared';
@@ -260,6 +261,41 @@ ticketsRoute.get('/assignable-staff', async (c) => {
  * เพื่อให้การแก้ Template IT-ERP-ISSUE มีผลกับ Ticket และข้อมูลแต่ละช่วงของ workflow
  * ถูกเติมลงในส่วนที่ 1-5 จาก Ticket/Issue Form ชุดเดียวกัน
  */
+async function previewIntake(c: Context<AppEnv>, intake: NonNullable<Awaited<ReturnType<typeof publishedTicketIntake>>>,
+  source: Parameters<typeof ticketFormValues>[0], inputs: Parameters<typeof ticketFormValues>[1]) {
+  const reqId = c.get('requestId');
+  const admin = createAdminClient(c.env);
+  const logo = await admin.from('system_settings').select('value').eq('key', 'ORG_LOGO_URL').maybeSingle();
+  const contentHtml = renderTicketFormTemplate(intake.html, source, inputs, { organizationLogoUrl: logo.data?.value });
+  const layout = publishedPdfmeLayout({ page_settings: intake.settings });
+  if (!layout) return c.json(ok(reqId, { contentHtml, pageSettings: intake.settings }));
+  try {
+    const values = await embedPdfmeAssets(layout, { ...ticketFormValues(source, inputs), content: plainFormText(contentHtml) }, { org_logo: logo.data?.value }, c.env.SUPABASE_URL);
+    const bytes = await renderPdfmeDocument(layout, values);
+    return c.json(ok(reqId, { filename: 'ticket-preview.pdf', pdfBase64: Buffer.from(bytes).toString('base64') }));
+  } catch {
+    return c.json(fail(reqId, 'PDF_RENDER_FAILED', 'สร้างตัวอย่าง PDF ไม่สำเร็จ'), 422);
+  }
+}
+
+ticketsRoute.get('/intake-template/preview', requirePermission('form.view'), async c => {
+  const intake = await publishedTicketIntake(createAdminClient(c.env));
+  if (!intake || intake.id !== c.req.query('templateId')) {
+    return c.json(fail(c.get('requestId'), 'TICKET_TEMPLATE_MISSING', 'แม่แบบนี้ยังไม่ได้เผยแพร่เป็นแบบฟอร์ม Ticket'), 409);
+  }
+  return previewIntake(c, intake, {
+    ticket_no: 'ตัวอย่าง', title: 'เครื่องพิมพ์ไม่ทำงาน', description: 'ส่งคำสั่งพิมพ์แล้วไม่มีเอกสารออกมา',
+    requester_name_snapshot: 'ผู้แจ้งตัวอย่าง', department_name_snapshot: 'บัญชี', priority: 'ปานกลาง',
+  }, { form_data: Object.fromEntries(intake.fields.map(field => [field.key, field.label])) });
+});
+
+ticketsRoute.get('/intake-template', requirePermission('ticket.create'), async c => {
+  const intake = await publishedTicketIntake(createAdminClient(c.env));
+  return c.json(ok(c.get('requestId'), intake && {
+    id: intake.id, version: intake.version, name: intake.name, fields: intake.fields,
+  }));
+});
+
 async function getTicketFormDocument(c: Context<AppEnv>) {
   const supabase = c.get('supabase');
   const reqId = c.get('requestId');
@@ -286,11 +322,9 @@ async function getTicketFormDocument(c: Context<AppEnv>) {
     admin,
     'ticket',
     'id, template_code, name, current_version, content_html, page_settings, status, updated_at',
+    true,
   );
   if (templateError) return dbFailJson(c, 'TICKET_FORM_TEMPLATE_LOAD_FAILED', templateError, 'โหลด Template จาก Form Studio ไม่สำเร็จ');
-  if (!defaultTemplate) {
-    return c.json(fail(reqId, 'TICKET_FORM_TEMPLATE_NOT_FOUND', 'ไม่พบ Template ที่กำหนดให้โมดูล Ticket ใน Form Studio'), 409);
-  }
 
   const [
     { data: issueForm, error: issueError },
@@ -329,23 +363,26 @@ async function getTicketFormDocument(c: Context<AppEnv>) {
 
   // A module re-assignment changes the default for new work. Keep an existing
   // Ticket issue form pinned to the template it was created from.
+  const templateId = issueForm?.template_id ?? ticket.intake_template_id ?? defaultTemplate?.id;
   let template = defaultTemplate;
-  if (issueForm?.template_id && issueForm.template_id !== defaultTemplate.id) {
+  if (templateId && templateId !== defaultTemplate?.id) {
     const issueTemplateResult = await admin
       .from('form_templates')
       .select('id, template_code, name, current_version, content_html, page_settings, status, updated_at')
-      .eq('id', issueForm.template_id)
+      .eq('id', templateId)
       .maybeSingle();
     if (issueTemplateResult.error) return dbFailJson(c, 'TICKET_FORM_TEMPLATE_LOAD_FAILED', issueTemplateResult.error, 'โหลด Template ของแบบฟอร์มงานเดิมไม่สำเร็จ');
     const issueTemplate = issueTemplateResult.data as typeof defaultTemplate | null;
-    if (issueTemplate) template = issueTemplate;
+    template = issueTemplate;
   }
 
+  if (!template) return c.json(fail(reqId, 'TICKET_FORM_TEMPLATE_NOT_FOUND', 'ไม่พบแบบฟอร์มประจำใบงาน'), 409);
+  const templateVersion = Number(issueForm?.template_id ? issueForm.template_version : ticket.intake_template_version ?? template.current_version);
   let signatureUrl: string | null = null;
-  const pinnedVersion = await admin.from('form_template_versions').select('content_html, page_settings').eq('template_id', template.id).eq('version', issueForm?.template_version ?? template.current_version).maybeSingle();
+  const pinnedVersion = await admin.from('form_template_versions').select('name, content_html, page_settings').eq('template_id', template.id).eq('version', templateVersion).maybeSingle();
   if (pinnedVersion.error) return dbFailJson(c, 'FORM_TEMPLATE_VERSION_LOAD_FAILED', pinnedVersion.error);
-  if (pinnedVersion.data?.page_settings?.pdfmeTemplate) template = { ...template, page_settings: pinnedVersion.data.page_settings, content_html: pinnedVersion.data.content_html };
-  else if (template.page_settings?.pdfmeTemplate) template = { ...template, page_settings: { ...template.page_settings, pdfmeTemplate: null } };
+  if (!pinnedVersion.data) return c.json(fail(reqId, 'TICKET_FORM_VERSION_MISSING', 'ไม่พบเวอร์ชันแบบฟอร์มที่อ้างอิง'), 409);
+  template = { ...template, ...pinnedVersion.data, page_settings: pinnedVersion.data.page_settings ?? {} };
 
   let requesterSignatureUrl: string | null = null;
   let vendorSignatureUrl: string | null = null;
@@ -368,13 +405,17 @@ async function getTicketFormDocument(c: Context<AppEnv>) {
     vendorSignatureUrl = data?.signedUrl ?? null;
   }
 
+  const intakeValues = Object.fromEntries(Object.entries(ticket.intake_values ?? {}).filter(([key]) => /^request_[a-zA-Z0-9_]+$/.test(key)));
+  const formValues = { ...intakeValues, ...issueForm?.form_data };
   const effectiveIssueForm = outsourceSubmission
     ? {
         ...(issueForm ?? {}),
+        form_data: formValues,
         status: outsourceSubmission.review_status === 'Accepted' ? 'Vendor Replied' : 'Sent to Vendor',
         vendor_response: outsourceSubmission.response as Record<string, unknown>,
       }
-    : issueForm;
+    : issueForm ? { ...issueForm, form_data: formValues } : null;
+  const inputForm = effectiveIssueForm ?? { form_data: formValues };
 
   const outsourceLog = (worklogs ?? []).find((row) => row.action === 'ส่งต่อ Outsource');
   const renderSource = {
@@ -406,8 +447,8 @@ async function getTicketFormDocument(c: Context<AppEnv>) {
   };
   const contentHtml = customContentHtml
     ? refreshTicketFormAttachmentLinks(refreshTicketFormSignatureSlots(customContentHtml, renderAssets), renderAssets)
-    : renderTicketFormTemplate(sourceHtml, renderSource, effectiveIssueForm, renderAssets);
-  const templateVersion = Number(issueForm?.template_version ?? template.current_version);
+    : renderTicketFormTemplate(sourceHtml, renderSource, inputForm, renderAssets);
+
   const savedCheckmarks = ticket.form_checkmarks as { templateId?: unknown; templateVersion?: unknown; indices?: unknown; textValues?: unknown } | null;
   const checkmarks = savedCheckmarks
     && savedCheckmarks.templateId === template.id
@@ -444,7 +485,7 @@ async function getTicketFormDocument(c: Context<AppEnv>) {
     },
     issueForm: issueForm ? { id: issueForm.id, formNo: issueForm.form_no, status: issueForm.status } : null,
     pageSettings: template.page_settings,
-    pdfmeValues: ticketFormValues(renderSource, effectiveIssueForm),
+    pdfmeValues: ticketFormValues(renderSource, inputForm),
     pdfmeAssets: { requester_signature: renderAssets.requesterSignatureUrl, it_signature: renderAssets.itSignatureUrl, vendor_signature: renderAssets.vendorSignatureUrl, signature_vendor: renderAssets.vendorSignatureUrl, org_logo: renderAssets.organizationLogoUrl },
     contentHtml,
     checkmarks,
@@ -974,7 +1015,7 @@ ticketsRoute.post(
   },
 );
 
-ticketsRoute.post('/', requirePermission('ticket.create'), zValidator('json', createTicketSchema, zodValidationHook), async (c) => {
+for (const path of ['/', '/intake-preview'] as const) ticketsRoute.post(path, requirePermission('ticket.create'), zValidator('json', createTicketSchema, zodValidationHook), async (c) => {
   const supabase = c.get('supabase');
   const reqId = c.get('requestId');
   const actorId = c.get('userId');
@@ -1010,9 +1051,13 @@ ticketsRoute.post('/', requirePermission('ticket.create'), zValidator('json', cr
   const requesterDepartment = Array.isArray(requesterProfile.department) ? requesterProfile.department[0] : requesterProfile.department;
   const requesterPosition = Array.isArray(requesterProfile.position) ? requesterProfile.position[0] : requesterProfile.position;
 
-  const { data: ticket, error } = await supabase
-    .from('tickets')
-    .insert({
+  const intake = await publishedTicketIntake(admin);
+  if (body.intake && (body.intake.id !== intake?.id || body.intake.version !== intake.version)) {
+    return c.json(fail(reqId, 'TICKET_TEMPLATE_CHANGED', 'มีการเผยแพร่แบบฟอร์มใหม่ กรุณาโหลดแบบฟอร์มอีกครั้ง'), 409);
+  }
+  const validated = validateIntake(intake?.fields ?? [], body.intake?.values ?? {});
+  if (validated.error) return c.json(fail(reqId, 'TICKET_FIELD_INVALID', 'กรุณาตรวจสอบ ' + validated.error), 400);
+  const payload = {
       title: body.title,
       requester_id: actorId,
       requester_name_snapshot: requesterProfile.full_name,
@@ -1034,10 +1079,15 @@ ticketsRoute.post('/', requirePermission('ticket.create'), zValidator('json', cr
       is_security: body.isSecurity || category.is_security_default || false,
       status: TICKET_STATUS.NEW,
       created_by: actorId,
-    })
-    .select()
-    .single();
-
+      ...(intake && { intake_template_id: intake.id, intake_template_version: intake.version, intake_values: validated.values }),
+  };
+  if (path === '/intake-preview') {
+    if (!intake) return c.json(fail(reqId, 'TICKET_TEMPLATE_MISSING', 'ยังไม่มีแบบฟอร์มที่เผยแพร่'), 409);
+    const source = { ...payload, ticket_no: 'ตัวอย่าง', ticket_categories: { name: category.name }, requester: { email: c.get('userEmail') } };
+    const inputs = { form_data: validated.values };
+    return previewIntake(c, intake, source, inputs);
+  }
+  const { data: ticket, error } = await supabase.from('tickets').insert(payload).select().single();
   if (error) {
     return dbFailJson(c, 'TICKET_CREATE_FAILED', error);
   }

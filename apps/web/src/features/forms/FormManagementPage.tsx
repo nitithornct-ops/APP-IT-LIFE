@@ -1,3 +1,4 @@
+import { IntakePreview, type TicketPreview } from '../tickets/IntakePreview';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import {
   CheckCircle2,
@@ -250,6 +251,9 @@ export function FormManagementPage() {
       setEditor((current) => current ? markDraftSaved(current, draft) : current);
     },
   });
+  const publishedPreview = useMutation({
+    mutationFn: (id: string) => apiFetch<TicketPreview>('/api/v1/tickets/intake-template/preview?templateId=' + encodeURIComponent(id)),
+  });
   const publishTemplate = useMutation({
     mutationFn: async () => {
       if (!editor || editor.kind !== 'template') throw new Error('ไม่ได้เลือก Template');
@@ -374,6 +378,19 @@ export function FormManagementPage() {
       </div>}
       {editor.kind === 'template' && templateTab === 'history' && <Card><CardHeader>ประวัติเวอร์ชัน</CardHeader><CardBody><p className="text-sm">{editor.code}</p><p className="mt-2 text-sm text-ink-secondary">ใช้ Compare Version เพื่อดูความแตกต่างกับเวอร์ชันก่อนหน้า การเผยแพร่จะเก็บเวอร์ชันใหม่สำหรับตรวจสอบย้อนหลัง</p></CardBody></Card>}
       {editor.kind === 'template' && templateTab === 'governance' && <TemplateGovernancePanel acknowledgementConfig={editor.acknowledgementConfig ?? defaultAcknowledgementConfig} approvalSignatureConfig={editor.approvalSignatureConfig ?? defaultApprovalSignatureConfig} documentNumberRule={editor.documentNumberRule ?? defaultDocumentNumberRule} readOnly={!canManage} onChange={({ acknowledgementConfig, approvalSignatureConfig, documentNumberRule }) => setEditor((current) => current ? { ...current, acknowledgementConfig, approvalSignatureConfig, documentNumberRule } : current)} />}
+      {editor.kind === 'template' && editor.moduleKey === 'ticket' && <>
+        <Button type="button" variant="outline" isLoading={publishedPreview.isPending} onClick={() => publishedPreview.mutate(editor.id)}>ดูตัวอย่าง Ticket ฉบับเผยแพร่</Button>
+        {publishedPreview.variables === editor.id && publishedPreview.data && <IntakePreview data={publishedPreview.data} title="Ticket ฉบับเผยแพร่ · ข้อมูลตัวอย่าง" onClose={publishedPreview.reset} />}
+      </>}
+      {editor.kind === 'template' && editor.moduleKey === 'ticket' && templateTab === 'fields' &&
+        <p className="rounded-lg bg-primary-50 p-3 text-sm text-primary-900 dark:bg-primary-950 dark:text-primary-100">
+          เพิ่มช่องให้ผู้แจ้งกรอกโดยตั้งชื่อขึ้นต้นด้วย request_ เช่น request_room แล้วใส่ {'{{request_room}}'} ในเอกสาร
+          รองรับข้อความ ข้อความหลายบรรทัด ตัวเลข วันที่ ตัวเลือก และช่องทำเครื่องหมาย
+        </p>}
+      {editor.kind === 'template' && editor.moduleKey === 'ticket' && templateTab === 'layout' &&
+        <p className="rounded-lg bg-primary-50 p-3 text-sm text-primary-900 dark:bg-primary-950 dark:text-primary-100">
+          รูปแบบในหน้านี้เป็นฉบับแก้ไข กดเผยแพร่เวอร์ชันเพื่อใช้กับ Ticket ใหม่ เอกสารที่ออกแล้วจะใช้เวอร์ชันเดิม
+        </p>}
       {editor.kind === 'template' && templateTab === 'layout' && <div ref={(node) => { if (node) node.inert = saveEditor.isPending || publishTemplate.isPending; }}><Suspense fallback={<p role="status">กำลังโหลด pdfme…</p>}><PdfmeTemplateEditor
         ticketNo={editor.title} html={editor.html}
         key={`${editor.id}-${canManage ? 'edit' : 'view'}`} inline readOnly={!canManage} paperSettings={editor.pageSettings}

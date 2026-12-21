@@ -1,6 +1,6 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { ArrowLeft, CheckCircle2, CircleDot, Clock3, Download, Eye, Loader2, MinusCircle, PenLine, Printer, RotateCcw, Save, X } from 'lucide-react';
-import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState, type FocusEvent, type MouseEvent } from 'react';
+import { ArrowLeft, CheckCircle2, CircleDot, Clock3, Download, Loader2, MinusCircle, PenLine, Printer, RotateCcw, Save, X } from 'lucide-react';
+import { lazy, Suspense, useCallback, useMemo, useState, type FocusEvent, type MouseEvent } from 'react';
 import { Link, useLocation, useParams } from 'react-router-dom';
 import { Badge } from '../../components/ui/Badge';
 import { Button } from '../../components/ui/Button';
@@ -10,7 +10,7 @@ import { WordLikeEditor } from '../forms/WordLikeEditor';
 import { ApiError, apiFetch, showToast } from '../../services/apiClient';
 import type { TicketFormDocument, TicketFormFlowState } from '../../types/tickets';
 import { exportHtmlAsWord, sanitizeFormHtml } from '../../utils/formHtml';
-import { effectiveMarginMm, pageGeometry, paginateElement } from './formPagination';
+import { TicketSheets } from './TicketSheets';
 import { TICKET_REFERENCE_FORM_CSS } from '@itlife/shared';
 import { getTicketReturnTo } from './ticketNavigation';
 
@@ -102,13 +102,6 @@ function renderTicketFormFields(html: string, checkedItems: number[], textValues
  * margin ของ block ที่ติดกันจะยุบรวมกันจริง ๆ บนหน้ากระดาษ การบวกตรง ๆ แบบนี้จึงนับเกินเล็กน้อย
  * ซึ่งเป็นทิศทางที่ปลอดภัย — หน้าอาจว่างกว่าที่ควรนิดหน่อย แต่ไม่มีทางล้นออกนอกกระดาษ
  */
-function measureBlockHeight(element: HTMLElement): number {
-  const style = window.getComputedStyle(element);
-  return element.getBoundingClientRect().height
-    + (Number.parseFloat(style.marginTop) || 0)
-    + (Number.parseFloat(style.marginBottom) || 0);
-}
-
 type FormMode = 'view' | 'edit';
 
 export function TicketFormPage() {
@@ -129,8 +122,7 @@ export function TicketFormPage() {
   const [showPdfPreview, setShowPdfPreview] = useState(false);
   const [mode, setMode] = useState<FormMode>('view');
   const [draftHtml, setDraftHtml] = useState('');
-  const [pages, setPages] = useState<string[]>([]);
-  const measureRef = useRef<HTMLDivElement>(null);
+
 
   const formQuery = useQuery({
     queryKey: ['tickets', id, 'form-document'],
@@ -211,66 +203,7 @@ export function TicketFormPage() {
     },
   });
 
-  const geometry = useMemo(() => {
-    const settings = formDocument?.pageSettings ?? {};
-    return pageGeometry(settings.size ?? 'A4', settings.orientation ?? 'portrait', effectiveMarginMm(settings.marginMm));
-  }, [formDocument?.pageSettings]);
 
-  /**
-   * จัดหน้าจากความสูงจริงของเนื้อหา โดยวัดในกล่องที่ซ่อนไว้นอกจอแต่ยังถูก layout จริง
-   * (visibility:hidden ไม่ใช่ display:none ซึ่งจะทำให้ทุกความสูงเป็น 0)
-   *
-   * ไม่รอรูปหรือฟอนต์ก่อนจัดหน้ารอบแรก เพราะจะทำให้หน้าจอว่างค้างเมื่อรูปโหลดช้าหรือโหลดไม่ขึ้น
-   * แต่จัดใหม่อีกครั้งเมื่อรูปหรือฟอนต์พร้อม ผลลัพธ์จึงถูกต้องโดยไม่ต้องแลกกับการรอ
-   */
-  useEffect(() => {
-    if (!interactiveFormHtml) {
-      setPages([]);
-      return;
-    }
-    let cancelled = false;
-
-    const measure = () => {
-      const host = measureRef.current;
-      if (cancelled || !host) return;
-      host.innerHTML = interactiveFormHtml;
-      const result = paginateElement(host, {
-        pageHeightPx: geometry.contentHeightPx - 24,
-        measureHeight: measureBlockHeight,
-      });
-      // ล้างทันทีหลังวัดเสร็จ ไม่ทิ้งสำเนาของเอกสารทั้งใบไว้ใน DOM ให้กินหน่วยความจำและ
-      // ให้เครื่องมือค้นหา element เจอปุ่มกับช่องกรอกซ้ำสองชุด
-      host.innerHTML = '';
-      if (!cancelled) setPages(result.pages);
-    };
-
-    measure();
-
-    /**
-     * รูปที่ยังโหลดไม่เสร็จมีความสูง 0 ตอนวัด การจัดหน้ารอบแรกจึงอาจคลาดเคลื่อน
-     * โหลดรูปไว้ล่วงหน้าแล้ววัดซ้ำอีกรอบเดียวเมื่อครบ — ไม่ใช่ผูก event กับรูปในหน้า
-     * ซึ่งจะวัดใหม่ทุกครั้งที่ re-render จนวนไปมา
-     */
-    const sources = [...new Set(
-      Array.from(new DOMParser().parseFromString(interactiveFormHtml, 'text/html').images)
-        .map((image) => image.getAttribute('src') ?? '')
-        .filter(Boolean),
-    )];
-    if (sources.length > 0) {
-      void Promise.all(sources.map((source) => new Promise<void>((resolve) => {
-        const image = new Image();
-        image.onload = () => resolve();
-        image.onerror = () => resolve();
-        image.src = source;
-      }))).then(measure);
-    }
-    const fonts = document.fonts;
-    if (fonts) void fonts.ready.then(measure).catch(() => undefined);
-
-    return () => {
-      cancelled = true;
-    };
-  }, [geometry.contentHeightPx, interactiveFormHtml]);
 
   const startEditing = useCallback(() => {
     setDraftHtml(safeContentHtml);
@@ -319,11 +252,6 @@ export function TicketFormPage() {
   if (formQuery.isLoading) return <div className="flex justify-center py-24" role="status"><Loader2 className="h-8 w-8 animate-spin text-primary-600" /></div>;
   if (!formDocument) return <p className="py-20 text-center text-sm text-ink-secondary">ไม่พบแบบฟอร์ม Ticket นี้ หรือท่านไม่มีสิทธิ์เข้าถึง</p>;
 
-  const sheetStyle = {
-    '--form-page-width': `${geometry.widthPx}px`,
-    '--form-page-height': `${geometry.heightPx}px`,
-    '--form-page-margin': `${geometry.marginPx}px`,
-  } as React.CSSProperties;
   const isBusy = saveContent.isPending || resetContent.isPending;
   const canOpenFormStudio = hasPermission('form.view');
 
@@ -406,15 +334,6 @@ export function TicketFormPage() {
       {(saveContent.isError || resetContent.isError) && <p className="mt-2 text-xs font-semibold text-rose-600" role="alert">บันทึกเอกสารไม่สำเร็จ กรุณาลองอีกครั้ง</p>}
     </section>
 
-    {/* กล่องวัดความสูง อยู่นอกจอแต่ถูกจัด layout จริง จึงให้ความสูงที่ใช้ตัดหน้าได้ถูกต้อง */}
-    <div
-      ref={measureRef}
-      aria-hidden="true"
-      data-print-hide
-      className="form-document"
-      style={{ position: 'fixed', left: '-10000px', top: 0, width: `${geometry.contentWidthPx}px`, minHeight: 0, padding: 0, visibility: 'hidden' }}
-    />
-
     {mode === 'edit'
       ? <WordLikeEditor value={draftHtml} onChange={setDraftHtml} fileName={`${formDocument.ticketNo}-form`} />
       : formDocument.pageSettings?.pdfmeTemplate ? <Suspense fallback={<p role="status">กำลังโหลดเอกสาร PDF…</p>}><PdfDocumentPreview key={`${documentKey}:${formQuery.dataUpdatedAt}`} inline title={`เอกสาร PDF · ${formDocument.ticketNo}`} onClose={() => undefined} load={() => apiFetch(`/api/v1/tickets/${id}/form-document/pdf`, { method: 'POST' }, { silent: true })} /></Suspense>
@@ -426,20 +345,7 @@ export function TicketFormPage() {
         onFocus={selectBlankText}
         onBlur={saveTextField}
       >
-        {pages.map((pageHtml, index) => <article
-          key={index}
-          data-testid="ticket-form-sheet"
-          aria-label={`หน้า ${index + 1} จาก ${pages.length}`}
-          className="ticket-print-page form-document form-page-sheet bg-white text-slate-900 shadow-sm"
-          style={sheetStyle}
-        >
-          <div dangerouslySetInnerHTML={{ __html: pageHtml }} />
-          <p className="mt-2 text-right text-[9pt] text-ink-muted" aria-label={`เลขหน้า ${index + 1}`}>{index + 1}</p>
-        </article>)}
-        {pages.length > 0 && <p data-print-hide className="ticket-form-actions text-xs text-ink-secondary">
-          <Eye className="mr-1 inline h-3.5 w-3.5" aria-hidden="true" />
-          แบ่งเป็น {pages.length} หน้า ขนาด {formDocument.pageSettings?.size ?? 'A4'} — สิ่งที่เห็นตรงกับที่จะพิมพ์ออกมา
-        </p>}
+        <TicketSheets html={interactiveFormHtml} settings={formDocument.pageSettings} />
       </div>}
   </div>;
 }
