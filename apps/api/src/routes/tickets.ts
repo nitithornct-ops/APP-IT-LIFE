@@ -19,7 +19,7 @@ import {
   ticketFormFlow,
   ticketFormValues,
 } from '../services/ticketFormDocument';
-import { embedPdfmeAssets, plainFormText, publishedPdfmeLayout, renderPdfmeDocument } from '../services/pdfmeDocumentService';
+import { preparePdfmeDocument, pdfLayoutMediaType, embedPdfmeAssets, plainFormText, publishedPdfmeLayout, renderPdfmeDocument } from '../services/pdfmeDocumentService';
 import { addTicketBusinessHours, parseTicketBusinessCalendar } from '../services/ticketSlaService';
 import { ticketSlaState } from '../services/ticketSlaStatus';
 import {
@@ -271,6 +271,9 @@ async function previewIntake(c: Context<AppEnv>, intake: NonNullable<Awaited<Ret
   if (!layout) return c.json(ok(reqId, { contentHtml, pageSettings: intake.settings }));
   try {
     const values = await embedPdfmeAssets(layout, { ...ticketFormValues(source, inputs), content: plainFormText(contentHtml) }, { org_logo: logo.data?.value }, c.env.SUPABASE_URL);
+    if (c.req.header('Accept') === pdfLayoutMediaType) {
+      return c.json(ok(reqId, { filename: 'ticket-preview.pdf', prepared: preparePdfmeDocument(layout, values) }));
+    }
     const bytes = await renderPdfmeDocument(layout, values);
     return c.json(ok(reqId, { filename: 'ticket-preview.pdf', pdfBase64: Buffer.from(bytes).toString('base64') }));
   } catch {
@@ -506,6 +509,11 @@ ticketsRoute.post('/:id/form-document/pdf', async (c) => {
     const layout = publishedPdfmeLayout({ page_settings: data.pageSettings });
     if (!layout) return c.json(fail(c.get('requestId'), 'FORM_PDF_LAYOUT_REQUIRED', 'กรุณาออกแบบและเผยแพร่แม่แบบ PDF ของโมดูล Ticket ก่อน'), 409);
     const values = await embedPdfmeAssets(layout, { ...data.pdfmeValues, title: data.pdfmeValues.title ?? data.ticketNo, content: plainFormText(data.contentHtml) }, data.pdfmeAssets, c.env.SUPABASE_URL);
+    if (c.req.header('Accept') === pdfLayoutMediaType) {
+      const prepared = preparePdfmeDocument(layout, values);
+      await writeAuditLog(c.env, { actorId: c.get('userId'), actorEmail: c.get('userEmail'), action: 'FORM_EXPORT_PDF', module: 'ticket', targetTable: 'tickets', targetId: c.req.param('id')!, detail: { renderer: 'pdfme-browser' }, requestId: c.get('requestId') });
+      return c.json(ok(c.get('requestId'), { filename: data.ticketNo + '.pdf', prepared }));
+    }
     const bytes = await renderPdfmeDocument(layout, values);
     await writeAuditLog(c.env, { actorId: c.get('userId'), actorEmail: c.get('userEmail'), action: 'FORM_EXPORT_PDF', module: 'ticket', targetTable: 'tickets', targetId: c.req.param('id')!, detail: { bytes: bytes.length, renderer: 'pdfme' }, requestId: c.get('requestId') });
     return c.json(ok(c.get('requestId'), { filename: `${data.ticketNo}.pdf`, pdfBase64: Buffer.from(bytes).toString('base64') }));

@@ -1,3 +1,4 @@
+import { documentHeaders, fetchDocument } from './fetchDocument';
 import { IntakePreview, type TicketPreview } from '../tickets/IntakePreview';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import {
@@ -32,7 +33,7 @@ import { FormModal, Modal } from '../../components/ui/Modal';
 import { PageTitle } from '../../components/ui/PageTitle';
 import { DataTable } from '../../components/table/DataTable';
 import { RowActions } from '../../components/table/RowActions';
-import { apiFetch } from '../../services/apiClient';
+import { ApiError, apiFetch } from '../../services/apiClient';
 import { useAuth } from '../../stores/authContext';
 import { FORM_MODULES, FORM_PDF_FIELDS, FORM_PDF_SIGNATURE_FIELDS, type FormModuleKey, type FormReferences, type FormTemplate, type IssueForm, type IssueFormStatus } from '../../types/forms';
 import { exportHtmlAsWord } from '../../utils/formHtml';
@@ -258,7 +259,7 @@ export function FormManagementPage() {
       '/api/v1/forms/templates/' + editor?.id + '/versions'),
   });
   const publishedPreview = useMutation({
-    mutationFn: (id: string) => apiFetch<TicketPreview>('/api/v1/tickets/intake-template/preview?templateId=' + encodeURIComponent(id)),
+    mutationFn: (id: string) => fetchDocument<TicketPreview>('/api/v1/tickets/intake-template/preview?templateId=' + encodeURIComponent(id)),
   });
   const publishTemplate = useMutation({
     mutationFn: async () => {
@@ -308,9 +309,17 @@ export function FormManagementPage() {
       const missingFields = (editor.fieldSchema ?? []).filter((field) => field.required && isFormFieldVisible(field, editor.formData ?? {}) && isFormValueMissing(field, editor.formData?.[field.key]));
       if (missingFields.length) throw new Error(`กรุณากรอกข้อมูล: ${missingFields.map((field) => field.label).join(', ')}`);
       if (isDirty) await saveEditor.mutateAsync();
-      const issued = await apiFetch<{ issued_at?: string }>(`/api/v1/forms/issues/${editor.id}/issue`, { method: 'POST' });
+      // Complete a real render before requesting an immutable issue. HTML uses the original server flow.
+      let headers: HeadersInit | undefined = documentHeaders;
+      try {
+        await fetchDocument('/api/v1/forms/issues/' + editor.id + '/preview/pdf', { method: 'POST' }, { silent: true });
+      } catch (error) {
+        if (!(error instanceof ApiError) || error.code !== 'FORM_PDF_LAYOUT_REQUIRED') throw error;
+        headers = undefined;
+      }
+      const issued = await apiFetch<{ issued_at?: string }>('/api/v1/forms/issues/' + editor.id + '/issue', { method: 'POST', headers });
       setEditor((current) => current ? { ...current, issued_at: issued.issued_at ?? new Date().toISOString() } : current);
-      return apiFetch<{ filename: string; pdfBase64: string }>(`/api/v1/forms/issues/${editor.id}/exports/pdf`, { method: 'POST' });
+      return fetchDocument(`/api/v1/forms/issues/${editor.id}/exports/pdf`, { method: 'POST' });
     },
     onSuccess: (result) => { downloadPdfBase64(result.pdfBase64, result.filename); },
     onSettled: () => { void queryClient.invalidateQueries({ queryKey: ['issue-forms'] }); },
@@ -318,7 +327,7 @@ export function FormManagementPage() {
   const exportPdf = useMutation({
     mutationFn: () => {
       if (!editor || editor.kind !== 'issue') throw new Error('เลือกแบบฟอร์มงานก่อน');
-      return apiFetch<{ filename: string; pdfBase64: string }>(`/api/v1/forms/issues/${editor.id}/exports/pdf`, { method: 'POST' });
+      return fetchDocument(`/api/v1/forms/issues/${editor.id}/exports/pdf`, { method: 'POST' });
     },
     onSuccess: (result) => downloadPdfBase64(result.pdfBase64, result.filename),
   });
@@ -375,7 +384,7 @@ export function FormManagementPage() {
       </div>
       {editor.kind === 'issue' && showPdfPreview && <Suspense fallback={<p role="status">กำลังโหลดเอกสาร PDF…</p>}><PdfDocumentPreview title={`เอกสาร PDF · ${editor.title}`} onClose={() => setShowPdfPreview(false)} load={async () => {
         if (isDirty) await saveEditor.mutateAsync();
-        return apiFetch(`/api/v1/forms/issues/${editor.id}/preview/pdf`, { method: 'POST' }, { silent: true });
+        return fetchDocument(`/api/v1/forms/issues/${editor.id}/preview/pdf`, { method: 'POST' }, { silent: true });
       }} /></Suspense>}
 
       {editor.kind === 'template' && <div data-ui="card" className="grid gap-3 rounded-xl border border-hairline bg-surface p-3 md:grid-cols-3 dark:border-hairline dark:bg-surface"><label className="text-xs font-semibold">คำอธิบาย<input value={editor.description} disabled={!canManage} onChange={(event) => setEditor({ ...editor, description: event.target.value })} className={fieldClass} /></label><label className="text-xs font-semibold">หมวดหมู่<input value={editor.category} disabled={!canManage} onChange={(event) => setEditor({ ...editor, category: event.target.value })} className={fieldClass} /></label><label className="text-xs font-semibold">ใช้เป็นแบบฟอร์มของโมดูล<select value={editor.moduleKey} disabled={!canManage} onChange={(event) => setEditor({ ...editor, moduleKey: event.target.value as FormModuleKey | '' })} className={fieldClass}><option value="">— Template กลาง / ยังไม่ผูกโมดูล —</option>{FORM_MODULES.map((module) => <option key={module.key} value={module.key}>{module.label}</option>)}</select></label></div>}

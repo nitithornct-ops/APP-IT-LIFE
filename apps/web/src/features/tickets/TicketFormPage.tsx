@@ -1,3 +1,4 @@
+import { fetchDocument } from '../forms/fetchDocument';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { ArrowLeft, CheckCircle2, CircleDot, Clock3, Download, Loader2, MinusCircle, PenLine, Printer, RotateCcw, Save, X } from 'lucide-react';
 import { lazy, Suspense, useCallback, useMemo, useState, type FocusEvent, type MouseEvent } from 'react';
@@ -278,7 +279,7 @@ export function TicketFormPage() {
     {showPdfmeTrial && <Suspense fallback={<p role="status">กำลังโหลดหน้าทดลอง pdfme…</p>}><PdfmeTicketTrial ticketNo={formDocument.ticketNo} html={interactiveFormHtml} initialTemplate={formDocument.pageSettings?.pdfmeTemplate ?? undefined} onClose={() => setShowPdfmeTrial(false)} /></Suspense>}
     {showPdfPreview && <Suspense fallback={<p role="status">กำลังโหลดเอกสาร PDF…</p>}><PdfDocumentPreview title={`เอกสาร PDF · ${formDocument.ticketNo}`} onClose={() => setShowPdfPreview(false)} load={async () => {
       if (formDocument.canEditCheckmarks) await saveFormState.mutateAsync({ indices: checkedItems, textValues });
-      return apiFetch(`/api/v1/tickets/${id}/form-document/pdf`, { method: 'POST' }, { silent: true });
+      return fetchDocument(`/api/v1/tickets/${id}/form-document/pdf`, { method: 'POST' }, { silent: true });
     }} /></Suspense>}
 
     <div className={`ticket-form-actions rounded-lg border p-3 text-sm ${formDocument.isCustomized ? 'border-amber-200 bg-amber-50 text-amber-900 dark:border-amber-800 dark:bg-amber-950 dark:text-amber-200' : 'border-primary-200 bg-primary-50 text-primary-900 dark:border-primary-800 dark:bg-primary-950 dark:text-primary-200'}`}>
@@ -336,7 +337,7 @@ export function TicketFormPage() {
 
     {mode === 'edit'
       ? <WordLikeEditor value={draftHtml} onChange={setDraftHtml} fileName={`${formDocument.ticketNo}-form`} />
-      : formDocument.pageSettings?.pdfmeTemplate ? <Suspense fallback={<p role="status">กำลังโหลดเอกสาร PDF…</p>}><PdfDocumentPreview key={`${documentKey}:${formQuery.dataUpdatedAt}`} inline title={`เอกสาร PDF · ${formDocument.ticketNo}`} onClose={() => undefined} load={() => apiFetch(`/api/v1/tickets/${id}/form-document/pdf`, { method: 'POST' }, { silent: true })} /></Suspense>
+      : formDocument.pageSettings?.pdfmeTemplate ? <Suspense fallback={<p role="status">กำลังโหลดเอกสาร PDF…</p>}><PdfDocumentPreview key={`${documentKey}:${formQuery.dataUpdatedAt}`} inline title={`เอกสาร PDF · ${formDocument.ticketNo}`} onClose={() => undefined} load={() => fetchDocument(`/api/v1/tickets/${id}/form-document/pdf`, { method: 'POST' }, { silent: true })} /></Suspense>
       : <div
         id="form-print-area"
         data-testid="ticket-form-page"

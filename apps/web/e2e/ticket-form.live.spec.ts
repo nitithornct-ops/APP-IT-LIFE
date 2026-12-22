@@ -84,8 +84,8 @@ test.afterAll(async () => {
   }
 });
 
-async function expectImageLoaded(image: Locator) {
-  await expect(image).toHaveAttribute('src', /^https:\/\//, { timeout: 20_000 });
+async function expectImageLoaded(image: Locator, source = /^https:\/\//) {
+  await expect(image).toHaveAttribute('src', source, { timeout: 20_000 });
   await expect.poll(
     () => image.evaluate((node) => {
       const element = node as HTMLImageElement;
@@ -127,11 +127,23 @@ test('signs one Ticket and shows that signature on its automatic form', async ({
   await expect(formAction).toBeVisible();
   await page.screenshot({ path: resolve(process.cwd(), '../../test-results/ticket-form-list-action.png'), fullPage: true });
 
+  const formResponse = page.waitForResponse(r => r.url().endsWith('/tickets/' + formTicketId + '/form-document') && r.request().method() === 'GET');
+  const pdfResponse = page.waitForResponse(r => r.url().endsWith('/tickets/' + formTicketId + '/form-document/pdf') && r.request().method() === 'POST').catch(() => null);
   await formAction.click();
   await expect.poll(() => new URL(page.url()).pathname).toBe(`/tickets/${formTicketId}/form`);
   // หน้าแบบฟอร์มขึ้น spinner ไว้ก่อนจนกว่าจะโหลด Ticket จากฐานข้อมูลจริงเสร็จ
   // บน CI จังหวะนี้เกิน 5 วินาทีเริ่มต้นได้ จึงรอเท่ากับจังหวะอื่นของไฟล์นี้
   await expect(page.getByTestId('ticket-form-page')).toContainText(formTicketNo, { timeout: 20_000 });
-  await expectImageLoaded(page.locator('img[data-field="it_signature"]').first());
+  const form = (await (await formResponse).json()).data;
+  if (form.pageSettings?.pdfmeTemplate) {
+    const response = await pdfResponse;
+    expect(response?.ok()).toBe(true);
+    const prepared = (await response!.json()).data.prepared;
+    const signature = prepared.template.schemas.flat().find((field: { dataKey?: string; name: string }) => (field.dataKey ?? field.name) === 'it_signature');
+    expect(prepared.inputs[0][signature.name]).toMatch(/^data:image\/png;base64,/);
+    await expectImageLoaded(page.getByTestId('ticket-form-page').getByRole('img').last(), /^data:image\/png;base64,/);
+  } else {
+    await expectImageLoaded(page.locator('img[data-field="it_signature"]').first());
+  }
   await page.screenshot({ path: resolve(process.cwd(), '../../test-results/ticket-form-automatic-preview.png'), fullPage: true });
 });

@@ -13,13 +13,21 @@ export function plainFormText(html: string): string {
     }).replace(/\n{3,}/g, '\n\n').trim();
 }
 
-export async function renderPdfmeDocument(layout: unknown, values: Record<string, unknown>): Promise<Uint8Array> {
+// Only send the resolved layout and its inputs. Never send the source record or storage credentials.
+export function preparePdfmeDocument(layout: unknown, values: Record<string, unknown>) {
   const template = bindPdfmeCaptions(pdfmeTemplateSchema.parse(layout), values, true);
+  return { template, inputs: [pdfmeDocumentInputs(template, values, true)] };
+}
+
+export const pdfLayoutMediaType = 'application/vnd.itlife.pdf-layout+json';
+
+export async function renderPdfmeDocument(layout: unknown, values: Record<string, unknown>): Promise<Uint8Array> {
+  const prepared = preparePdfmeDocument(layout, values);
   const fontData = [...FORM_FONT_CSS.matchAll(/data:font\/woff;base64,([A-Za-z0-9+/=]+)/g)].map((match) => Uint8Array.from(atob(match[1]), (character) => character.charCodeAt(0)));
   if (!fontData.length) throw new Error('Document font is unavailable');
   const names = ['Sarabun', 'SarabunBold', 'SarabunItalic', 'SarabunBoldItalic'];
   const font = Object.fromEntries(fontData.map((data, index) => [names[index], { data, fallback: index === 0 }]));
-  return generate({ template, inputs: [pdfmeDocumentInputs(template, values, true)], options: { font }, plugins: { Text: text, List: list, Image: image, Table: table, Signature: signature, Checkbox: checkbox, Line: line, Rectangle: rectangle, Ellipse: ellipse, QR: barcodes.qrcode } });
+  return generate({ ...prepared, options: { font }, plugins: { Text: text, List: list, Image: image, Table: table, Signature: signature, Checkbox: checkbox, Line: line, Rectangle: rectangle, Ellipse: ellipse, QR: barcodes.qrcode } });
 }
 
 export function issuedPdfmeValues(snapshot: {

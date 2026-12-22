@@ -1,3 +1,4 @@
+import { fetchDocument } from '../forms/fetchDocument';
 import type { FormFieldDefinition } from '../../types/forms';
 import { IntakePreview, type TicketPreview } from './IntakePreview';
 import { DetailLink as Link } from '../../components/ui/DetailLink';
@@ -384,7 +385,7 @@ export function CreateTicketForm({
     });
   }
   const preview = useMutation({
-    mutationFn: (values: TicketForm) => apiFetch<TicketPreview>('/api/v1/tickets/intake-preview', {
+    mutationFn: (values: TicketForm) => fetchDocument<TicketPreview>('/api/v1/tickets/intake-preview', {
       method: 'POST', body: ticketBody(values),
     }, { silent: true }),
     onError: (error) => setServerError(error.message),

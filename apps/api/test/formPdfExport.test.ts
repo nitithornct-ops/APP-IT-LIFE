@@ -20,6 +20,8 @@ vi.mock('../src/lib/supabase', () => ({ createAdminClient: () => ({ from: (table
 } }) }));
 vi.mock('../src/services/auditService', () => ({ loadAuditSnapshot: vi.fn(), writeAuditLog: vi.fn().mockResolvedValue(undefined) }));
 vi.mock('../src/services/pdfmeDocumentService', () => ({
+  preparePdfmeDocument: (template: unknown) => ({ template, inputs: [{ caption: 'Approved' }] }),
+  pdfLayoutMediaType: 'application/vnd.itlife.pdf-layout+json',
   publishedPdfmeLayout: (version: { page_settings?: { pdfmeTemplate?: unknown } }) => version?.page_settings?.pdfmeTemplate ?? null,
   issuedPdfmeValues: (snapshot: { form_data: Record<string, unknown>; document_number: string; title: string }) => ({ ...snapshot.form_data, document_no: snapshot.document_number, title: snapshot.title }),
   renderPdfmeDocument: (...args: unknown[]) => state.render(...args),
@@ -39,6 +41,15 @@ describe('issued PDF export', () => {
     expect(state.tables).toEqual(['issue_form_snapshots', 'form_template_versions']);
     expect(state.render).toHaveBeenCalledWith((state.version?.page_settings as { pdfmeTemplate: unknown }).pdfmeTemplate, { document_no: 'FRM-001', title: 'Issued title' });
     expect((await response.json() as { data: { snapshotHash: string } }).data.snapshotHash).toBe('hash');
+  });
+  it('provides only prepared PDF fields from the same pinned version to browsers', async () => {
+    const response = await app.request('/forms/issues/issue-1/exports/pdf', { method: 'POST', headers: { Accept: 'application/vnd.itlife.pdf-layout+json' } }, {});
+    expect(response.status).toBe(200);
+    expect(state.tables).toEqual(['issue_form_snapshots', 'form_template_versions']);
+    expect(state.render).not.toHaveBeenCalled();
+    const result = await response.json() as { data: Record<string, unknown> };
+    expect(result.data).toMatchObject({ snapshotHash: 'hash', prepared: { inputs: [{ caption: 'Approved' }] } });
+    expect(result.data).not.toHaveProperty('form_data');
   });
   it('requires issuing the document before exporting', async () => {
     state.snapshot = null;

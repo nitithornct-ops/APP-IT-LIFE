@@ -10,7 +10,7 @@ import { clientIp, edgeRateLimit, rateLimit } from '../middleware/rateLimit';
 import { loadAuditSnapshot, writeAuditLog } from '../services/auditService';
 import { FORM_MODULES } from '../services/formModuleService';
 import { missingRequiredFields, sha256Hex } from '../services/formSchema';
-import { issuedPdfmeValues, publishedPdfmeLayout, renderPdfmeDocument } from '../services/pdfmeDocumentService';
+import { preparePdfmeDocument, pdfLayoutMediaType, issuedPdfmeValues, publishedPdfmeLayout, renderPdfmeDocument } from '../services/pdfmeDocumentService';
 import { loadFormSourceValues, replaceFormSourceValues } from '../services/formSourceValues';
 import { fetchGoogleDocHtml, googleDocsConfig } from '../services/googleDriveService';
 import type { AppEnv } from '../types';
@@ -477,7 +477,7 @@ formsRoute.post('/issues/:id/signature', requirePermission('form.sign'), zValida
   return c.json(ok(reqId, data), 201);
 });
 
-async function issueSnapshot(env: AppEnv['Bindings'], issueId: string, actorId: string, requestId: string) {
+async function issueSnapshot(env: AppEnv['Bindings'], issueId: string, actorId: string, requestId: string, browserRender: boolean) {
   const admin = createAdminClient(env);
   const { data: issue, error: issueError } = await admin.from('issue_forms')
     .select('id, form_no, document_number, title, template_id, template_version, source_module, source_record_id, content_html, field_schema, form_data, issued_at')
@@ -512,7 +512,7 @@ async function issueSnapshot(env: AppEnv['Bindings'], issueId: string, actorId: 
   }
   try {
     const layout = publishedPdfmeLayout(template);
-    if (layout) await renderPdfmeDocument(layout, issuedPdfmeValues({ ...issue, document_number: issue.document_number ?? issue.form_no, signature_evidence: signatures ?? [] }));
+    if (layout) await (browserRender ? preparePdfmeDocument : renderPdfmeDocument)(layout, issuedPdfmeValues({ ...issue, document_number: issue.document_number ?? issue.form_no, signature_evidence: signatures ?? [] }));
   } catch {
     return { validationError: 'ยังสร้าง PDF จากข้อมูลนี้ไม่ได้ กรุณาตรวจรูปภาพ ตาราง และช่องข้อมูลก่อนออกเอกสาร' };
   }
@@ -540,7 +540,7 @@ async function issueSnapshot(env: AppEnv['Bindings'], issueId: string, actorId: 
 
 formsRoute.post('/issues/:id/issue', requirePermission('form.manage'), async (c) => {
   const reqId = c.get('requestId');
-  const result = await issueSnapshot(c.env, c.req.param('id')!, c.get('userId'), reqId);
+  const result = await issueSnapshot(c.env, c.req.param('id')!, c.get('userId'), reqId, c.req.header('Accept') === pdfLayoutMediaType);
   if (result.missing) return c.json(fail(reqId, 'ISSUE_FORM_NOT_FOUND', 'ไม่พบแบบฟอร์มงานนี้'), 404);
   if (result.validationError) return c.json(fail(reqId, 'FORM_EVIDENCE_REQUIRED', result.validationError), 422);
   if (result.error) return dbFailJson(c, 'ISSUE_FORM_ISSUE_FAILED', result.error);
@@ -566,6 +566,11 @@ formsRoute.post('/issues/:id/exports/pdf', requirePermission('form.export'), asy
   try {
     const layout = publishedPdfmeLayout(version);
     if (!layout && !c.env.MYBROWSER) return c.json(fail(reqId, 'PDF_EXPORT_NOT_CONFIGURED', 'แม่แบบนี้ยังเป็น HTML กรุณาออกแบบและเผยแพร่แม่แบบ PDF ก่อนใช้งานบน local'), 503);
+    if (layout && c.req.header('Accept') === pdfLayoutMediaType) {
+      const prepared = preparePdfmeDocument(layout, issuedPdfmeValues(snapshot));
+      await writeAuditLog(c.env, { actorId: c.get('userId'), actorEmail: c.get('userEmail'), action: 'FORM_EXPORT_PDF', module: 'form', targetTable: 'issue_form_snapshots', targetId: snapshot.id, detail: { renderer: 'pdfme-browser', snapshotHash: snapshot.snapshot_hash }, requestId: reqId });
+      return c.json(ok(reqId, { filename: snapshot.document_number + '.pdf', prepared, snapshotHash: snapshot.snapshot_hash, issued: true }));
+    }
     pdfBytes = layout ? await renderPdfmeDocument(layout, issuedPdfmeValues(snapshot)) : await renderHtmlToPdf(c.env.MYBROWSER!, html);
   } catch (renderError) {
     console.error(JSON.stringify({ requestId: reqId, code: 'FORM_PDF_RENDER_FAILED', message: renderError instanceof Error ? renderError.message : String(renderError) }));
@@ -595,6 +600,9 @@ formsRoute.post('/issues/:id/preview/pdf', requirePermission('form.export'), asy
   try {
     const layout = publishedPdfmeLayout(version.data);
     if (!layout) return c.json(fail(reqId, 'FORM_PDF_LAYOUT_REQUIRED', 'แม่แบบเวอร์ชันนี้ยังไม่มีรูปแบบ PDF กรุณาเผยแพร่แม่แบบ PDF แล้วสร้างเอกสารใหม่'), 409);
+    if (c.req.header('Accept') === pdfLayoutMediaType) {
+      return c.json(ok(reqId, { filename: source.document_number + '.pdf', prepared: preparePdfmeDocument(layout, issuedPdfmeValues(source)), snapshotHash: source.snapshot_hash ?? null, issued: Boolean(issue.issued_at) }));
+    }
     const pdf = await renderPdfmeDocument(layout, issuedPdfmeValues(source));
     return c.json(ok(reqId, { filename: `${source.document_number}.pdf`, pdfBase64: Buffer.from(pdf).toString('base64'), snapshotHash: source.snapshot_hash ?? null, issued: Boolean(issue.issued_at) }));
   } catch {
