@@ -1,3 +1,4 @@
+import { publishedTicketIntake, validateIntake } from '../services/ticketIntake';
 import { zValidator } from '@hono/zod-validator';
 import type { Context, MiddlewareHandler } from 'hono';
 import { Hono } from 'hono';
@@ -535,6 +536,13 @@ lineRoute.patch(
   },
 );
 
+lineRoute.get('/ticket-intake', requireUsableLineSession, async c => {
+  const intake = await publishedTicketIntake(createAdminClient(c.env));
+  return c.json(ok(c.get('requestId'), intake && {
+    id: intake.id, name: intake.name, version: intake.version, fields: intake.fields,
+  }));
+});
+
 lineRoute.post(
   '/tickets',
   requireUsableLineSession,
@@ -575,9 +583,16 @@ lineRoute.post(
       Object.fromEntries((slaSettingRows ?? []).map((row) => [row.key, row.value])),
     );
 
+    const intake = await publishedTicketIntake(admin);
+    if (body.intake && (body.intake.id !== intake?.id || body.intake.version !== intake.version)) {
+      return c.json(fail(reqId, 'TICKET_TEMPLATE_CHANGED', 'แบบฟอร์มเปลี่ยนแล้ว กรุณาโหลดแบบฟอร์มอีกครั้ง'), 409);
+    }
+    const checked = validateIntake(intake?.fields ?? [], body.intake?.values ?? {});
+    if (checked.error) return c.json(fail(reqId, 'TICKET_FIELD_INVALID', 'กรุณาตรวจสอบ ' + checked.error), 400);
     const { data: ticket, error } = await admin
       .from('tickets')
       .insert({
+        ...(intake && { intake_template_id: intake.id, intake_template_version: intake.version, intake_values: checked.values }),
         title: body.title,
         requester_id: user.linked_user_id ?? null,
         requester_name_snapshot: user.full_name,

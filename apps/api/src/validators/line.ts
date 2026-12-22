@@ -1,3 +1,4 @@
+import { createTicketSchema } from './tickets';
 import { ticketRatingDetailsSchema } from '@itlife/shared';
 import { z } from 'zod';
 import { LINE_NOTIFICATION_TYPES } from '../services/lineNotificationPreferences';
@@ -43,6 +44,7 @@ const optionalRequesterPhoneSchema = z.preprocess(
 );
 
 export const lineSubmitTicketSchema = z.object({
+  intake: createTicketSchema.shape.intake,
   title: z.string().trim().min(1, 'กรุณากรอกหัวข้อปัญหา').max(200),
   categoryId: z.string().guid('กรุณาเลือกหมวดหมู่ Ticket'),
   priority: ticketPriorityEnum.optional(),

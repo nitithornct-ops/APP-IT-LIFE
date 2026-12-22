@@ -359,19 +359,30 @@ formsRoute.post('/issues', requirePermission('form.manage'), zValidator('json', 
   const actorId = c.get('userId');
   const body = c.req.valid('json');
   const admin = createAdminClient(c.env);
-  const { data: template } = await admin.from('form_templates').select('*').eq('id', body.templateId).neq('status', 'Archived').maybeSingle();
-  if (!template) return c.json(fail(reqId, 'FORM_TEMPLATE_NOT_FOUND', 'ไม่พบ Template ที่พร้อมใช้งาน'), 404);
-  const version = await admin.from('form_template_versions').select('*').eq('template_id', template.id).eq('version', template.current_version).maybeSingle();
-  if (version.error) return dbFailJson(c, 'FORM_TEMPLATE_VERSION_LOAD_FAILED', version.error);
-  if (template.page_settings?.pdfmeTemplate && !version.data?.page_settings?.pdfmeTemplate) return c.json(fail(reqId, 'FORM_TEMPLATE_PUBLISH_REQUIRED', 'กรุณาเผยแพร่เวอร์ชันของแม่แบบ PDF ก่อนสร้างเอกสารงาน'), 409);
-  const definition = version.data?.page_settings?.pdfmeTemplate ? version.data : template;
+  const sourceModule = body.sourceModule ?? (body.ticketId ? 'ticket' : 'custom');
+  const sourceId = body.sourceRecordId ?? body.ticketId;
+  if (body.ticketId && (sourceModule !== 'ticket' || sourceId !== body.ticketId)) {
+    return c.json(fail(reqId, 'FORM_SOURCE_MISMATCH', 'กรุณาระบุ Ticket ต้นทางให้ตรงกัน'), 400);
+  }
   let sourceValues: Record<string, unknown>;
-  try { sourceValues = await loadFormSourceValues(c.get('supabase'), body.sourceModule ?? (body.ticketId ? 'ticket' : 'custom'), body.sourceRecordId ?? body.ticketId); }
+  try { sourceValues = await loadFormSourceValues(c.get('supabase'), sourceModule, sourceId); }
   catch { return c.json(fail(reqId, 'FORM_SOURCE_NOT_FOUND', 'ไม่พบรายการต้นทาง หรือคุณไม่มีสิทธิ์อ่านข้อมูล'), 422); }
+  const pinned = sourceModule === 'ticket' && typeof sourceValues.intake_template_id === 'string'
+    && Number.isInteger(sourceValues.intake_template_version);
+  const templateId = pinned ? sourceValues.intake_template_id : body.templateId;
+  const lookup = admin.from('form_templates').select('*').eq('id', templateId);
+  const { data: template } = await (pinned ? lookup : lookup.neq('status', 'Archived')).maybeSingle();
+  if (!template) return c.json(fail(reqId, 'FORM_TEMPLATE_NOT_FOUND', 'ไม่พบ Template ที่พร้อมใช้งาน'), 404);
+  const revision = pinned ? Number(sourceValues.intake_template_version) : template.current_version;
+  const version = await admin.from('form_template_versions').select('*').eq('template_id', template.id).eq('version', revision).maybeSingle();
+  if (version.error) return dbFailJson(c, 'FORM_TEMPLATE_VERSION_LOAD_FAILED', version.error);
+  if (!pinned && template.page_settings?.pdfmeTemplate && !version.data?.page_settings?.pdfmeTemplate) return c.json(fail(reqId, 'FORM_TEMPLATE_PUBLISH_REQUIRED', 'กรุณาเผยแพร่เวอร์ชันของแม่แบบ PDF ก่อนสร้างเอกสารงาน'), 409);
+  const definition = pinned || version.data?.page_settings?.pdfmeTemplate ? version.data : template;
+  if (!definition) return c.json(fail(reqId, 'FORM_VERSION_NOT_FOUND', 'ไม่พบเวอร์ชันของเอกสารเดิม'), 409);
   const { data, error } = await admin.from('issue_forms').insert({
-    title: body.title, template_id: template.id, template_version: template.current_version,
-    ticket_id: body.ticketId ?? null,
-    source_module: body.sourceModule ?? (body.ticketId ? 'ticket' : 'custom'),
+    title: body.title, template_id: template.id, template_version: revision,
+    ticket_id: sourceModule === 'ticket' ? sourceId ?? null : null,
+    source_module: sourceModule,
     source_record_id: body.sourceRecordId ?? body.ticketId ?? null,
     field_schema: definition.field_schema ?? [],
     content_html: definition.content_html,
@@ -379,7 +390,7 @@ formsRoute.post('/issues', requirePermission('form.manage'), zValidator('json', 
     created_by: actorId, updated_by: actorId,
   }).select(ISSUE_SELECT).single();
   if (error || !data) return dbFailJson(c, 'ISSUE_FORM_CREATE_FAILED', error, 'สร้างแบบฟอร์มงานไม่สำเร็จ');
-  await addActivity(c.env, data.id, 'CREATE', actorId, { templateId: template.id, version: template.current_version });
+  await addActivity(c.env, data.id, 'CREATE', actorId, { templateId: template.id, version: revision });
   await writeAuditLog(c.env, { actorId, actorEmail: c.get('userEmail'), action: 'CREATE', module: 'form', targetTable: 'issue_forms', targetId: data.id, detail: { formNo: data.form_no, templateId: template.id }, requestId: reqId });
   return c.json(ok(reqId, data), 201);
 });
@@ -401,6 +412,14 @@ formsRoute.patch('/issues/:id', requirePermission('form.manage'), zValidator('js
   if (currentIssue.error) return dbFailJson(c, 'ISSUE_FORM_LOAD_FAILED', currentIssue.error);
   if (!currentIssue.data) return c.json(fail(reqId, 'ISSUE_FORM_NOT_FOUND', 'ไม่พบแบบฟอร์มงานนี้'), 404);
   const sourceChanged = (body.sourceModule !== undefined && body.sourceModule !== currentIssue.data.source_module) || (body.sourceRecordId !== undefined && body.sourceRecordId !== currentIssue.data.source_record_id);
+  if (sourceChanged && currentIssue.data.form_data?.intake_template_id) {
+    return c.json(fail(reqId, 'FORM_SOURCE_LOCKED', 'เอกสารที่ผูกกับเวอร์ชัน Ticket แล้วเปลี่ยนต้นทางไม่ได้'), 409);
+  }
+  if (body.formData && currentIssue.data.source_module === 'ticket' && !sourceChanged) {
+    const original = currentIssue.data.form_data ?? {};
+    patch.form_data = { ...body.formData, ...Object.fromEntries(Object.entries(original)
+      .filter(([key]) => key.startsWith('request_') || key.startsWith('intake_template_'))) };
+  }
   if (sourceChanged) {
     if (currentIssue.data.issued_at) return c.json(fail(reqId, 'FORM_DOCUMENT_LOCKED', 'เอกสารที่ออกแล้วเปลี่ยนรายการต้นทางไม่ได้'), 409);
     try {

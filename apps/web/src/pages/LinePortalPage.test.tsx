@@ -113,6 +113,7 @@ beforeEach(() => {
     if (path === '/api/v1/line/bootstrap') {
       return Promise.resolve({ configured: true, enabled: true, message: '', authenticated: true, profile: PROFILE });
     }
+    if (path === '/api/v1/line/ticket-intake') return Promise.resolve({ id: 'template-1', version: 4, name: 'IT Support', fields: [] });
     if (path === '/api/v1/line/tickets') return Promise.resolve([OPEN_TICKET, AWAITING_TICKET, CLOSED_TICKET]);
     if (path === '/api/v1/line/notifications') return Promise.resolve(NOTIFICATIONS);
     if (path === '/api/v1/line/ticket-categories') {

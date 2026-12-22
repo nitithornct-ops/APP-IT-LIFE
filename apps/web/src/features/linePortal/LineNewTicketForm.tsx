@@ -1,3 +1,5 @@
+import type { FormFieldDefinition } from '../../types/forms';
+import { StructuredFieldPanel } from '../forms/StructuredFieldPanel';
 import { ImagePlus, Loader2, Plus, QrCode, Send, X } from 'lucide-react';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { ApiError } from '../../services/apiClient';
@@ -33,6 +35,18 @@ export function LineNewTicketForm({ profile, categories, startWithAssetCode, onC
   onCancel: () => void;
   onSubmitted: (ticketId: string, warning?: string) => void;
 }) {
+  type Intake = { id: string; version: number; name: string; fields: FormFieldDefinition[] };
+  const [intake, setIntake] = useState<Intake | null>();
+  const [answers, setAnswers] = useState<Record<string, unknown>>({});
+  const [revision, setRevision] = useState(0);
+  const [failed, setFailed] = useState(false);
+  useEffect(() => {
+    let active = true;
+    lineApiFetch<Intake | null>('/api/v1/line/ticket-intake').then(data => {
+      if (active) setIntake(data?.id && Array.isArray(data.fields) ? data : null);
+    }).catch(() => { if (active) setFailed(true); });
+    return () => { active = false; };
+  }, [revision]);
   const [categoryId, setCategoryId] = useState('');
   const [title, setTitle] = useState('');
   const [description, setDescription] = useState('');
@@ -85,6 +99,7 @@ export function LineNewTicketForm({ profile, categories, startWithAssetCode, onC
 
   async function submit(event: React.FormEvent) {
     event.preventDefault();
+    if (!canSubmit) return;
     const phone = requesterPhone.trim();
     setSubmitting(true);
     setError(null);
@@ -92,6 +107,7 @@ export function LineNewTicketForm({ profile, categories, startWithAssetCode, onC
       const ticket = await lineApiFetch<{ id: string }>('/api/v1/line/tickets', {
         method: 'POST',
         body: JSON.stringify({
+          intake: intake ? { id: intake.id, version: intake.version, values: answers } : undefined,
           title: title.trim(),
           categoryId,
           description: description.trim(),
@@ -128,7 +144,7 @@ export function LineNewTicketForm({ profile, categories, startWithAssetCode, onC
     }
   }
 
-  const canSubmit = Boolean(categoryId && title.trim() && description.trim() && privacyConsent) && !submitting;
+  const canSubmit = intake !== undefined && Boolean(categoryId && title.trim() && description.trim() && privacyConsent) && !submitting;
 
   return (
     <form onSubmit={(event) => void submit(event)} className="flex flex-col pb-4" noValidate>
@@ -311,6 +327,15 @@ export function LineNewTicketForm({ profile, categories, startWithAssetCode, onC
           </div>
         )}
 
+        {intake && <section className="space-y-2">
+          <p className="text-sm font-semibold">{intake.name} · รุ่น {intake.version}</p>
+          <StructuredFieldPanel schema={intake.fields} values={answers} onChange={setAnswers} readOnly={submitting} />
+        </section>}
+        {intake === undefined && !failed && <p role="status">กำลังโหลดแบบฟอร์ม…</p>}
+        {failed && <p role="alert">โหลดแบบฟอร์มไม่สำเร็จ</p>}
+        {(failed || error) && <button type="button" className="min-h-11 text-primary-700" onClick={() => {
+          setError(null); setFailed(false); setIntake(undefined); setRevision(value => value + 1);
+        }}>โหลดแบบฟอร์มอีกครั้ง</button>}
         <label className="flex items-start gap-2 text-[11px] leading-5 text-ink-secondary dark:text-ink-muted">
           <input
             type="checkbox"
