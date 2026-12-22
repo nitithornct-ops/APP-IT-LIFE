@@ -17,13 +17,18 @@ export function plainFormText(html: string): string {
 // Only send the resolved layout and its inputs. Never send the source record or storage credentials.
 export function preparePdfmeDocument(layout: unknown, values: Record<string, unknown>) {
   const template = bindPdfmeCaptions(pdfmeTemplateSchema.parse(layout), values, true);
-  return { template, inputs: [pdfmeDocumentInputs(template, values, true)] };
+  const webp = typeof values.org_logo === 'string' && /^data:image\/webp;base64,[A-Za-z0-9+/]+={0,2}$/.test(values.org_logo)
+    && template.schemas.flat().some(field => field.type === 'image' && !field.readOnly && (field.dataKey ?? field.name) === 'org_logo')
+    ? values.org_logo : undefined;
+  const inputs = [pdfmeDocumentInputs(template, webp ? { ...values, org_logo: '' } : values, true)];
+  return { template, inputs, ...(webp && { webpLogo: webp }) };
 }
 
 export const pdfLayoutMediaType = 'application/vnd.itlife.pdf-layout+json';
 
 export async function renderPdfmeDocument(layout: unknown, values: Record<string, unknown>): Promise<Uint8Array> {
   const prepared = preparePdfmeDocument(layout, values);
+  if (prepared.webpLogo) throw new Error('WebP logos require browser rendering');
   const fontData = [...FORM_FONT_CSS.matchAll(/data:font\/woff;base64,([A-Za-z0-9+/=]+)/g)].map((match) => Uint8Array.from(atob(match[1]), (character) => character.charCodeAt(0)));
   if (!fontData.length) throw new Error('Document font is unavailable');
   const names = ['Sarabun', 'SarabunBold', 'SarabunItalic', 'SarabunBoldItalic'];
@@ -70,18 +75,21 @@ export function signatureDataUrl(bytes: Uint8Array): string {
 
 export async function embedPdfmeAssets(layout: PdfmeTemplate, values: Record<string, unknown>, assets: Record<string, string | null | undefined>, storageUrl: string): Promise<Record<string, unknown>> {
   const result = { ...values };
-  const origin = new URL(storageUrl).origin;
+  const resolved = new Set<string>();
   for (const field of layout.schemas.flat()) {
     const key = field.dataKey ?? field.name;
     if (field.readOnly || !['image', 'signature'].includes(field.type) || !Object.hasOwn(assets, key)) continue;
+    if (resolved.has(key)) continue;
+    resolved.add(key);
     const url = assets[key];
     result[key] = '';
     if (!url) continue;
     const source = new URL(url);
-    if (source.protocol !== 'https:' || source.origin !== origin) throw new Error('Document images must be stored in application storage');
+    if (source.protocol !== 'https:' || source.origin !== new URL(storageUrl).origin) throw new Error('Document images must be stored in application storage');
     const response = await fetch(source, { signal: AbortSignal.timeout(8000), redirect: 'error' });
     const mime = response.headers.get('content-type')?.split(';')[0];
-    if (!response.ok || !['image/png', 'image/jpeg'].includes(mime ?? '')) throw new Error('Cannot read document image');
+    const logo = key === 'org_logo';
+    if (!response.ok || !(logo ? ['image/png', 'image/jpeg', 'image/webp'] : ['image/png', 'image/jpeg']).includes(mime ?? '')) throw new Error('Cannot read document image');
     const reader = response.body?.getReader();
     if (!reader) throw new Error('Empty document image');
     const chunks: Uint8Array[] = [];

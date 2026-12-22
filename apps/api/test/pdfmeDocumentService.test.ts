@@ -1,5 +1,5 @@
-import { signatureDataUrl } from '../src/services/pdfmeDocumentService';
-import { describe, expect, it } from 'vitest';
+import { signatureDataUrl, preparePdfmeDocument, embedPdfmeAssets } from '../src/services/pdfmeDocumentService';
+import { describe, expect, it, vi } from 'vitest';
 import { renderPdfmeDocument, issuedPdfmeValues, publishedPdfmeLayout } from '../src/services/pdfmeDocumentService';
 import { PDFDocument } from 'pdf-lib';
 
@@ -44,4 +44,27 @@ it('embeds validated ticket signatures without forwarding signed storage URLs', 
   expect(signatureDataUrl(Buffer.from(png, 'base64'))).toBe('data:image/png;base64,' + png);
   expect(() => signatureDataUrl(new TextEncoder().encode('<html>'))).toThrow();
   expect(() => signatureDataUrl(new Uint8Array(1500001))).toThrow();
+});
+
+describe('ticket logo binding', () => {
+  const png = 'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNk+A8AAQUBAScY42YAAAAASUVORK5CYII=';
+  const image = { name: 'ฟิลด์130', type: 'image', position: { x: 20, y: 20 }, height: 12, width: 12, content: png };
+  const slot = { ...image, name: 'logo_1', dataKey: 'org_logo', content: '', position: { x: 45, y: 20 } };
+  const template = publishedPdfmeLayout({ page_settings: { pdfmeTemplate: { ...layout, schemas: [[image, slot], [{ ...slot, name: 'logo_2' }]] } } })!;
+  it('keeps the uploaded image when central branding is empty, including on issued exports', async () => {
+    const values = await embedPdfmeAssets(template, {}, { org_logo: '' }, 'https://storage.example');
+    const issued = issuedPdfmeValues({ title: 'งาน', document_number: '001', form_data: values });
+    const output = preparePdfmeDocument(template, issued);
+    expect(output.inputs[0]).toEqual({ ฟิลด์130: png, logo_1: '', logo_2: '' });
+    const pdf = await PDFDocument.load(await renderPdfmeDocument(template, issued));
+    expect(pdf.getPage(0).node.Resources()?.toString()).toContain('/Image');
+  });
+  it('loads the configured logo once for both pages and retains the separate fixed image', async () => {
+    const fetchLogo = vi.spyOn(globalThis, 'fetch').mockResolvedValue(new Response(Buffer.from(png.split(',')[1], 'base64'), { headers: { 'content-type': 'image/png' } }));
+    try {
+      const data = await embedPdfmeAssets(template, {}, { org_logo: 'https://storage.example/logo.png' }, 'https://storage.example');
+      expect(preparePdfmeDocument(template, data).inputs[0]).toEqual({ ฟิลด์130: png, logo_1: png, logo_2: png });
+      expect(fetchLogo).toHaveBeenCalledTimes(1);
+    } finally { fetchLogo.mockRestore(); }
+  });
 });

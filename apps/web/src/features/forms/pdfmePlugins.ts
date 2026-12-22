@@ -63,7 +63,15 @@ export async function loadPdfmePlugins(onEditText?: (request: PdfTextEditRequest
 
 /** Embed local images so saved templates never depend on expiring file URLs. */
 export async function preparePdfmeImage(file: File): Promise<string> {
-  if (!['image/png', 'image/jpeg'].includes(file.type)) throw new Error('กรุณาเลือกรูป PNG หรือ JPEG');
+  return encodeDocumentImage(file);
+}
+
+export async function organizationLogoData(blob: Blob) {
+  return encodeDocumentImage(blob, true);
+}
+
+async function encodeDocumentImage(file: Blob, branding = false): Promise<string> {
+  if (!(branding && file.type === 'image/webp') && !['image/png', 'image/jpeg'].includes(file.type)) throw new Error('กรุณาเลือกรูป PNG หรือ JPEG');
   if (file.size > 10 * 1024 * 1024) throw new Error('รูปต้นฉบับต้องมีขนาดไม่เกิน 10 MB');
   const bitmap = await createImageBitmap(file).catch(() => { throw new Error('อ่านรูปภาพไม่ได้ กรุณาเลือกไฟล์ PNG หรือ JPEG ที่สมบูรณ์'); });
   try {
@@ -75,7 +83,7 @@ export async function preparePdfmeImage(file: File): Promise<string> {
       const context = canvas.getContext('2d');
       if (!context) throw new Error('เบราว์เซอร์นี้ไม่รองรับการเตรียมรูปภาพ');
       context.drawImage(bitmap, 0, 0, canvas.width, canvas.height);
-      const data = canvas.toDataURL(file.type, 0.85);
+      const data = canvas.toDataURL(file.type === 'image/webp' ? 'image/png' : file.type, 0.85);
       if (data.length <= 1_800_000) return data;
       scale *= 0.8;
     }

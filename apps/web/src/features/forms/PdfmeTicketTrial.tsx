@@ -287,7 +287,7 @@ export default function PdfmeTicketTrial({ ticketNo, html, onClose, initialTempl
     try {
       const content = await preparePdfmeImage(file);
       if (!mounted.current) return;
-      appendSchema({ name: '', type: 'image', content, width: 45, height: 35, objectFit: 'contain', position: { x: 20, y: 20 } });
+      appendSchema({ name: '', type: 'image', readOnly: true, content, width: 45, height: 35, objectFit: 'contain', position: { x: 20, y: 20 } });
       setNotice('เพิ่มรูปภาพแล้ว ลากรูปไปยังตำแหน่งที่ต้องการได้');
     } catch (cause) {
       if (mounted.current) setError(cause instanceof Error ? cause.message : 'เพิ่มรูปภาพไม่สำเร็จ');

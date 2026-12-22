@@ -28,3 +28,26 @@ describe('PDF field binding', () => {
     expect(template.schemas[0][0].content).toContain('{{requester_name}}');
   });
 });
+
+describe('uploaded PDF artwork', () => {
+  const logo = 'data:image/png;base64,iVBORw0KGgo=';
+  const image = { type: 'image', name: 'ฟิลด์130', content: logo };
+  it('keeps unbound artwork in the editor and final document, including legacy Thai field names', () => {
+    const layout = { schemas: [[image], [{ ...image, name: 'image_2', readOnly: true }]] };
+    expect(pdfmeDocumentInputs(layout, {}, true)).toEqual({ ฟิลด์130: logo });
+    expect(pdfmeDocumentInputs(layout, {})).toEqual(pdfmeDocumentInputs(layout, {}, true));
+    expect(pdfmeDocumentInputs(layout, { ฟิลด์130: '' }, true)).toEqual({ ฟิลด์130: '' });
+  });
+  it('never inserts a sample signature, dynamic logo or missing user photo into a final document', () => {
+    const layout = { schemas: [[
+      { ...image, name: 'it_signature' }, { ...image, name: 'signature_requester' },
+      { ...image, name: 'sign', type: 'signature' }, { ...image, name: 'org_logo' },
+      { ...image, name: 'person', dataKey: 'photo' }, { ...image, name: 'logo_1', dataKey: 'org_logo' },
+    ]] };
+    expect(Object.values(pdfmeDocumentInputs(layout, {}, true))).toEqual(Array(6).fill(''));
+    expect(pdfmeDocumentInputs(layout, { org_logo: logo }, true).logo_1).toBe(logo);
+  });
+  it('rejects remote image content even when stored without a binding', () => {
+    expect(() => pdfmeDocumentInputs({ schemas: [[{ ...image, content: 'https://example.invalid/logo.png' }]] }, {}, true)).toThrow();
+  });
+});

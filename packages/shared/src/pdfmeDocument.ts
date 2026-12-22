@@ -11,7 +11,13 @@ export function pdfmeDocumentInputs(
 ): Record<string, string> {
   const stringify = (value: unknown): string => value == null ? '' : typeof value === 'object' ? JSON.stringify(value) : String(value);
   return Object.fromEntries(template.schemas.flat().filter((field) => !field.readOnly).map((field) => {
-    let value = values[field.dataKey ?? field.name] ?? (strict ? '' : field.content) ?? '';
+    const key = field.dataKey ?? field.name;
+    // Older designers saved uploaded artwork as editable image fields without a data key.
+    // Bound placeholders, especially signatures, must never inherit sample artwork.
+    const artwork = field.type === 'image' && !field.dataKey && key !== 'org_logo'
+      && !/(^|_)signature(_|$)/i.test(key) && field.content;
+    const input = Object.hasOwn(values, key) ? values[key] : undefined;
+    let value = input ?? (strict ? (artwork || '') : field.content) ?? '';
     if (field.type === 'checkbox') return [field.name, value === true || value === 'true' ? 'true' : 'false'];
     if (field.type === 'table' && Array.isArray(value)) value = JSON.stringify(value.map((row) => Array.isArray(row) ? row.map(stringify) : []));
     const format = (text: string) => field.textFormat === 'inline-markdown' ? escapePdfmeInlineText(text) : text;
