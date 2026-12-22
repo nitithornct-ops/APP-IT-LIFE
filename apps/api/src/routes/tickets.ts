@@ -19,7 +19,7 @@ import {
   ticketFormFlow,
   ticketFormValues,
 } from '../services/ticketFormDocument';
-import { preparePdfmeDocument, pdfLayoutMediaType, embedPdfmeAssets, plainFormText, publishedPdfmeLayout, renderPdfmeDocument } from '../services/pdfmeDocumentService';
+import { signatureDataUrl, preparePdfmeDocument, pdfLayoutMediaType, embedPdfmeAssets, plainFormText, publishedPdfmeLayout, renderPdfmeDocument } from '../services/pdfmeDocumentService';
 import { addTicketBusinessHours, parseTicketBusinessCalendar } from '../services/ticketSlaService';
 import { ticketSlaState } from '../services/ticketSlaStatus';
 import {
@@ -299,7 +299,8 @@ ticketsRoute.get('/intake-template', requirePermission('ticket.create'), async c
   }));
 });
 
-async function getTicketFormDocument(c: Context<AppEnv>) {
+type SignatureFiles = Map<string, { bucket: string; path: string }>;
+async function getTicketFormDocument(c: Context<AppEnv>, files?: SignatureFiles) {
   const supabase = c.get('supabase');
   const reqId = c.get('requestId');
   const id = c.req.param('id');
@@ -389,19 +390,27 @@ async function getTicketFormDocument(c: Context<AppEnv>) {
 
   let requesterSignatureUrl: string | null = null;
   let vendorSignatureUrl: string | null = null;
-  if (ticket.signature_storage_path) {
+  // Capture storage coordinates only from the RLS-authorized record. Never accept paths from the PDF client.
+  if (files && ticket.signature_storage_path) files.set('it_signature', { bucket: TICKET_SIGNATURE_BUCKET, path: String(ticket.signature_storage_path) });
+  if (files && ticket.requester_signature_storage_path) files.set('requester_signature', { bucket: TICKET_SIGNATURE_BUCKET, path: String(ticket.requester_signature_storage_path) });
+  if (files && outsourceSubmission?.signature_storage_path) {
+    const file = { bucket: 'ticket-outsource-signatures', path: String(outsourceSubmission.signature_storage_path) };
+    files.set('vendor_signature', file);
+    files.set('signature_vendor', file);
+  }
+  if (ticket.signature_storage_path && !files) {
     const { data } = await admin.storage
       .from(TICKET_SIGNATURE_BUCKET)
       .createSignedUrl(String(ticket.signature_storage_path), 3600);
     signatureUrl = data?.signedUrl ?? null;
   }
-  if (ticket.requester_signature_storage_path) {
+  if (ticket.requester_signature_storage_path && !files) {
     const { data } = await admin.storage
       .from(TICKET_SIGNATURE_BUCKET)
       .createSignedUrl(String(ticket.requester_signature_storage_path), 3600);
     requesterSignatureUrl = data?.signedUrl ?? null;
   }
-  if (outsourceSubmission?.signature_storage_path) {
+  if (outsourceSubmission?.signature_storage_path && !files) {
     const { data } = await admin.storage
       .from('ticket-outsource-signatures')
       .createSignedUrl(String(outsourceSubmission.signature_storage_path), 3600);
@@ -499,16 +508,26 @@ async function getTicketFormDocument(c: Context<AppEnv>) {
     flow: ticketFormFlow(String(ticket.status), effectiveIssueForm),
   }));
 }
-ticketsRoute.get('/:id/form-document', getTicketFormDocument);
+ticketsRoute.get('/:id/form-document', c => getTicketFormDocument(c));
 
 ticketsRoute.post('/:id/form-document/pdf', async (c) => {
-  const document = await getTicketFormDocument(c);
+  const files: SignatureFiles = new Map();
+  const document = await getTicketFormDocument(c, files);
   if (!document.ok) return document;
   const { data } = await document.json() as { data: { ticketNo: string; contentHtml: string; pageSettings: { pdfmeTemplate?: unknown }; pdfmeValues: Record<string, unknown>; pdfmeAssets: Record<string, string | null | undefined> } };
   try {
     const layout = publishedPdfmeLayout({ page_settings: data.pageSettings });
     if (!layout) return c.json(fail(c.get('requestId'), 'FORM_PDF_LAYOUT_REQUIRED', 'กรุณาออกแบบและเผยแพร่แม่แบบ PDF ของโมดูล Ticket ก่อน'), 409);
     const values = await embedPdfmeAssets(layout, { ...data.pdfmeValues, title: data.pdfmeValues.title ?? data.ticketNo, content: plainFormText(data.contentHtml) }, data.pdfmeAssets, c.env.SUPABASE_URL);
+    const imageKeys = new Set(layout.schemas.flat().filter(field => !field.readOnly && ['image', 'signature'].includes(field.type)).map(field => field.dataKey ?? field.name));
+    for (const [key, file] of files) {
+      if (!imageKeys.has(key)) continue;
+      const { data: image, error } = await createAdminClient(c.env).storage.from(file.bucket).download(file.path);
+      if (error || !image || image.size > 1_500_000) {
+        return c.json(fail(c.get('requestId'), 'SIGNATURE_LOAD_FAILED', 'โหลดลายเซ็นของเอกสารไม่สำเร็จ'), 422);
+      }
+      values[key] = signatureDataUrl(new Uint8Array(await image.arrayBuffer()));
+    }
     if (c.req.header('Accept') === pdfLayoutMediaType) {
       const prepared = preparePdfmeDocument(layout, values);
       await writeAuditLog(c.env, { actorId: c.get('userId'), actorEmail: c.get('userEmail'), action: 'FORM_EXPORT_PDF', module: 'ticket', targetTable: 'tickets', targetId: c.req.param('id')!, detail: { renderer: 'pdfme-browser' }, requestId: c.get('requestId') });

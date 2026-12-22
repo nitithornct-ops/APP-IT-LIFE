@@ -1,3 +1,4 @@
+import { signatureDataUrl } from '../src/services/pdfmeDocumentService';
 import { describe, expect, it } from 'vitest';
 import { renderPdfmeDocument, issuedPdfmeValues, publishedPdfmeLayout } from '../src/services/pdfmeDocumentService';
 import { PDFDocument } from 'pdf-lib';
@@ -36,4 +37,11 @@ describe('canonical PDF documents', () => {
     expect(new TextDecoder().decode(bytes.slice(0, 5))).toBe('%PDF-');
     expect(bytes.length).toBeGreaterThan(background.length);
   }, 30_000);
+});
+
+it('embeds validated ticket signatures without forwarding signed storage URLs', () => {
+  const png = 'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNk+A8AAQUBAScY42YAAAAASUVORK5CYII=';
+  expect(signatureDataUrl(Buffer.from(png, 'base64'))).toBe('data:image/png;base64,' + png);
+  expect(() => signatureDataUrl(new TextEncoder().encode('<html>'))).toThrow();
+  expect(() => signatureDataUrl(new Uint8Array(1500001))).toThrow();
 });

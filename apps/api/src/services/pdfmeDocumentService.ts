@@ -1,3 +1,4 @@
+import { Buffer } from 'node:buffer';
 import { bindPdfmeCaptions, FORM_FONT_CSS, pdfmeDocumentInputs, pdfmeTemplateSchema } from '@itlife/shared';
 import type { PdfmeTemplate } from '@itlife/shared';
 import sanitizeHtml from 'sanitize-html';
@@ -57,6 +58,14 @@ export function issuedPdfmeValues(snapshot: {
 export function publishedPdfmeLayout(version: { page_settings?: { pdfmeTemplate?: unknown } } | null): PdfmeTemplate | null {
   const layout = version?.page_settings?.pdfmeTemplate;
   return layout == null ? null : pdfmeTemplateSchema.parse(layout);
+}
+
+export function signatureDataUrl(bytes: Uint8Array): string {
+  if (bytes.byteLength > 1_500_000) throw new Error('Signature exceeds 1.5 MB');
+  const png = [137, 80, 78, 71, 13, 10, 26, 10].every((b, i) => bytes[i] === b);
+  const jpeg = bytes[0] === 255 && bytes[1] === 216 && bytes[2] === 255;
+  if (!png && !jpeg) throw new Error('Invalid signature image');
+  return 'data:image/' + (png ? 'png' : 'jpeg') + ';base64,' + Buffer.from(bytes).toString('base64');
 }
 
 export async function embedPdfmeAssets(layout: PdfmeTemplate, values: Record<string, unknown>, assets: Record<string, string | null | undefined>, storageUrl: string): Promise<Record<string, unknown>> {
